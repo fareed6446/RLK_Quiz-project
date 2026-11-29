@@ -1,0 +1,829 @@
+{
+  "quizzes": [
+    {
+      "id": "7019521A",
+      "title": "",
+      "materialName": "9th Physics Chapter 1.pdf",
+      "mcqCount": 10,
+      "writtenCount": 0,
+      "minutesPerQuestion": 1,
+      "status": "live",
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical Quantities and Units",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Difference between physical and non-physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Base physical quantities and their SI units",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-2",
+              "title": "Derived physical quantities and their SI units",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-3",
+              "title": "Standardization of units",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Scientific Notation and Prefixes",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Representation of numbers using powers of 10",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Interconverting prefixes (multiples and submultiples)",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Scientific notation rules for large and small numbers",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "Metre rule and least count",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Vernier Callipers: structure, use, and least count",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "Micrometer screw gauge: structure, use, and least count",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Measurement of Mass, Time, and Volume",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Measuring mass using physical balance",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Measuring time intervals with stopwatches",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-2",
+              "title": "Measuring volume using cylinders and displacement cans",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-4",
+          "title": "Errors and Uncertainties in Measurements",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-4-sub-0",
+              "title": "Types of experimental errors: human, systematic, and random",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-1",
+              "title": "Identifying and estimating measurement uncertainty",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-2",
+              "title": "Precision versus accuracy",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-3",
+              "title": "Significant figures and rounding rules",
+              "selected": true
+            }
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "id": "topic-0-mcq-0",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "prompt": "Which concept best matches “Difference between physical and non-physical quantities” in this study material?",
+          "options": [
+            "Standardization of units",
+            "Difference between physical and non-physical quantities",
+            "Base physical quantities and their SI units",
+            "Derived physical quantities and their SI units"
+          ],
+          "correct": "Difference between physical and non-physical quantities"
+        },
+        {
+          "id": "topic-0-mcq-1",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "prompt": "Which option describes the role of “Base physical quantities and their SI units” in this topic?",
+          "options": [
+            "Representation of numbers using powers of 10",
+            "Standardization of units",
+            "Base physical quantities and their SI units",
+            "Derived physical quantities and their SI units"
+          ],
+          "correct": "Base physical quantities and their SI units"
+        },
+        {
+          "id": "topic-1-mcq-0",
+          "type": "mcq",
+          "topic": "Scientific Notation and Prefixes",
+          "prompt": "Which concept best matches “Representation of numbers using powers of 10” in this study material?",
+          "options": [
+            "Standardization of units",
+            "Representation of numbers using powers of 10",
+            "Interconverting prefixes (multiples and submultiples)",
+            "Scientific notation rules for large and small numbers"
+          ],
+          "correct": "Representation of numbers using powers of 10"
+        },
+        {
+          "id": "topic-1-mcq-1",
+          "type": "mcq",
+          "topic": "Scientific Notation and Prefixes",
+          "prompt": "Which option describes the role of “Interconverting prefixes (multiples and submultiples)” in this topic?",
+          "options": [
+            "Interconverting prefixes (multiples and submultiples)",
+            "Representation of numbers using powers of 10",
+            "Scientific notation rules for large and small numbers",
+            "Metre rule and least count"
+          ],
+          "correct": "Interconverting prefixes (multiples and submultiples)"
+        },
+        {
+          "id": "topic-2-mcq-0",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "prompt": "Which concept best matches “Metre rule and least count” in this study material?",
+          "options": [
+            "Micrometer screw gauge: structure, use, and least count",
+            "Metre rule and least count",
+            "Scientific notation rules for large and small numbers",
+            "Vernier Callipers: structure, use, and least count"
+          ],
+          "correct": "Metre rule and least count"
+        },
+        {
+          "id": "topic-2-mcq-1",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "prompt": "Which option describes the role of “Vernier Callipers: structure, use, and least count” in this topic?",
+          "options": [
+            "Vernier Callipers: structure, use, and least count",
+            "Metre rule and least count",
+            "Micrometer screw gauge: structure, use, and least count",
+            "Measuring mass using physical balance"
+          ],
+          "correct": "Vernier Callipers: structure, use, and least count"
+        },
+        {
+          "id": "topic-3-mcq-0",
+          "type": "mcq",
+          "topic": "Measurement of Mass, Time, and Volume",
+          "prompt": "Which concept best matches “Measuring mass using physical balance” in this study material?",
+          "options": [
+            "Measuring volume using cylinders and displacement cans",
+            "Measuring mass using physical balance",
+            "Micrometer screw gauge: structure, use, and least count",
+            "Measuring time intervals with stopwatches"
+          ],
+          "correct": "Measuring mass using physical balance"
+        },
+        {
+          "id": "topic-3-mcq-1",
+          "type": "mcq",
+          "topic": "Measurement of Mass, Time, and Volume",
+          "prompt": "Which option describes the role of “Measuring time intervals with stopwatches” in this topic?",
+          "options": [
+            "Measuring time intervals with stopwatches",
+            "Types of experimental errors: human, systematic, and random",
+            "Measuring volume using cylinders and displacement cans",
+            "Measuring mass using physical balance"
+          ],
+          "correct": "Measuring time intervals with stopwatches"
+        },
+        {
+          "id": "topic-4-mcq-0",
+          "type": "mcq",
+          "topic": "Errors and Uncertainties in Measurements",
+          "prompt": "Which concept best matches “Types of experimental errors: human, systematic, and random” in this study material?",
+          "options": [
+            "Measuring volume using cylinders and displacement cans",
+            "Precision versus accuracy",
+            "Types of experimental errors: human, systematic, and random",
+            "Identifying and estimating measurement uncertainty"
+          ],
+          "correct": "Types of experimental errors: human, systematic, and random"
+        },
+        {
+          "id": "topic-4-mcq-1",
+          "type": "mcq",
+          "topic": "Errors and Uncertainties in Measurements",
+          "prompt": "Which option describes the role of “Identifying and estimating measurement uncertainty” in this topic?",
+          "options": [
+            "Identifying and estimating measurement uncertainty",
+            "Types of experimental errors: human, systematic, and random",
+            "Significant figures and rounding rules",
+            "Precision versus accuracy"
+          ],
+          "correct": "Identifying and estimating measurement uncertainty"
+        }
+      ],
+      "createdAt": "2026-11-29T23:11:49.665Z",
+      "materialType": "Scanned PDF (OCR)",
+      "materialPages": 27,
+      "analysisSource": "Gemini",
+      "analysisNotice": "Pipeline job c89606e4-0883-47ff-99bd-bd16d8563222 queued for server processing.",
+      "documentId": "fd22ed0c-a031-4b75-bf28-ef9d8a0cb82b",
+      "jobId": "c89606e4-0883-47ff-99bd-bd16d8563222",
+      "questionPlan": {
+        "topic-0": {
+          "mcq": 2,
+          "written": 0
+        },
+        "topic-1": {
+          "mcq": 2,
+          "written": 0
+        },
+        "topic-2": {
+          "mcq": 2,
+          "written": 0
+        },
+        "topic-3": {
+          "mcq": 2,
+          "written": 0
+        },
+        "topic-4": {
+          "mcq": 2,
+          "written": 0
+        }
+      },
+      "updatedAt": "2026-11-29T23:30:03.865Z",
+      "launchedAt": "2026-11-29T23:14:35.840Z"
+    }
+  ],
+  "attempts": [
+    {
+      "id": "da69a036-27e7-4b3e-aee5-7cd86a6134dc",
+      "name": "Fareed",
+      "email": "fareedzubair125@gmail.com",
+      "completedAt": "2026-11-30T09:06:35.570Z",
+      "answers": {
+        "topic-0-mcq-0": "Standardization of units",
+        "topic-0-mcq-1": "Derived physical quantities and their SI units",
+        "topic-1-mcq-0": "Interconverting prefixes (multiples and submultiples)",
+        "topic-1-mcq-1": "Scientific notation rules for large and small numbers",
+        "topic-2-mcq-0": "Scientific notation rules for large and small numbers",
+        "topic-2-mcq-1": "Micrometer screw gauge: structure, use, and least count",
+        "topic-3-mcq-0": "Micrometer screw gauge: structure, use, and least count",
+        "topic-3-mcq-1": "Measuring volume using cylinders and displacement cans",
+        "topic-4-mcq-0": "Types of experimental errors: human, systematic, and random",
+        "topic-4-mcq-1": "Significant figures and rounding rules"
+      },
+      "score": 10,
+      "writtenScore": null,
+      "writtenGrading": [],
+      "feedback": "MCQs: 1/10 correct",
+      "status": "graded",
+      "quizId": "7019521A"
+    }
+  ],
+  "documents": [
+    {
+      "id": "fd22ed0c-a031-4b75-bf28-ef9d8a0cb82b",
+      "jobId": "c89606e4-0883-47ff-99bd-bd16d8563222",
+      "originalName": "9th Physics Chapter 1.pdf",
+      "mimeType": "application/pdf",
+      "size": 6633420,
+      "storagePath": "E:\\new project\\server\\uploads\\1795994010980-9th_Physics_Chapter_1.pdf",
+      "status": "needs_review",
+      "createdAt": "2026-11-29T23:13:36.957Z",
+      "updatedAt": "2026-11-29T23:13:37.022Z",
+      "extraction": {
+        "format": "PDF",
+        "pages": [
+          {
+            "id": "page-1",
+            "pageNumber": 1,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-2",
+            "pageNumber": 2,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-3",
+            "pageNumber": 3,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-4",
+            "pageNumber": 4,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-5",
+            "pageNumber": 5,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-6",
+            "pageNumber": 6,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-7",
+            "pageNumber": 7,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-8",
+            "pageNumber": 8,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-9",
+            "pageNumber": 9,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-10",
+            "pageNumber": 10,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-11",
+            "pageNumber": 11,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-12",
+            "pageNumber": 12,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-13",
+            "pageNumber": 13,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-14",
+            "pageNumber": 14,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-15",
+            "pageNumber": 15,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-16",
+            "pageNumber": 16,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-17",
+            "pageNumber": 17,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-18",
+            "pageNumber": 18,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-19",
+            "pageNumber": 19,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-20",
+            "pageNumber": 20,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-21",
+            "pageNumber": 21,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-22",
+            "pageNumber": 22,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-23",
+            "pageNumber": 23,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-24",
+            "pageNumber": 24,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-25",
+            "pageNumber": 25,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-26",
+            "pageNumber": 26,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-27",
+            "pageNumber": 27,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          }
+        ],
+        "elements": [
+          {
+            "id": "page-1",
+            "index": 1,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-2",
+            "index": 2,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-3",
+            "index": 3,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-4",
+            "index": 4,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-5",
+            "index": 5,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-6",
+            "index": 6,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-7",
+            "index": 7,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-8",
+            "index": 8,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-9",
+            "index": 9,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-10",
+            "index": 10,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-11",
+            "index": 11,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-12",
+            "index": 12,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-13",
+            "index": 13,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-14",
+            "index": 14,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-15",
+            "index": 15,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-16",
+            "index": 16,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-17",
+            "index": 17,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-18",
+            "index": 18,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-19",
+            "index": 19,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-20",
+            "index": 20,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-21",
+            "index": 21,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-22",
+            "index": 22,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-23",
+            "index": 23,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-24",
+            "index": 24,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-25",
+            "index": 25,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-26",
+            "index": 26,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-27",
+            "index": 27,
+            "type": "page",
+            "text": ""
+          }
+        ],
+        "textLength": 0,
+        "needsOcr": true,
+        "ocrPages": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27
+        ]
+      }
+    }
+  ],
+  "jobs": [
+    {
+      "id": "c89606e4-0883-47ff-99bd-bd16d8563222",
+      "documentId": "fd22ed0c-a031-4b75-bf28-ef9d8a0cb82b",
+      "stage": "needs_review",
+      "progress": 38,
+      "updatedAt": "2026-11-29T23:13:37.031Z",
+      "message": "OCR required for pages 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27",
+      "ocrPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27
+      ]
+    },
+    {
+      "id": "209015bd-c8f2-43cf-94e8-30bc67695f7a",
+      "documentId": "37f477e0-b54e-427d-aaa1-29aae62b1b5f",
+      "stage": "needs_review",
+      "progress": 38,
+      "message": "OCR required for pages 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27",
+      "ocrPages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27
+      ],
+      "updatedAt": "2026-11-29T23:13:30.677Z"
+    }
+  ]
+}

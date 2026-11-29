@@ -1,0 +1,5 @@
+Error: No study material was uploaded.
+    at Multipart.<anonymous> (file:///E:/new%20project/server/index.js:17:920)
+    at Multipart.emit (node:events:514:28)
+    at emitCloseNT (node:internal/streams/destroy:148:10)
+    at process.processTicksAndRejections (node:internal/process/task_queues:89:21)
