@@ -1,5 +1,5 @@
 function localSimilarity(question, answer) {
-  const promptWords = new Set((`${question.prompt} ${question.guidance || ''}`.toLowerCase().match(/[a-z][a-z-]{3,}/g) || []))
+  const promptWords = new Set((`${question.prompt} ${question.guidanceHint || question.guidance || ''}`.toLowerCase().match(/[a-z][a-z-]{3,}/g) || []))
   const answerWords = new Set((answer.toLowerCase().match(/[a-z][a-z-]{3,}/g) || []))
   if (!answerWords.size) return 0
   const overlap = [...promptWords].filter(word => answerWords.has(word)).length
@@ -22,9 +22,9 @@ export function createGeminiService(apiKey, model = 'gemini-3.1-flash-lite') {
     async gradeWrittenAnswers(questions, answers) {
       const written = questions.filter(question => question.type === 'written' && answers[question.id]?.trim())
       if (!written.length) return []
-      if (!apiKey) return written.map(question => ({ questionId: question.id, similarity: localSimilarity(question, answers[question.id]), feedback: 'Scored with local keyword comparison; AI grading is unavailable.' }))
+      if (!apiKey) return written.map(question => ({ questionId: question.id, similarity: localSimilarity(question, answers[question.id]), feedback: 'Scored with local keyword comparison (AI grading unavailable). Score reflects concept overlap with the question.' }))
       const schema = { type: 'object', properties: { evaluations: { type: 'array', items: { type: 'object', properties: { questionId: { type: 'string' }, similarity: { type: 'number' }, feedback: { type: 'string' } }, required: ['questionId', 'similarity', 'feedback'] } } }, required: ['evaluations'] }
-      const prompt = `Evaluate student written answers for conceptual correctness. Do not require exact wording. Compare each answer with the question and marking guidance, award a similarity score from 0 to 100, and explain what was correct or missing. Return one evaluation for every item.\n\n${JSON.stringify(written.map(question => ({ questionId: question.id, question: question.prompt, markingGuidance: question.guidance || 'Use the scientifically correct concepts implied by the question.', studentAnswer: answers[question.id] })))} `
+      const prompt = `Evaluate student written answers for conceptual correctness. Do not require exact wording — students write in their own words, not from a textbook. Compare each answer with the question and guidance, award a similarity score from 0 to 100 based on how well the student demonstrates understanding of the concepts, and give brief feedback explaining what was correct or missing. Return one evaluation for every item.\n\n${JSON.stringify(written.map(question => ({ questionId: question.id, question: question.prompt, markingGuidance: question.guidanceHint || question.guidance || 'Use the scientifically correct concepts implied by the question.', studentAnswer: answers[question.id] })))} `
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0.1 } }) })
       if (!response.ok) throw new Error(`Gemini written grading failed (${response.status})`)
       const data = await response.json()
