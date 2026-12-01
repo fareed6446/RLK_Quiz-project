@@ -1,6 +1,177 @@
 {
   "quizzes": [
     {
+      "id": "QUIZ-1796145032515",
+      "title": "9th Physics Chapter 1",
+      "materialName": "9th Physics Chapter 1.pdf",
+      "mcqCount": 12,
+      "writtenCount": 4,
+      "minutesPerQuestion": 1,
+      "status": "draft",
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical Quantities and Measurements",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Physical vs non-physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Base and derived physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-2",
+              "title": "International System of Units (SI)",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-3",
+              "title": "Scientific notation and prefixes",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Metre rule and least count",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Vernier Callipers",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Micrometer screw gauge",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-3",
+              "title": "Zero error in instruments",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "Mass and Time Measurement",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "Physical balance for mass measurement",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Stopwatches for time intervals",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "Principle of levers in weighing",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Volume Measurement",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Measuring cylinders",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Meniscus reading",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-2",
+              "title": "Displacement method for solids",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-4",
+          "title": "Errors and Uncertainty",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-4-sub-0",
+              "title": "Human errors",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-1",
+              "title": "Systematic errors",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-2",
+              "title": "Random errors",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-3",
+              "title": "Uncertainty in measurements",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-5",
+          "title": "Significant Figures and Precision",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-5-sub-0",
+              "title": "Rules for significant figures",
+              "selected": true
+            },
+            {
+              "id": "topic-5-sub-1",
+              "title": "Precision vs accuracy",
+              "selected": true
+            },
+            {
+              "id": "topic-5-sub-2",
+              "title": "Rounding off digits",
+              "selected": true
+            }
+          ]
+        }
+      ],
+      "questions": [],
+      "createdAt": "2026-12-01T17:10:32.515Z",
+      "materialType": "Scanned PDF (OCR)",
+      "materialPages": 27,
+      "analysisSource": "Gemini",
+      "analysisNotice": "Pipeline job ebcd9d2c-8264-4836-b260-a663432c6248 queued for server processing.",
+      "documentId": "6c66f30b-8a88-418b-8c29-f07216390163",
+      "jobId": "ebcd9d2c-8264-4836-b260-a663432c6248",
+      "questionPlan": {},
+      "launchedAt": "2026-12-01T18:07:11.339Z",
+      "endedAt": "2026-12-01T19:30:11.146Z",
+      "updatedAt": "2026-12-01T19:38:52.202Z",
+      "generationNotice": ""
+    },
+    {
       "id": "7019521A",
       "title": "",
       "materialName": "9th Physics Chapter 1.pdf",
@@ -322,6 +493,702 @@
     }
   ],
   "documents": [
+    {
+      "id": "6c66f30b-8a88-418b-8c29-f07216390163",
+      "jobId": "ebcd9d2c-8264-4836-b260-a663432c6248",
+      "originalName": "9th Physics Chapter 1.pdf",
+      "mimeType": "application/pdf",
+      "size": 6633420,
+      "storagePath": "E:\\new project\\server\\uploads\\1796153931649-9th_Physics_Chapter_1.pdf",
+      "status": "completed",
+      "createdAt": "2026-12-01T19:38:51.727Z",
+      "updatedAt": "2026-12-01T19:38:54.376Z",
+      "extraction": {
+        "format": "PDF",
+        "pages": [
+          {
+            "id": "page-1",
+            "pageNumber": 1,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-2",
+            "pageNumber": 2,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-3",
+            "pageNumber": 3,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-4",
+            "pageNumber": 4,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-5",
+            "pageNumber": 5,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-6",
+            "pageNumber": 6,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-7",
+            "pageNumber": 7,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-8",
+            "pageNumber": 8,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-9",
+            "pageNumber": 9,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-10",
+            "pageNumber": 10,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-11",
+            "pageNumber": 11,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-12",
+            "pageNumber": 12,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-13",
+            "pageNumber": 13,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-14",
+            "pageNumber": 14,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-15",
+            "pageNumber": 15,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-16",
+            "pageNumber": 16,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-17",
+            "pageNumber": 17,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-18",
+            "pageNumber": 18,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-19",
+            "pageNumber": 19,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-20",
+            "pageNumber": 20,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-21",
+            "pageNumber": 21,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-22",
+            "pageNumber": 22,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-23",
+            "pageNumber": 23,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-24",
+            "pageNumber": 24,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-25",
+            "pageNumber": 25,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-26",
+            "pageNumber": 26,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          },
+          {
+            "id": "page-27",
+            "pageNumber": 27,
+            "text": "",
+            "width": 595,
+            "height": 842,
+            "source": "none"
+          }
+        ],
+        "elements": [
+          {
+            "id": "page-1",
+            "index": 1,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-2",
+            "index": 2,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-3",
+            "index": 3,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-4",
+            "index": 4,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-5",
+            "index": 5,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-6",
+            "index": 6,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-7",
+            "index": 7,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-8",
+            "index": 8,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-9",
+            "index": 9,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-10",
+            "index": 10,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-11",
+            "index": 11,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-12",
+            "index": 12,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-13",
+            "index": 13,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-14",
+            "index": 14,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-15",
+            "index": 15,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-16",
+            "index": 16,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-17",
+            "index": 17,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-18",
+            "index": 18,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-19",
+            "index": 19,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-20",
+            "index": 20,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-21",
+            "index": 21,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-22",
+            "index": 22,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-23",
+            "index": 23,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-24",
+            "index": 24,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-25",
+            "index": 25,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-26",
+            "index": 26,
+            "type": "page",
+            "text": ""
+          },
+          {
+            "id": "page-27",
+            "index": 27,
+            "type": "page",
+            "text": ""
+          }
+        ],
+        "textLength": 42669,
+        "needsOcr": false,
+        "ocrPages": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27
+        ],
+        "ocrText": "pega\r\nIN THE NAME OF ALLAH, THE 0) fo aco\r\nP H YSICS\r\n| 5 2)\r\nPU ws CURRIEULUA AND\r\nTEXTBOOK BOARD, LAHORE\r\n\r\nAll rights are reserved with the P iit Cri rand Textbook Board, Lahore.\r\nNo part of this text ks i) opied, translated, reproduced or used for\r\npreparatj papers, guidebooks, keynotes and helping books.\r\nProfessor (Rtd.) Muhammad Nisar\r\n* External Review Committee Members °\r\n= \"Prof. Muhammad Ali Shahid (izaz-e-Fazeelat),\r\n\r\nRetired Director (Technical), PTB, Lahore\r\n<> Dr. Asif Nadeem, Subject Specialst, cof\r\nPunjab Education Foundatio iin\r\n© Riaz ‘ =\r\nSch f ce and Arts, Lahore 3 |\r\nyesha Sadiqqa, SST, I\r\nGovt. High School, Ali Raza Abad, Lahore |\r\nSubject Coordinator: Abdul Rauf Zahid\r\nDirector (Manuscripts): Ms. Rehana Farhat T a \\\r\n* Ezperimental\r\nDeputy Director (Graphics): Aisha Sadiq Edition\r\nCoordinator: Farida Sadiq\r\nPrepared by: Snowman Publishers, Lahore\r\nTee\r\nfe) sade!\r\nisher: ouse, Lahore.\r\nice :K House (Publishers & Printers), Lahore.\r\nDate of Printing Edition Impression No. Of Copies ee\r\nJanuary 2025 1st 1st 14,0 ;\r\n\r\nBSE AR WERE ve TER BRN Fo a le J ee\r\n\r\n| Cha EE fed ption” \"~~ page No. |\r\nd ANP sical Quantities and Measurements Zig:\r\n\r\nQI NERslea Bement,\r\n\r\nG2 Kinematics cis Lu 08\r\n3 a Dynamics 52\r\n4 : Turning Effects of Force 80 :\r\n5 Work, Energy and Power 105\r\n\r\nNE\r\n6 Mecha Geshe er 127\r\nTAN ;\r\n| Zid NOW A hermal Properties of Matter fic 214m\r\n8 ’ ~ Magnetism ; 161\r\nLo Ty Nature of Science ; (Bass;\r\n10) ; Bibliography iiiias\r\n(ii) p Glossary 4 0) 195\r\n€©\r\nGi i) YS 5\r\nJO oa\r\n\r\n| pl\r\n\r\n0.2 ATI : ;\r\nmpe————E hth\r\nLAE\r\nLh AN Muhammad Nisar is an esteemed and\r\nexperienced author, holds M.Sc. degree from University of\r\nthe Punjab. He also attended a training program in Leeds\r\nUniversity and Sheffield University UK under Columbo plan.\r\nHe was a member of revision of Curricula, Textbooks and\r\ni Teaching Aids Committee, constituted by the Government :\r\n\r\nof the Punjab in 1999. He was awarded Governor's\r\nEducation Gold Medal for developing National Curricula in\r\nGeneral Science and Physics in 2001. He has pres\r\nauthor and editor of more fan Physics\r\nfrom er rom class 4 — 10\r\npubli A ab Textbook Board. He also developed\r\nVie Plans and Teacher's Guides at Directorate of\r\nStaff Development Punjab. He is also the author of\r\nOutsourced Science and General knowledge textbooks\r\n3 based on National Curriculum 2006. He has reviewed a\r\nnumber of Science and Physics textbooks and SRMs for\r\nPCTB. His reading material is a valuable resource for\r\n\r\nstudents and teachers.\r\nsan)\r\nTPN RS (FAD)\r\n\r\n0 0 SL\r\ngust\r\nGro\r\n\r\nChapter\r\n1\r\n5°\r\nGI\r\nAfter completin this 13 ents will be able to:\r\n+ Diff@iéhtiate between physical and non-\r\nta physical quantities yr\r\n+ Explain with examples that physics is based boil\r\n~~ on physical quantities [Including that these A\r\n~ consistofamagnitude and a unit] 7 w Lo)\r\nih Differentiate between base and derived AD; 4 F\r\ngoa physical quantities and units. -\r\n+ Usetheseven units of System International );\r\nLEE) along with their symbols and physical - a OY\r\nsi a quantities (standard definitions of SI units fr 4 & TA\r\n~_ arenotrequired) i J B\r\nitinEupIndle : : GA)\r\na pe Analyse and express numerical data using = © a\r\nie scientific notation [in measurements @nd A\r\npA calculations.) [o} AUR\r\nhoi Analyse and exp! sirig prefixes [interconverting the prefixes and\r\nRk their symbols tain ple and submultiple for both base and derived units.\r\nFoe o :\r\nSat ue itustrate the use of common lab instruments to measure length\r\nshied {Ing uding least count of instruments and how to measure a variety of lengths with\r\nL appropriate precision using Tapes, Rulers and Vernier Calipers and Micrometres\r\nHaba g (including reading the scale on analogue and digital callipers and micrometres)]\r\ni fe Justify and illustrate the use of measuring cylinders to measure volume [Including\r\nHed LARS both measurement of volumes of liquids and determining the volume of a solid by\r\ni displacement]\r\nma hot ALAA i PO Fadi 5 ’ 5\r\nClee Justify and illustrate how to measure time intervals using lab instruments [Including\r\nhe clocks and digital timers.\r\nEee ie ntify and explain the reason for common sources of human and systematic errors\r\nGil ~ inexperiments.\r\nBi Determine an average value for an empirical reading [Includin ffi ptance and\r\n¥ “fhe forashortinterval of time by measuring multiples-inc ds apo of oscillation\r\nET ~ of a pendulum)] The uncertainty Gt ne eens and describe the need using\r\nA EH significant figures, ae gresulfs of various measurements.\r\na badit ab N\r\nER. RE SAE\r\n\r\n+ Differentiate between precision and accuracy.\r\n+ Round off and justify measured estimates to make them reasonable. [Based on\r\nempirical data to an appropriate number of significant figures]\r\n+ Determine the least count of adata collection instrument (analogue its scale.\r\n: EA je”\r\npe Sab 75\\ R88) ABR]\r\nWe are living 2 pysbl World where we observe many natural\r\nphenomena and! objects aud us such as Sun, stars, moon, oceans, plants,\r\n\"winds rainSNRS People have always been curious to know the reality of such\r\nhappenings. This has led certain people to investigate the facts and laws working\r\nin this world. This field of observation and experimentation to understand about\r\nthe world around us is known as science. Everything in our lives is closely linked\r\nto science and the discoveries made by the scientists. In order to obtain reliable\r\nresults from experiments, the primary thing is to make accurate measurements.\r\nPhysical quantities and their measurements have always been the matter\r\n\"of interest for the scientists. They have been investigating to improve the\r\nmethods and instruments for accurate measurements of the physical quantities.\r\nIn this chapter, we will discuss physica! Naam and\r\nrelated contents. 070 A )\r\nae\r\n|\r\n1.1 Physical and Non-Physical Quantities\r\n; We describe various natural phenomenon, events and human behaviour\r\nusing some of their features and terms such as love, affection, fear, wisdom,\r\n5 beauty, length, volume, density, time, temperature, etc. Some of these can be\r\nmeasured directly and indirectly using some tools: and \\ Quick Quiz_J\r\ninstruments such as length of an object using a ruler, time Isa nori-physical\r\n? quantity has\r\nduration of an event using a clock, the temperature (the dimensions?\r\ndegree of hotness) of somebody using a thermometer. :\r\n“They are called physical quantities. The foundation Sets Rs Pon physical\r\nquantities through which the laws and pri SER physicsa expressed.\r\nOther comer suet oes love, affection, fear, wisdom, and\r\nbeauty cannot be messured in ools and instruments. They often pertain to\r\n+\" the percept bf riterpretation of the observer. They can be described or\r\n6\r\n[ate Ee CE\r\n\r\nqualitatively or compared using some pre-determined [df or\r\nthrough survey techniques. Non-physjcal quanti aN erstand\r\nand to analyse human behaviour, &fatiQ on | teractions.\r\n0 A\r\n(FRE\r\nTable 1.1\r\nPA RN] LN em re. —-\r\nNVA Quick Quiz: Complete the following\r\nFeature Physical Quantity = Non-Physical Quantity\r\nET\r\nTig CE To coe |\r\n4. Examples 18 v1\r\n2 A\r\n1.2 Base and Derived Physical Quantities m\r\nPhysics is a science of physical world gol ibtefad many\r\ndifferent types of material objects feet are exposed in terms of their\r\nmeasurable features a guantities such as length, breadth,\r\nthickness, ma: if ify, time, temperature, etc. Out of these, the\r\nscientis cted arbitrarily some quantities to play a key role. They are\r\ncalled base quantities. All the quantities which can be described in terms of one\r\nor more base quantities are called derived physical quantities. For example,\r\nspeed is a derived quantity which depends on distance and time which are base\r\nquantities whereas density of a material is described in terms of mass and\r\nvolume.\r\nA measurement is a process of comparison of an unknown quantity with a\r\nwidely accepted standard quantity.\r\n5 geist he pes, a7\r\ncher should facilitate this activity and initiate discussion as per direction.\r\nr d by four or five students. Are all tHe\\measyfeme | safe?) ib wiey differ, the\r\ndim Ln eo ANS | A\r\nANS\r\n_o\\\r\n\r\nIn the early days people used to measure length using hand or arm, foot\r\nor steps. This measurement may result in confusion as the measurement of\r\ndifferent people may differ from TEE\r\neach other because of different Qu =\r\nsizes of their hands, rent )\r\n\r\nTo avoid such Jn th eisa Beg\r\nneed BRN so that i . ~\r\nmeasurement by any person may A Mh\r\nresult the same. This standard of < ity, : al 3\r\nmeasurement is known asa unit. £& \\ f= ‘hee .\r\nhh .\r\nNot very far in the past, every : ~~ » Ps\r\ncountry in the world had its own i Sm——\r\nunits of measurements. However, o \\ haar Fotoype Siitam\r\nproblems were faced ites Sl\r\nof different countri scientific information or traded with other\r\nConte rg units. Eventually, people got the idea of standardizing\r\nthe units Of measurements which could be used by all countries for efficient\r\nworking and growth of mutual trade, business and share scientificinformation.\r\nThe international committee on Table 1.2\r\nweights and measures in 1961 recommended | ¢. [Physical\r\nthe use of a system consisted of seven base REESE\r\nunits known as international system of units, [1] tegh | meme | m |\r\nabbreviated as SI. This system is in use all over\r\nthe world\r\nEE CR\r\nUse of SI measurements helps all er\r\nscientists to share and compare-thei rca MLE\r\nobservations and results lt RAE rer] apes | 2\r\nbase units are sre le 12 | values [6 frteniyoftight| candela | cd |\r\nare fixed G9 o international [roomed | moe | mol |\r\nstandards) substance\r\n\r\nBase units cannot be derived from one Table 1.3\r\nanother and neither can they be resolved into oc] ne foo\r\nanything more basic. While the units of derived | party |\r\nquantities such as speed, area, voli Ci I CER |\r\npressure and ccc fg detived [2 | volume | cubcmetre [ m” |\r\nusing A hese units are called\r\na ow | oer |\r\nThe units which can be expressed in [5 [Pese | pasa | |\r\nterms of base units are called derived units. I\". [Bectic charge coulomb | C | |\r\nForexample, Area = length x breadth\r\n= metre x metre [7 Paneangie | radian | ad |\r\n= square metre\r\n= metre? orm?\r\nSpeed = Distance/Time = metre/second = ms’\r\nA few derived units with specific names and\r\nsymbols are given in Table 1.3.\r\nSiprefces Jon\r\nead\r\n\r\nTheSlisad pgm refixes are used to write units by powers of 10.\r\n\r\nThe big xg FOLNE 0000000 m and small quantities like 0.00004 m are not\r\nconvenient to write down. The use of prefixes makes them simple. The quantity\r\n50000000 m can be written as 5 x 10” m. Similarly, the quantity 0.00004 m can be\r\nwritten as 4 x 10° m.\r\n\r\nPrefixes are the words or symbols added before SI unit such as milli,\r\ncenti, kilo, mega, giga (Table1.4). The prefixes given in Table 1.4 should be\r\nknown for use of Sl units effectively. For example, one thousandth (1/1000) of\r\na metre is millimetre. The thickness of a thin wire can be expressed\r\nconveniently in millimetres whereas along distance is expressed in kilometres\r\nwhichis 1000 metres.\r\n\r\nMultiples and sub-multiples of mass mea sonia Bien in Table 1.5\r\nwhereas multiples and sub-raultip] 1 he in Table 1.6. The\r\nfollowing examples preiess prefixes.\r\n\r\nPRL Tia s—\r\n\r\n(1) 5000 mm 5000 m=5m Table 1.4: Prefixes used with SI units\r\n1000 i TPR mpm —\r\n(i) 50000 cm =299%0 1m ~ 500 pg TF ARC of Ten\r\n100 (QANTAS\r\nQ\r\n(ii) 30009 = 3000 vo\r\n(iv) 2000s = 2000 x 10°s=2 x 103s\r\n-2ms [Tb [wm | we]\r\n1.4 Scientific Notation\r\nRC eT Ea\r\nIt is short way of representing very kilo | k | 100 |\r\nlarge or very small numbers. Writing[ \"mega | Mm | 10° |\r\notherwise, the values of these quantities, take [eGo |\r\nup much space dg are difficult to read, a a ———\r\nrelative sizes are difficult to visualize and the)\r\nare awkward to use in calculations. Then _Ppem | P| 10\"\r\ndecimal places are more conveniently] ea _ LH Ea) 10%\r\nexpressed as powers of 10. The numerical \\ Yo\r\nof the quantity is written as a numpe WN wa Ih 1)\r\n9 multiplied by whole nv sce fro-te | 100ka Van\r\nwrite numbers usj cle ih AOISHGD, MOVE oc [16 SAC IR! Whol ofan\r\nthe dec) pA only one non-zero | 1000kg\r\ndigit remains on the left. Then count the Tibia de\r\nnumber of places through which the decimal bi\r\npoint is moved and use this number as the Lig 100 cm\r\npower or exponents of 10. The average Ticm 10 mm\r\ndistance from the Sun to the Earth is 1km 1000 m\r\n138,000,000 km. In scientific notation, this 1mm 10% m\r\ndistance would be written as 1.38 x 10° km. Tem 102m\r\nThe number of places, decimal moved to the 1 km 10° m\r\nleft is expressed as a positive exponent of 10. Quick Quiz J\r\nDiameter of hydrogen atom is about tee\r\n0.000,000,000,052 m. To write this number in 000\r\nscientific notation, the decimal point is moved\r\n11 places to the right. As a result, the diameter Femi [[Z\\ OE\r\nis written as 5.2 x 10\" m. Then pe K\r\nplaces moved by the dei be\r\nexpressed asa negaty<s 5 unit that has a prefix.\r\nhis HEE EBS——\r\n\r\nSolve the following: The negative {550 one have\r\n@ 5123x10'm +3.28x10°m Neato) i anes fas\r\n2 3 — raa\r\n(®) 257x10 me aot \\ inna\r\n@ Sains x10°m\r\n='5123x10*m + 32.8x10'm\r\n= (5.123+32.8)10'm\r\n= 37.923x10'm ras >r Your Inforr nation! |\r\n- =37923x10°m Addition and subtraction of\r\nnumbers is only possible if they\r\n(b) 257x102mm-3.43x 10° mm have the same exponents. If they do\r\ni 0 § 4 not have the same exponents, make\r\n= 257x10°mm-0.343x10\"mm them equal by the displacement of\r\n= (257-0343) 10° mm the position of the decimal point.\r\n= 2.227x10° mm = For Your Inform ationl |\r\n=2227x10%x10°m Use of SI upitsyrequire special\r\n=2227x10°m carer party riting prefixes.\r\no \\ 2 is represented by a\r\nExample 1.2 OA mic] not by an abbreviation.\r\n\\ or example, for SI not S., for\r\nFind the value hab following second s not sec, for ampere A\r\nhon notamp, for gram g notgm.\r\ngua 2 3 + Symbols do not take plural form.\r\n(a) 10%kg) (6x 10°m) Eo example, 10mN, 100 N, 5kg,\r\nSt\r\n6 m3 A 2\r\ng!\r\n(b) 6x10°m «Full name of unit does not begin\r\n2x102m? with capital letter. For example,\r\ni m metre, second, newton except\r\nSolution Symbol\r\n: i vi . Symbols gppesiinlowss ol\r\n= * or metre, s for second,\r\n@ (4x10°kg) (6x10°m) (aol 9 kgm exception is only L for litre.\r\n=24x10°kgm «Symbols named after scientist's\r\n=24x10\"\"kgm name have initial letters capital.\r\nFor example, N for newton, K for\r\n(b) 6x 10°m® _ 6 tee kelvin and Pa for pascal.\r\nTR 2 x10\" m «Prefix is written before and close\r\n2x107*m’ s to SI unit. Examples: ms, mm,\r\n=3x10°m hl ot ye A\r\ni . < jt: en one space\r\n1.5 Length Measuring instruments MERE Cette Ne\r\n0 Wao WEE J Compound prefixes are not\r\nrng) pps RY EAR Foerample:\r\nmeasured usil a \\rule'in the laboratory. | (i) 7 pps should be written as 7 ps.\r\nThe si Mision on a metre scale is 1 mm. | (2 {oem Shouidbevmitenes\r\n\r\nEE —\r\nThe smallest measurement that can be taken with a be\r\nmetre rule is 1 mm. One millimetre is known as least |\r\ncount of the metre rule. 5\r\nLeast count is the smallest measyse {G4 tot RERNN Tape: It can\r\ncan be taken accurately witha ARR measure 1 mm to several\r\nTo measure.the Kh object, themetre | Tore IB Smet\r\nSN od HECh isd 1mm. It isused to measure\r\nrule is placed uch a way that its zero coincides | longer distances.\r\none edge of the object and then the reading in front Tse TC Agan 20am\r\nof the other edge is the length of the object. One Sti bei,\r\ncommon source of error comes from the angle at\r\nwhich an instrument is read. Metre ruler should mn\r\neither be tipped on its edge or read when the Enda\r\nperson's eye is directly above the ruler as shown in Fig. 1.1 at point B. If the metre\r\nruler is read from an angle, such as from point A or C, the pp appear to be\r\nof different length. This is known as pl X TERJE?\r\na\r\nIt is en used to measure small\r\nlengths down to 1/10th of a millimetre. It can be used\r\nto measure the thickness, diameter, width or depth\r\nof an object. The two scales oniit are:\r\n(@  Amain scale which has marking of 1mm each.\r\n(b)  AVernier (sliding) scale of length 9 mm and it\r\nis divided into 10 equal parts.\r\nLeast count of a Vernier Callipers is the\r\ndifference between one main scale division (M.S) and\r\none Vernier scale (V.S) division. o ON\r\nHence, Least count = 1 wee\r\nNAN m=0.1mm Vernier Callipe i\r\nUsually, the least count is found by dividing\r\nthe length of one small division on main scale by the 1631 ;\r\n\r\ntotal number of divisions on the Vernier scale which is again 1 HAE 0.1 mm.\r\nh : ) inFig. 12.\r\nThe parts of the Vernier Callipers are lil el ZA ©\r\nInside jaws ©\r\n5p Prd O\r\nWW\r\ni WDE\r\nHid AR 4 MEL TTS ELEN TS gL\r\ni ™ ul if Yl HHH ol | ——\r\nSi fi CC TS =\r\nie) 3 TS \\\r\na] 8 i\r\nil | Main scale.\r\na / Vernier scale\r\nWe L\r\nA B\r\nOutside jaws Fg. 1.2\r\nThere are two Jaws A and B to measure external dimension of an object\r\nwhereas jaws C and D are used to measure internal dimension of an object. A\r\nnarrow strip that projects from behind the main sca Freie or depth\r\ngauge is used to measure the depthg of I jet. 2\r\nSuppo: laced between the two\r\njaws, thi of the Vernier scale on the main SO yp\r\nili Hse ay\r\nscaleis shown in Fig. 1.3. Tipliigti fan\r\nfi? Read the main scale marking just infront of Main scale Li\r\nzero of the Vernier scale. It shows 4.3 cm. Fig. 1.3\r\n2. Find the Vernier scale marking or division\r\nwhich is in line with any of the main scale marking.\r\nThis shows:\r\nLength of object = Main scale reading + (Least pe '] i\r\ncount x Vernier scale reading). pe HH alt\r\n=43+001x4=434cm BEER] Mania\r\n3: Checking for zero error. Following are some boi ro\r\nimportant points to keep in mind before checking PANE 1 sd\r\nzeroerror: i oN EAC HiT\r\n(@) If on joining the jaws A TT Main scale\r\nmain scale and Vern ly coincide  () Vernier scale\r\nwith each ot h is an error in the Fig. 1.4\r\ninstrum ro error.\r\n\r\nRR RR RR RRR RRR ————.\r\nhi : of\r\n\r\n(b) If the zero of the Vernier scale is onthe prs: of the main\r\n\r\nscale (Fig. 1.4-a) then this instru | y more than the actual  -\r\n\r\nlength. Hence, these ze d from the observed measurement.\r\nTo me il r, note the\r\n\r\nnumber oRfhe-division of the Vernier i a\r\n\r\nscale which is exactly in front of any Tatit ot tbe ilbesil before using the\r\n\r\ndivision of the main scale. Multiply this = substanceitcontains.\r\n\r\nnumber with the least count. The + Do not taste any chemical unless\r\n\r\nresultant number is the zero error of this Rett dae toochct,\r\n\r\n4 2 ._ +» Do not eat, drink or play in the\r\n\r\ninstrument. The observed reading is  |aboratory.\r\n\r\ncorrected by subtracting the zero error + Do not tamper with the electrical mains\r\n\r\nfromit. and other fittings in the laboratory.\r\n\r\n(© Ifthe zero of the Vernier scale ison as :\r\n\r\nthe left side of the zero of the main scale naked flames. >\r\n\r\n(Fig. 1.4b), then instrument will show + Wash your AVCO ed\r\n\r\nslightly less than the actual length. ~~ A aaNEs\r\n\r\nHence, the zero error is added { oo i\r\n\r\nobserved mer Ee Bei dh oni Ea Hate th har He\r\n\r\nis the number of division Aciding with a y aking gre h group\r\n\r\nany mama Seon then 3 is eles i aie te vty\r\nsubtracted from 10 and the result is then piyideby10.\r\n\r\nmultiplied with the least count. Whatisthe thickness of one coin\r\n\r\nTherefore, the zero error in this case will ° ng, epee Holes\r\n\r\nbe 0.7 mm. For correction, it is added in y tisthe result?\r\n\r\nRT Each group should comment\r\nIt is used to measure very small lengths such as diameter of a wire or\r\n\r\nthickness of a metal sheet. It has two scales:\r\n\r\n(a) The main scale on the sleeve which has markings of 0.5 mm each.\r\n\r\n(b) The circular scale on the thimble which has 50 divisions. Some\r\ninstruments may have main scale marking of 1 ee sions on\r\nthe thimble. Al\r\nWhen the thimble makes eer spindle moves 0.5 mm\r\n\r\n(1 scale division) on the fi { pitch of the screw gauge. Thus,\r\n\r\nic va JN of the screw gauge 0.5 mm\r\n\r\nEe LW RN of divisions on the circular scale ~ 50 ~ 001mm\r\nThe parts of the screw gauge are shown in Fig. 1.5.\r\n\r\nThe object that is to be measured is placed Fe ions OF reds UnnG\r\nbetween the anvil and the spindle. Instrument\r\nN A a\r\nanvil spindle sleeve 7 vio died salad (CA) ge | tom |\r\n: eo a i Measuring Ln\r\nAt = ratchet Tape | several metres .\r\nWY — 1 mm\r\na Ee pra Metre rule qo 1mm\r\n\" 4 m\r\n: 9 Vernier\r\nEE Re BE\r\nThe ratchet prevents over tightening by 5 001\r\nmaking a click sound when the micrometer is:\r\ncrew gauge\r\nready to be read. Fig. 1.5 25cm\r\nIf the zero of the circular scale coincides with horizontal 5 -\r\nline, there is no zero error (Fig. 1.6-a). p= Tan\r\nIf it is not exactly in front of the horizontal line of the | 5\r\nmain scale on joining the anvil and spindle then there is a Wie ®L {3\r\nerrorin the screw gauge (Fig. 1.6-b). If zero o We rac se ET,\r\nis below the horizontal line then i ep Bly more | Blac\r\nthan the actual th e/-z&ro error will be | (b)\r\nsubtracted from asurement. ic\r\nthe circular scale is above the horizontal Ned\r\nline (Fig. 1.6-c), then it will show slightly less than the actual die\r\nthickness and hence, the zero error will be added to the [© Fig. 1.6\r\nobserved measurement. ;\r\nSuppose when a steel sheet is placed\r\nin between the anvil and spindle, the £ |\r\nposition of circular scale is shown in Fig.1.7. E |\r\n(a) Read the marking on the sleeve just FE]\r\nbefore the thimble. It shows 6.5 mm. N\r\n(b) Read the circular scale marking Fig. 1.7\r\nwhich is in line with the main scale. This show: Sam!\r\nThickness = main scale reading + (cirgula fh x\r\n=6.5mm +25 x0. fel\r\n=65mm A 6. m\r\nBEER\r\n\r\n3: Le OWN\r\nA the digital electronic\r\nQA TERE CTR 0\r\nThere are many kinds of balances used a) Gi)\r\nfor measuring mass of an object. In our daily od 4%\r\nlife, we use the term weight instead of mass. In wp F FE fe. 5\r\nPhysics, they have different meanings. Mass is kx BE\r\nthe measure of quantity of matter in a body #&* _-\r\n: f : 5 NA\r\nwhereas the weight is the force by which the Z) CO\r\nbody is attracted towards the arth. We ny 2\r\ncan be measured si yond - fg 18\r\n(Fig. 1.8). The mas Ain is\" found by VEE\r\ncompapq 0 &khown standard masses. TH ho\r\nThis process is called weighing. In laboratories, AN | B\r\nwe use physical balance shown in Fig. 1.9 | 1\r\nwhich is based on the principle of levers. The | 1\r\nprocess of measurement is given below: aE 5 ;\r\n1. Level base of the balance using levelling — Ree\r\nscrews until the plumb line is exactly above\r\nthe pointed mark. fig. 19\r\n2. Turn the knob so that the pans of t' = balance are raised up. Is the beam\r\nhorizontal and pointer at the centre of the scale? If not, turn the balancing\r\nscrews on the beam so that it becomes horizontal.\r\n3. Place the object to be weighed on the left pan.\r\n4. Place the known weight from the weight box in the alicia\r\n5. Adjust the weight so that Rea (0) 3ip RR Gs cillates equally on\r\nboth sides of the zero of th \\\r\n6. The total of i is a measure of the mass of the object\r\n\r\nS\r\nstopwatch 5%.\r\nThe duration of time of an event is measured 2 Lrg\r\nby a stopwatch as shown in Fig1.10, roe two 9. 1.10 Mechanical Stopwatch\r\nneedles, one for seco fol Pifuitas. The PE N\r\ndial is divided usually i i isions each being ®\r\nfurther speed 90\" small divisions. Each small _—\r\ndivision re) ents one tenth (1/10) of a second. Thus, Ny\r\none tenth of a second is the least count of this | Fig. 1.11 Digital Stopwat:\r\nstopwatch. While using, a knob present on the top of the device is pressed. This\r\nresults in the starting of the watch. The same knob is again pushed to stop it. After\r\nnoting the reading, the same knob is again pressed to bring back the needles to\r\nthe zero position. Now-a-days, electronic/digital watches (Fig. 1.11) are also\r\navailable which can measure one hundredth part of a second.\r\nThe teacher should arrange the required articles and help students to make a\r\nmodel ofa sandclock as shown in the figure. Using two glass funnels, adh Ka\r\ntape, two lids, and dry sand. Observe how much time it takes fo Penns\r\ndown once completely. Make a paper ets glass\r\nfunnels along straight See WV RT\r\n1.8 Volume Measuring instruments\r\nItis a cylinder made of glass or transparent plastic\r\nwith a scale divided in cubic centimetres (cm or cc) or ~qwrong\r\nmillilitres (mL) marked on it. It is used to find the volume A\r\nofliquids and non-dissolvable solids. —peorrect\r\nThe level of liquids in the cylinder is marked to find | bx 4 wrong\r\nthe volume. In order to read the volume correctly, the |\r\ncylinder must be placed on a horizontal surface and the I\r\nye shall be kept in level with meniscus of water surface =F\r\n2s shown in Fig. 1.12. The meniscus is the top level of the | pdf,\r\nquid surface. Water in the cylinder curves downward and Fig 1.12\r\n“s surface is called concave surface. The reading is taken—| AEs cylinder\r\ncorresponding to the bottom edge of the surfa ce he cary in the cylinder\r\ncurves upward. Its surface is co Ave X Grd rs ading-is taken corresponding to\r\nthe top edge. The omer ed to find the volume of solids.\r\n° 17\r\ni fee nena as\r\n\r\nrere, Id facilitate th rform this activi i mele\r\ne teacher should facilitate the groups to perform this activi dingkeep your eye in\r\nfollowing the given instructions. hall = HOI ine with 1 e\r\n1. Takealiquid in which the given solid Ig TY ©) omer Lilly Ta he\r\nhint J (Rg eee\r\n2. Note the initial =| — rl\r\nsurface. 3) i = Do You Know?\r\n3.\" Put i € cylinder = aa\r\nPEL Fon Wf rie\r\n4. le again the position of liquid |\r\nsurface in the cylinder which rises due to solid. |\r\n5. Thedifference of the two readings is the volume of the solid.\r\n\r\nIf the body does not fit into the measuring cylinder, then an overflow can\r\nor displacement can of wide opening is used as shown in Fig. 1.13. Place the\r\ndisplacement can on the horizontal table. Pour water in it until it starts\r\noverflowing through its opening. Now tie a piece of thread to the solid body and\r\n\r\nok Side door\r\n=== opening oe\r\n= is == 25PonE\r\n@ a Cr WY) Body\r\ncfg 1.13 Dilek or Overflow can\r\nlower it gently j 7 4 isplacement can, The. [SE ECIKHONE\r\nbody dj: ater which overflows through the\r\nside Qppening. The water or liquid is collected in a\r\nbeaker and its volume is measured by the\r\nmeasuring cylinder. This is equal to the volume of\r\nsolid body.\r\nActivity 1.7\r\nThe teacher should facilitate the groups to take a\r\nmetallic ball or a pendulum bob. Measure its diameter\r\nand then volume by placing itin between two = Sai\r\nblocks alongside a ruler. Then use measuring cylinder\r\nand comment on the result of this two onset activities.\r\n1.9 Errors in' Measurements For Your Information!\r\nMeasurements using tools and instrumen\r\nnever perfect. They inherit som e-errofs a di fom\r\ntheir true values. The best weshafkd G1 ans re'that the\r\nerrors are as “mf onion ble. A scientific\r\nPea\r\nA 18\r\nEr\r\n\r\nmeasurement should indicate the estimated error in the measured values.\r\nUsually, there are three types of experimental glen ditecting the\r\nmeasurements. (TE) ON\r\n\r\n(Human Errors (ii) SyemmcR | are) Random Errors\r\n\r\nVZ\\(C)\r\n7)\r\n\r\nThey Ride 0 personal performance. The limitation of the human\r\nperceptiol h as the inability to perfectly estimate the position of the pointer\r\nonascale. Personal errors can also arise due to faulty procedure to read the scale.\r\nThe correct measurement needs to line up your eye right in front of the level. In\r\ntiming experiments, the reaction time of an individual to start or stop clock also\r\naffects the measured value. Human error can be reduced by ensuring proper\r\ntraining, techniques and procedure to handle the instruments and avoiding\r\nenvironmental distraction or disturbance for proper focusing. The best way is to\r\nuse automated or digital instruments to reduce the impact of human errors.\r\n\r\nThey refer to an effect that influences all S| its of particular\r\nmeasurements equally. It produces a consi crestfrina reading. It occurs\r\ndue to some definite rule. It nyay-o clr ood © error of instrument, poor\r\n\r\n| calibration of LEO bre narking. The eff ct of this kind of error can\r\nbe reduced by c arin Ae-instrument with another which is known to be\r\nmore of & correction factor can be applied.\r\n\r\nIt is said to occur when repeated \\ Quick Quiz\r\nmeasurements of a quantity give different values = eae\r\nunder the same oAGHIEhE 1 is due to some Identity Reronata Systematic\r\n\r\np n and Random errors:\r\nunknown causes which are unpredictable. 1. Your eye level may move\r\n\r\nThe experimenter have a little or no control a bit while reading the\r\nover it. Random error arise due to sudden meniscus.\r\nfluctuation or variation in the environmental 2. Air current may cause\r\nconditions. For example, changes in temperature, the balance to fluctuate.\r\npressure, humidity, voltage, etc. The effect of, Triple may nore\r\nrandom errors can be reduced using se #0 calibrated.\r\nmultiple readings and then takin ace 4. Some of the liquid may\r\n\r\nmean value. Similarly, fort as ime period have evaporated while it\r\nof oscillating pe dn he time of several isbeingmeasured.\r\ncclaions 30 Gc lations is noted and then\r\n\r\nmean or rage value of one oscillation is\r\n\r\ndetermined.\r\n\r\n_ EE\r\n1.10 Uncertainty in a Measurement\r\nHE : SUE RON) :\r\nere is no such thing as a perfect measure ois Wite ver a physical\r\nquantity is measured except counting) th , Ome uncertainty about\r\nits determined value dye 0-50 me eke A : i\r\nThis uncertainty ma: bedieiouse of a number iii\r\nof exons Shere e type of instrument Some modem measuring\r\nbeing u now that every measuring | instruments have a digital scale.\r\ninstrument is calibrated to a certain smallest We usually estimate one digit\r\ndivision and this fact puts a limit to the degree beyond what is certain. With\r\nof accuracy which can be achieved while digital scale, this is reflected in\r\nmeasuring with it. Suppose that we want to fluctuation of the last digit.\r\nmeasure the length of a straight line with the\r\nhelp of a metre rule calibrated in millimetres. Let the end point of the line lies\r\nbetween 10.3 cm and 10.4 cm marks. By convention, if the end of the line does\r\nnot touch or cross the midpoint of the smallest division, the reading is confined\r\nto the previous division. In case the end of the line seems to be touching or have\r\ncrossed the midpoint, the reading is extended to the next division. Thus, in this\r\nexample, the maximum uncertainty is + 0.05 cm. It is, infact, equivalent to an\r\nuncertainty of 0.1 cm equal to the least count of the ins cre into two\r\nparts, half above and half below the recorded read g AL\r\nThe uncertainty in small feng? dE ii of a wire and short\r\ninterval of time can be, find 8 p taking multiple readings and then\r\nfinding average value! ple~the average time of one oscillation of a\r\nsimple pendulymsigiibul und by measuring the time for thirty oscillations.\r\nTl ainty or accuracy in the value of a measured quantity can be\r\nindicated conveniently by using significant figures.\r\n1.11 Significant Figures\r\nWe can count the number of candies in a jar and know it exactly by\r\ncounting but we cannot measure the height of the jar exactly. All measurements\r\ninclude uncertainties depending upon the refinement of the instrument which is\r\nused for measurement.\r\nIt is important to reflect the degree of uncertainty in a measurement by\r\nrecording the observation in significant figures.\r\nFapsgwicn\r\nFigure 1.14 shows a rod whose length is\r\nmeasured with a ruler. The measurement shows, the CAR\r\nlength in between 4.6 cm and 4.7.qm. Since fi erg [C°Fg. 114 |\r\nof the rod is slightly more tl eh \\b 2 an 4.7 cm, so the first student\r\nestimates it to be 4.6 Chace: econd student takes it as 4.7 cm. The first\r\nstudent rd ge is nearer to 6 mm mark whereas the\r\n\r\nsecond student considers the edge of the rod nearer to 7 mm mark. It is difficult\r\n\r\nto decide what is the true length. Osc (ike\r\n\r\nBoth students agree on digit@ _ N\r\nbut the next digit is doubtful whi pos]\r\nbeen determined -\r\nand has a pr j or. Therefore, it is known as a doubtful digit. In any\r\nBe 1) accurately known digits and the first doubtful digit are\r\nknown-as significant figures.\r\n\r\nThe following points are to be kept in mind while determining the number\r\nof significant figures in any data. All digits from 1 to 9 are significant. However,\r\nzeros may or may not be significant. In case of zeros, the following rules apply:\r\n\r\n(a) A zero between two digits is considered significant. For example in 5.06m, the\r\nnumber of significant figures is 3.\r\n\r\n(b) Zeros on the left side of the measured value are not significant. For example,\r\nin 0.0034 m, the number of significant figures is 2.\r\n\r\n(c) Zeros on the right side of a decimal are considered significant. For example, in\r\n2.40 mm the significant digits are 3. (5)\r\n\r\n(d) If numbers are recorded in Gai eh igits before the\r\nexponent are significant. kor éampie, m, the significant figures\r\n- 3, fh _ ~\\VATGY 2 i\r\n\r\nQuick Quiz J\r\n1.12 Precision and Accuracy\r\nA physical measurements should be precise as well as accurate. These are\r\ntwo separate concepts and need clear distinction. Generally, precision of a\r\nmeasurement refers to how close together a group of measurements actually are\r\nto each other. Accuracy of a measurement refers how close the measured value is\r\nto some accepted or true value.\r\nv 5 TOT, c) TTI\r\niy 0) fy WU I 4 2)\r\not = B ) | @EsL ) |\r\nCE ATH TU Se\r\nEls o EE Ti\r\nPrecise not accurate rs Accurate not precise Accurate and precise\r\nNAM o Fig. 1.15\r\nAclassicillustration is helpful to distinguish the two concepts. Considera\r\ntarget or bullseye hit by arrows in Fig. 1.15. To be precise, arrows must hit near\r\neach other (Fig.1.15-a) andto be accurate, arrows must hit near the bullseye\r\n\r\nRR RRR EE——————\r\n(Fig. 1.15-b). Consistently hitting near the centre of bullseye indicates both\r\nprecision and accuracy (Fig. 1.15-c). When these ld i applied to\r\nmeasurements, the precision is determined Seen eing used for\r\nmeasurement. The smaller the Te is the measurement.\r\nA measurement is acey if ects the size of the object being\r\nmeasured. Accurac depos 0 factional uncertainty in the measurement.\r\n\r\n, Infact, it ae ie rement which is important. The smaller the size of\r\nphysical quaitity, the more precise instrument is needed to be used. The\r\naccuracy of measurement is reflected by the number of significant figures, the\r\nlarger is the number of significant figures, the higher is the accu racy.\r\n\r\nTable 1.7 Some Timing Devices\r\nType of clock/watch\r\nDigital stopwatch Measures short time intervals (in minutes and seconds)\r\nto an accuracy to +0.01 s.\r\nAnalogue stopwatch | Measures short time intervals (in minutes and seconds) |\r\ntoanaccuracy to £0.1s. _ —~ SEN\r\n{\\\\ seconds\r\nseconds.\r\nRadioactive decay clock | Measures (in years) the age of remains from thousands\r\n1.13 Rounding off the Digits\r\nWhen rounding off numbers to a certain number of significant figures, do\r\nso to the nearest value. If the last digit is more than 5, the retained digit is\r\nincreased by one and ifit is less than 5, it is retained as such.\r\nFor example:\r\n(i) Round to 2 significant figures: 2.512 x 10° m.\r\n: Presi 10°m\r\n(ii) Round to 3 significant figures: 345 [Rg o\r\nI) Answer: 3.46 x 10*kg\r\nFor the integer RL\r\nIf the number bef , one is added to the last digit retained.\r\nIf the ii ae is even, it remains the same:\r\n\r\nFor example: NC eo)\r\n(i) Round to 2 significant 3 Ko J)\r\n(ii) Round to 2Gighj x10°m.\r\nswer: 44 x 10° m\r\nove Answer: 4.6 x 10° m\r\nSometimes, logic is applied to decide the fate\r\nof a digit. If we round to 2 significant figures cea :\r\n4.452 x 10° m, the answer should be 4.5 x 10° m since nm\r\n4452 x 10° m is more closer to 45 x 10° m than a\r\n44x10°m. (1/10.000) of a's\r\nKEY POINTS\r\n+ Aphysical quantity can be measured directly or indirectly using some instruments.\r\n+ Non-physical quantity is not measurable using an instrument. It qualitatively depends\r\non the perception of the observer and estimated only.\r\n« Base quantities are length, mass, time, temperature, electric current, etc.\r\n«+ Derived quantities are all those quantities which can be defined pf\r\nbase quantities. For example, speed, area, volume, PA 0\r\n+ Standard unit does not vary fr fa VEN nderstood by all the\r\nscientists. ©)\r\n+ Base units of s Af are: metre, kilogram, second, ampere, candela,\r\nkelvij o\r\n«The Units which can be expressed in terms of base units are called derived units.\r\n«Scientific notation is an internationally accepted way of writing numbers in which\r\nnumbers are recorded using the powers of ten or prefixes and there is only one\r\nnon-zero digit before the decimal.\r\n+ Leastcountis the least measurement recorded by an instrument.\r\n«Vernier Callipers is an instrument which can measure length correct up to 0.1 mm.\r\n«+ Screw guage isan instrument which can measure length correct up to 0.01 mm.\r\n+ Measurements using instruments are not perfect. There are inevitable errors in the\r\nmeasured values, may be due to human errors, systematic errors and random errors. :\r\n+ Measurements sing instruments errors are uncertain to some extent depending i\r\nupon the limitations or refinement of the instrument.\r\n«Significant figures are the accurately known digits and first doubtful digit in-any\r\nmeasurement. cons\r\n+ The precision is detemined by the instpyme being vi ent whereas\r\nthe accuracy depends on relative he ed'by the number of significant\r\nfigures. Ai \\\r\n3 N : Q 23\r\n\r\nEXERCISE om!\r\nA Multiple Choice Questions mn ANE\r\nTick (v) the correct eta gol\r\n1.1. Theinstru fren sk Suitable for measuring the thickness of a few\r\nsheets ri a:\r\nEa: (b) measuring tape\r\n‘ernier Callipers (d) micrometer screw gauge\r\n1.2. Onefemtometreis equal to:\r\n(@)10°m (0)10\"*m\r\n(©)10°m (d) 10m\r\n1.3. Alightyearisaunitof:\r\n(a) light (b) time\r\n(c) distance (d) speed\r\n1.4. Which oneis a non-physical quantity?\r\n(a) distance (b) density\r\n(c) colour (d) temperature\r\n1.5. When using a measuring cylinder, one precaution to take is to:\r\n(a) check for the zero error\r\n(b) look at the meniscus from below the leye se GA Noce\r\n(c) take several readings bydook \\ feos an one direction\r\n(d) position theeye ji 8bottom df the meniscus |\r\n1.6. Volume of oH you per day is estimated in: |\r\n: (a) millititre] | (b) litre |\r\nipfiaba (d) cubic metre\r\nir isplacement can is used to measure:\r\n(a) mass of a liquid (b) mass of a solid\r\n(c) volume of a liquid (d) volume of a solid\r\n1.8. Two rods with lengths 12.321 cm and 10.3 cm are placed side by side, the\r\ndifference in their lengths is:\r\n(@2.02cm (b)2.0cm (©)2cm (d)2.021 cm\r\n1.9. Four students measure the diameter of a cylinder with Vernier Callipers.\r\nWhich of the following readings is correct?\r\n(@)34cm (b)3.475cm (€)347cm (d)3.5cm\r\n1.10. Which of the following measures are likely to represent the thickness of a\r\ns sheet of this book? b ¢\r\n(@)6x10% m (b)1 x10\"\r\n©1.2x10\" m (d)4x10 ONC\r\n1.11. Ina Vernier Callipers tep;snfalle avn lernier scale are equal to\r\nnine smallest, diyisi ob bh ain’scale. If the smallest division of the\r\nmain scale hi i! €, the Vernier constant is equal to:\r\napg ° (6)0.1 mm\r\n.85 mm (d)0.001 mm\r\n\r\n1.1. Cana non-physical quantity be measured? If yes, then ASQ\r\n1.2. Whatis measurement? Name its two 2) ¢O)\r\n1.3. Whydowe need astandafa un ine 57 w\r\n14. Writethenameo seas hit 3 derived quantities.’\r\n1.5. WhichSI ile wuseto express the height of your desk?\r\nTs. ogi e and symbols of all SI base units.\r\n7. y prefix. is used? Name three sub-multiples and three multiple\r\nprefixes with their symbols.\r\n1.8. Whatis meantby:\r\n@ Spm\r\n(b) 15ns :\r\n(©) 6 um\r\n@ 5fs Main scale\r\n1.9. (a) For what purpose, a Vernier Callipers is 1 2 3 4\r\nused?\r\n(b) Name its two main parts.\r\n(c) How is least count found? A a ee\r\n(d) What is meant by zero err me\r\n1.10. State least count lah) Fo ES WE\r\nreading a: hence, PE\r\nfind the REA\r\nLtt RRA goutof A Band C shows the El Candin\r\ncorrect length and why? ——\r\n1.1. Inwhatunitwill you express each of the following?\r\n(a) Thickness of a five-rupee coin:\r\n(b) Length of a book:\r\n(c) Length of football field:\r\n(d) The distance between two cities:\r\n(e) Mass of five-rupee coin:\r\n(f) Mass of your school bag:\r\n(g) Duration of your class period: cond\r\n(h) Volume of petrol filled in t sgt ©\r\n(i) Time to AA 6\r\n\r\nHE ———————\r\n\r\n1.2. Why mighta standard system of measurement be helpful to a tailor?\r\n\r\n1 eolil\r\n\r\n1.3. The minimum main scale reading of 2 RY @ fE :\r\nscrew gauge is 1 mm and there re 00k RS GN the\r\ncircular scale. Whe le edonce, 1 mmisits 4\r\nmeasuremen \\¥ ike scale. What is the least\r\ncongas ment? The reading for thickness of a steel rod as shown\r\ninthefigure. What is the thickness of the rod?\r\n\r\n1.4. You are provided a metre scale and a bundle of pencils; how can the\r\ndiameter of a pencil be measured using the metre scale with the same\r\nprecision as that of Vernier Callipers? Describe briefly.\r\n\r\n1.5. The end of a metre scale is worn out. Where will you place a pencil to find\r\nthe length?\r\n\r\n1.6. Whyisitbetterto place the object close to the metre scale?\r\n\r\n1.7. Whyastandard unitis needed to measure a quantity correctly?\r\n\r\n1.8. Suggest some natural phenomena that could serve A fEdsonably\r\naccurate time standard. YE\r\n\r\nQ,\r\n1.9. Itisdifficult to locate the me (ofall ekWhy?\r\n1.10. Which wiry easure:\r\n(i) internat gighidd atesttube (ii) depth of a beaker?\r\nD Comprehensive Questions\r\n1.1. What is meant by base and derived quantities? Give the names and\r\nsymbols of SI base units.\r\n1.2. Give three examples of derived unit in SI. How are they derived from base\r\nunits? Describe briefly.\r\n1.3. State the similarities and differences between Vernier Callipers and\r\nmicrometer screw gauge.\r\n1.4. Identity and explain the reasons for human errors, random errors and\r\nsystematic errors in experiments. 0\r\n1.5. Differentiate between precision and accurac: meatier nt with\r\nexamples. 0 orn\r\nan\r\na\r\n\r\n1.1 Calculate the number of seconds ina (a Ce state\r\nyour answers using S| prefi (8) mR 604.8 ks, 2.592 Ms)\r\n1.2 Statetheanswe pn scientific notation.\r\ni) [8.64 x 10*s, 6.048 x 10° 5, 2.592 x 10° 5]\r\n1.301S0 following addition or subtraction. State your answers in\r\nscientific notation.\r\n(@) 4x10* kg+3x10° kg (b) 54x10° m-3.2x10° m\r\n[(@) 43x10\" kg (b) -266x10°m]\r\n1.4 Solve the following multiplication: or division. State your answers in\r\nscientific Ae i 6x 10° kg\r\n@(5x10* m)x (3x10? m) b) ===\r\n3x10* m?\r\nf (@15x10°m? (b) 20 x 10° kg m?\r\n1.5 Calculate the following and state your answer in scientific notation. :\r\n(3 x 10% kg) x (4.0 oh A ANCOUN\r\n5x 10°? 2 Ary\r\nApps (24 x 10° kg ms?)\r\n1.6 sas parm nificant digits in each measurement.\r\n(€)] m (b)2.047m (c)340m  (d)3.420x10'm\r\n[@2 (b)4 (©3 (d)4]\r\n1.7 Writein scientific notation:\r\n(a)0.0035m (b) 206.4 x 10° m x\r\n[(@) 3.5 x 10° m, (b) 2.064 x 10* m)]\r\n1.8 Write using correct prefixes:\r\n(3)5.0x10*cm  (b)580x10* g (c)45x 10s [(0.5 km, 58 kg, 4.5 ms)]\r\n1.9 Light year is a unit of distance used in Astronomy. It is the distance\r\ncovered by light in one year. Taking the speed of light as 3.0 x 10° ms”,\r\ncalculate the distance.\r\n2) oil: m)\r\n1.10 Express the density of mercury rian gm”.\r\nEa (1.36 x 10° kg m3)\r\n-—"
+      },
+      "analysis": {
+        "topics": [
+          {
+            "id": "topic-0",
+            "title": "Physical Quantities and Measurements",
+            "selected": true,
+            "sourceElementIds": [],
+            "subtopics": [
+              {
+                "id": "topic-0-sub-0",
+                "title": "Physical vs non-physical quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-1",
+                "title": "Base and derived physical quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-2",
+                "title": "International System of Units (SI)",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-3",
+                "title": "Scientific notation and prefixes",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-1",
+            "title": "Length Measuring Instruments",
+            "selected": true,
+            "sourceElementIds": [],
+            "subtopics": [
+              {
+                "id": "topic-1-sub-0",
+                "title": "Metre rule and least count",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-1",
+                "title": "Vernier Callipers",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-2",
+                "title": "Micrometer screw gauge",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-3",
+                "title": "Zero error in instruments",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-2",
+            "title": "Mass and Volume Measurement",
+            "selected": true,
+            "sourceElementIds": [],
+            "subtopics": [
+              {
+                "id": "topic-2-sub-0",
+                "title": "Physical balance for mass measurement",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-1",
+                "title": "Measuring cylinders for liquid volume",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-2",
+                "title": "Displacement method for solid volume",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-3",
+            "title": "Experimental Errors",
+            "selected": true,
+            "sourceElementIds": [],
+            "subtopics": [
+              {
+                "id": "topic-3-sub-0",
+                "title": "Human errors",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-1",
+                "title": "Systematic errors",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-2",
+                "title": "Random errors",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-4",
+            "title": "Uncertainty and Significant Figures",
+            "selected": true,
+            "sourceElementIds": [],
+            "subtopics": [
+              {
+                "id": "topic-4-sub-0",
+                "title": "Uncertainty in measurements",
+                "selected": true
+              },
+              {
+                "id": "topic-4-sub-1",
+                "title": "Rules for significant figures",
+                "selected": true
+              },
+              {
+                "id": "topic-4-sub-2",
+                "title": "Precision vs accuracy",
+                "selected": true
+              },
+              {
+                "id": "topic-4-sub-3",
+                "title": "Rounding off digits",
+                "selected": true
+              }
+            ]
+          }
+        ],
+        "source": "gemini",
+        "needsReview": false
+      },
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical Quantities and Measurements",
+          "selected": true,
+          "sourceElementIds": [],
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Physical vs non-physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Base and derived physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-2",
+              "title": "International System of Units (SI)",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-3",
+              "title": "Scientific notation and prefixes",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "sourceElementIds": [],
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Metre rule and least count",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Vernier Callipers",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Micrometer screw gauge",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-3",
+              "title": "Zero error in instruments",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "Mass and Volume Measurement",
+          "selected": true,
+          "sourceElementIds": [],
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "Physical balance for mass measurement",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Measuring cylinders for liquid volume",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "Displacement method for solid volume",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Experimental Errors",
+          "selected": true,
+          "sourceElementIds": [],
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Human errors",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Systematic errors",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-2",
+              "title": "Random errors",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-4",
+          "title": "Uncertainty and Significant Figures",
+          "selected": true,
+          "sourceElementIds": [],
+          "subtopics": [
+            {
+              "id": "topic-4-sub-0",
+              "title": "Uncertainty in measurements",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-1",
+              "title": "Rules for significant figures",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-2",
+              "title": "Precision vs accuracy",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-3",
+              "title": "Rounding off digits",
+              "selected": true
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "fd22ed0c-a031-4b75-bf28-ef9d8a0cb82b",
       "jobId": "c89606e4-0883-47ff-99bd-bd16d8563222",
@@ -752,6 +1619,14 @@
   ],
   "jobs": [
     {
+      "id": "ebcd9d2c-8264-4836-b260-a663432c6248",
+      "documentId": "6c66f30b-8a88-418b-8c29-f07216390163",
+      "stage": "completed",
+      "progress": 100,
+      "updatedAt": "2026-12-01T19:38:54.410Z",
+      "message": "Document pipeline completed."
+    },
+    {
       "id": "c89606e4-0883-47ff-99bd-bd16d8563222",
       "documentId": "fd22ed0c-a031-4b75-bf28-ef9d8a0cb82b",
       "stage": "needs_review",
@@ -825,5 +1700,17 @@
       ],
       "updatedAt": "2026-11-29T23:13:30.677Z"
     }
-  ]
+  ],
+  "admins": [
+    {
+      "id": "5f3a8cc7-7afc-4274-bcec-ad0e33f3dceb",
+      "name": "fareed",
+      "email": "fareedzubair125@gmail.com",
+      "passwordHash": "ee3f86657b176a1abe552553ce16a98e0b989b5d61930b31c8bb8b313053f3669653c59a25536cf69cbdec3cae0e965ea268a90f20344eb9f9d6b89aec688d74",
+      "salt": "8a61002736bea2774a4da9b71b3a5f24",
+      "role": "admin",
+      "createdAt": "2026-12-01T19:30:04.957Z"
+    }
+  ],
+  "authSecret": "31551e356b5459ae9cdf29507e336b1d3f79e2516d9d9cf0ef851d7457b6e451"
 }

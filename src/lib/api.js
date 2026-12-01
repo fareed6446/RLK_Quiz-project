@@ -1,3 +1,82 @@
 const apiBase = import.meta.env.VITE_API_URL || '/api'
-async function request(path, options = {}) { const isFormData = options.body instanceof FormData; const headers = isFormData ? { ...(options.headers || {}) } : { 'Content-Type': 'application/json', ...(options.headers || {}) }; const response = await fetch(`${apiBase}${path}`, { ...options, headers }); if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || `API request failed (${response.status})`); return response.status === 204 ? null : response.json() }
-export const api = { health: () => request('/health'), getQuiz: id => request(`/quizzes/${id}`), saveQuiz: quiz => request(`/quizzes/${quiz.id}`, { method: 'PUT', body: JSON.stringify(quiz) }), getAttempts: id => request(`/quizzes/${id}/attempts`), addAttempt: (id, attempt) => request(`/quizzes/${id}/attempts`, { method: 'POST', body: JSON.stringify(attempt) }), updateAttempt: (quizId, attemptId, patch) => request(`/quizzes/${quizId}/attempts/${attemptId}`, { method: 'PUT', body: JSON.stringify(patch) }), uploadMaterial: (id, file) => { const body = new FormData(); body.append('material', file); return request(`/quizzes/${id}/material`, { method: 'POST', body }) } }
+const TOKEN_KEY = 'quizora:auth_token'
+
+let unauthorizedHandler = null
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearAuthToken() {
+  setAuthToken('')
+}
+
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = fn
+}
+
+async function request(path, options = {}) {
+  const { skipAuth = false, ...fetchOptions } = options
+  const isFormData = fetchOptions.body instanceof FormData
+  const token = !skipAuth ? getAuthToken() : ''
+  const headers = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(fetchOptions.headers || {}),
+  }
+
+  const response = await fetch(`${apiBase}${path}`, { ...fetchOptions, headers })
+  if (response.status === 401 && !skipAuth && !path.startsWith('/auth/login')) {
+    clearAuthToken()
+    unauthorizedHandler?.()
+  }
+  if (!response.ok) {
+    throw new Error((await response.json().catch(() => ({}))).message || `API request failed (${response.status})`)
+  }
+  return response.status === 204 ? null : response.json()
+}
+
+export const api = {
+  health: () => request('/health', { skipAuth: true }),
+  authStatus: () => request('/auth/status'),
+  authSetup: payload => request('/auth/setup', { method: 'POST', body: JSON.stringify(payload) }),
+  authLogin: payload => request('/auth/login', { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
+  authMe: () => request('/auth/me'),
+  authLogout: () => request('/auth/logout', { method: 'POST' }),
+
+  analyzeDocument: (fileName, text) =>
+    request('/analyze-document', { method: 'POST', body: JSON.stringify({ fileName, text }) }),
+  generateQuiz: payload =>
+    request('/generate-quiz', { method: 'POST', body: JSON.stringify(payload) }),
+
+  getQuiz: id => request(`/quizzes/${id}`),
+  getStudentQuiz: id => request(`/quizzes/${id}?mode=student`, { skipAuth: true }),
+  saveQuiz: quiz => request(`/quizzes/${quiz.id}`, { method: 'PUT', body: JSON.stringify(quiz) }),
+  endQuiz: id => request(`/quizzes/${id}/end`, { method: 'POST' }),
+  getAttempts: id => request(`/quizzes/${id}/attempts`),
+  addAttempt: (id, attempt) =>
+    request(`/quizzes/${id}/attempts`, { method: 'POST', body: JSON.stringify(attempt), skipAuth: true }),
+  updateAttempt: (quizId, attemptId, patch) =>
+    request(`/quizzes/${quizId}/attempts/${attemptId}`, { method: 'PUT', body: JSON.stringify(patch) }),
+  gradeAnswers: (questions, answers) =>
+    request('/grade-answers', { method: 'POST', body: JSON.stringify({ questions, answers }), skipAuth: true }),
+  uploadMaterial: (id, file, extractedText = '') => {
+    const body = new FormData()
+    if (extractedText) body.append('extractedText', extractedText.slice(0, 90000))
+    body.append('material', file)
+    return request(`/quizzes/${id}/material`, { method: 'POST', body })
+  },
+}

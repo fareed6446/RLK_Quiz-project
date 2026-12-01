@@ -1,0 +1,524 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { buildQuizQuestions } from '../lib/documents'
+import { Icon } from './Icons'
+import { Brand, Button } from './Shared'
+
+export function StudentResult({ result, name, questions, exit, publicMode }) {
+  const keyMap = new Map((result.questionKey || []).map(item => [item.id, item]))
+  const resolvedQuestions = questions.map(q => {
+    const key = keyMap.get(q.id)
+    return key ? { ...q, ...key } : q
+  })
+
+  const mcqQuestions = resolvedQuestions.filter(q => q.type === 'mcq')
+  const writtenQuestions = resolvedQuestions.filter(q => q.type === 'written')
+  const answers = result.answers || {}
+  const writtenGrading = result.writtenGrading || []
+
+  const mcqRows = mcqQuestions.map(q => ({
+    id: q.id,
+    topic: q.topic,
+    prompt: q.prompt,
+    explanation: q.explanation,
+    studentAnswer: answers[q.id] || 'No answer selected',
+    correct: q.correct,
+    isCorrect: Boolean(q.correct && answers[q.id] === q.correct),
+  }))
+
+  const writtenRows = writtenQuestions.map(q => {
+    const grading = writtenGrading.find(g => g.questionId === q.id)
+    return {
+      id: q.id,
+      topic: q.topic,
+      prompt: q.prompt,
+      studentAnswer: answers[q.id] || '',
+      referenceAnswer: grading?.referenceAnswer || q.referenceAnswer || '',
+      similarity: grading?.similarity ?? null,
+      matchedConcepts: grading?.matchedConcepts || [],
+      missingConcepts: grading?.missingConcepts || [],
+      feedback: grading?.feedback || '',
+    }
+  })
+
+  const mcqCorrect = result.mcqCorrect ?? mcqRows.filter(r => r.isCorrect).length
+  const writtenAvg =
+    result.writtenScore ??
+    (writtenRows.length && writtenRows.some(r => r.similarity != null)
+      ? Math.round(writtenRows.reduce((s, r) => s + (r.similarity ?? 0), 0) / writtenRows.length)
+      : null)
+
+  const score = result.score ?? 0
+  const scoreColor = score >= 70 ? '#059669' : score >= 50 ? '#d97706' : '#dc2626'
+  const grade =
+    score >= 90 ? 'Excellent' : score >= 70 ? 'Proficient' : score >= 50 ? 'Developing' : 'Needs review'
+
+  return (
+    <div className="student-wrap">
+      <div className="student-topbar">
+        <Brand />
+        {!publicMode && (
+          <Button className="secondary sm" onClick={exit}>
+            <Icon name="arrowLeft" size={14} />
+            Back to admin
+          </Button>
+        )}
+      </div>
+
+      <div className="result-full-card">
+        <div className="result-hero">
+          <div className="result-score-ring" style={{ '--score-color': scoreColor }}>
+            <svg viewBox="0 0 100 100" className="ring-svg">
+              <circle cx="50" cy="50" r="42" className="ring-bg" />
+              <circle
+                cx="50"
+                cy="50"
+                r="42"
+                className="ring-fill"
+                style={{ strokeDashoffset: `${264 - (264 * score) / 100}` }}
+              />
+            </svg>
+            <div className="ring-label">
+              <b style={{ color: scoreColor }}>{score}%</b>
+              <span>{grade}</span>
+            </div>
+          </div>
+
+          <div className="result-hero-text">
+            <h1>Assessment complete</h1>
+            <p>Great effort, {name}. Here is your complete score and AI concept analysis.</p>
+            <div className="result-quick-stats">
+              {mcqQuestions.length > 0 && (
+                <div>
+                  <b>{mcqCorrect}/{mcqQuestions.length}</b>
+                  <span>MCQ correct</span>
+                </div>
+              )}
+              {writtenAvg != null && (
+                <div>
+                  <b>{writtenAvg}%</b>
+                  <span>Concept match</span>
+                </div>
+              )}
+              {result.totalMarks > 0 && (
+                <div>
+                  <b>{result.earnedMarks}/{result.totalMarks}</b>
+                  <span>Marks earned</span>
+                </div>
+              )}
+              <div>
+                <b>{score}%</b>
+                <span>Final score</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {mcqRows.length > 0 && (
+          <>
+            <div className="result-section-head">Multiple Choice Breakdown</div>
+            <div className="result-breakdown">
+              {mcqRows.map(row => (
+                <div key={row.id} className={`result-q-row ${row.isCorrect ? 'correct' : 'wrong'}`}>
+                  <div className="result-q-num">
+                    <Icon name={row.isCorrect ? 'check' : 'close'} size={17} />
+                  </div>
+                  <div>
+                    <p className="result-q-topic">{row.topic}</p>
+                    <p className="result-q-prompt">{row.prompt}</p>
+                    <div className="result-q-answers">
+                      <span className={`result-ans ${row.isCorrect ? 'ans-correct' : 'ans-wrong'}`}>
+                        Your answer: <b>{row.studentAnswer}</b>
+                      </span>
+                      {!row.isCorrect && row.correct && (
+                        <span className="result-ans correct-ans">
+                          Correct answer: <b>{row.correct}</b>
+                        </span>
+                      )}
+                    </div>
+                    {row.explanation && <p className="result-explanation">{row.explanation}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {writtenRows.length > 0 && (
+          <>
+            <div className="result-section-head">Concept Answers — AI Similarity Analysis</div>
+            <div className="result-breakdown">
+              {writtenRows.map(row => (
+                <div key={row.id} className="result-q-row written-result">
+                  <div className="result-q-num written-num">
+                    {row.similarity != null ? `${row.similarity}%` : '—'}
+                  </div>
+                  <div>
+                    <p className="result-q-topic">{row.topic}</p>
+                    <p className="result-q-prompt">{row.prompt}</p>
+
+                    <div className="result-answer-compare">
+                      <div>
+                        <span className="compare-label">Your answer</span>
+                        <div className="result-written-answer">
+                          {row.studentAnswer || <em>No answer submitted</em>}
+                        </div>
+                      </div>
+                      {row.referenceAnswer && (
+                        <div>
+                          <span className="compare-label">Expected book / concept answer</span>
+                          <div className="result-reference-answer">{row.referenceAnswer}</div>
+                        </div>
+                      )}
+                    </div>
+
+                    {row.similarity != null && (
+                      <div className="result-similarity-bar">
+                        <div className="sim-bar-track">
+                          <div
+                            className="sim-bar-fill"
+                            style={{
+                              width: `${row.similarity}%`,
+                              backgroundColor:
+                                row.similarity >= 70 ? '#059669' : row.similarity >= 40 ? '#d97706' : '#dc2626',
+                            }}
+                          />
+                        </div>
+                        <span>{row.similarity}% similar to right answer</span>
+                      </div>
+                    )}
+
+                    {(row.matchedConcepts.length > 0 || row.missingConcepts.length > 0) && (
+                      <div className="concept-chips">
+                        {row.matchedConcepts.map((c, idx) => (
+                          <span key={`m-${idx}`} className="concept-chip matched">
+                            <Icon name="check" size={12} /> {c}
+                          </span>
+                        ))}
+                        {row.missingConcepts.map((c, idx) => (
+                          <span key={`x-${idx}`} className="concept-chip missed">
+                            Missing: {c}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {row.feedback && <p className="result-ai-feedback">{row.feedback}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {!publicMode && (
+          <Button className="primary lg full" style={{ marginTop: 28 }} onClick={exit}>
+            <Icon name="arrowLeft" size={16} />
+            Return to admin workspace
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function Student({ quiz, onComplete, exit, publicMode, loadError }) {
+  const questions = quiz.questions?.length ? quiz.questions : buildQuizQuestions(quiz)
+  const [joined, setJoined] = useState(false)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [index, setIndex] = useState(0)
+  const [answers, setAnswers] = useState({})
+  const [submitted, setSubmitted] = useState(false)
+  const [result, setResult] = useState(null)
+  const [submitError, setSubmitError] = useState('')
+  const [grading, setGrading] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState((quiz.minutesPerQuestion || 1) * 60)
+
+  const answersRef = useRef(answers)
+  const timeoutLockRef = useRef(false)
+  const current = questions[index]
+  const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Live Quiz')
+  const totalMinutes = questions.length * (quiz.minutesPerQuestion || 1)
+
+  const setAnswer = value => {
+    setAnswers(items => {
+      const next = { ...items, [current.id]: value }
+      answersRef.current = next
+      return next
+    })
+  }
+
+  const submit = useCallback(async () => {
+    if (grading || submitted) return
+    setGrading(true)
+    setSubmitError('')
+    const attempt = {
+      id: crypto.randomUUID(),
+      name,
+      email,
+      completedAt: new Date().toISOString(),
+      answers: answersRef.current,
+    }
+    const saved = await onComplete(attempt)
+    if (saved?.error) {
+      setSubmitError(saved.error)
+      setGrading(false)
+      return
+    }
+    setResult(saved || attempt)
+    setSubmitted(true)
+    setGrading(false)
+  }, [email, grading, name, onComplete, submitted])
+
+  useEffect(() => {
+    timeoutLockRef.current = false
+    setSecondsLeft((quiz.minutesPerQuestion || 1) * 60)
+  }, [index, quiz.minutesPerQuestion])
+
+  useEffect(() => {
+    if (!joined || submitted || grading || !current) return undefined
+    const timer = window.setInterval(() => {
+      setSecondsLeft(value => (value > 0 ? value - 1 : 0))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [joined, submitted, grading, current])
+
+  useEffect(() => {
+    if (!joined || submitted || grading || !current || secondsLeft > 0 || timeoutLockRef.current) return
+    timeoutLockRef.current = true
+    if (index >= questions.length - 1) {
+      submit()
+    } else {
+      setIndex(v => v + 1)
+    }
+  }, [secondsLeft, joined, submitted, grading, current, index, questions.length, submit])
+
+  const timerLabel = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`
+
+  if (grading) {
+    return (
+      <div className="student-wrap">
+        <div className="join-card" style={{ textAlign: 'center' }}>
+          <Brand />
+          <div className="upload-badge" style={{ margin: '28px auto 18px' }}>
+            <span className="spinner" />
+          </div>
+          <h1>Evaluating your answers…</h1>
+          <p>AI is comparing your conceptual responses with the textbook reference answers to compute your similarity score.</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (submitted && result) {
+    return (
+      <StudentResult
+        result={result}
+        name={name}
+        questions={questions}
+        exit={exit}
+        publicMode={publicMode}
+      />
+    )
+  }
+
+  if (publicMode && (loadError || quiz.status !== 'live' || !questions.length)) {
+    const isEnded = !loadError && quiz.status === 'ended'
+    return (
+      <div className="student-wrap">
+        <div className="join-card" style={{ textAlign: 'center' }}>
+          <Brand />
+          <div
+            className="empty-state-icon"
+            style={{
+              margin: '26px auto 12px',
+              ...(isEnded ? { background: 'var(--rose-soft)', color: 'var(--rose)' } : {}),
+            }}
+          >
+            <Icon name={isEnded ? 'stop' : 'alert'} size={22} />
+          </div>
+          <h1>{isEnded ? 'Session has ended' : 'Session unavailable'}</h1>
+          <p>
+            {loadError
+              ? 'We could not find this quiz session. Double-check the link with your instructor.'
+              : isEnded
+                ? 'This quiz session was closed by the instructor and is no longer accepting new responses.'
+                : 'This assessment is not currently live or has no published questions yet.'}
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!joined) {
+    return (
+      <div className="student-wrap">
+        <div className="student-topbar">
+          <Brand />
+          {!publicMode && (
+            <Button className="secondary sm" onClick={exit}>
+              <Icon name="arrowLeft" size={14} />
+              Exit preview
+            </Button>
+          )}
+        </div>
+
+        <div className="join-card">
+          <div className="session-tag">
+            <span className="status-dot" />
+            Live Assessment
+          </div>
+          <h1>{quizTitle}</h1>
+          <p>Enter your name and school email to begin. Write conceptual answers in your own words — AI evaluates understanding.</p>
+
+          <div className="join-meta-pills">
+            <span><Icon name="bank" size={14} /> {questions.length} questions</span>
+            <span><Icon name="clock" size={14} /> {totalMinutes} min total</span>
+          </div>
+
+          <form
+            className="join-form"
+            onSubmit={e => {
+              e.preventDefault()
+              if (name.trim() && email.trim() && questions.length) setJoined(true)
+            }}
+          >
+            <label className="field">
+              <span className="field-label">Full name</span>
+              <input
+                className="input"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                placeholder="Enter your full name"
+                required
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">School email</span>
+              <input
+                className="input"
+                type="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                placeholder="you@school.edu"
+                required
+              />
+            </label>
+            <Button
+              type="submit"
+              className="primary lg full"
+              disabled={!name.trim() || !email.trim() || !questions.length}
+            >
+              {questions.length ? 'Start assessment' : 'No questions available'}
+              <Icon name="arrowRight" size={16} />
+            </Button>
+          </form>
+
+          <small className="join-footnote">By continuing, you confirm this submission represents your own work.</small>
+        </div>
+      </div>
+    )
+  }
+
+  const currentAnswer = answers[current.id] || ''
+  const wordCount = currentAnswer.trim() ? currentAnswer.trim().split(/\s+/).length : 0
+
+  return (
+    <div className="active-quiz">
+      <header className="active-quiz-header">
+        <Brand />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span className={`timer-pill ${secondsLeft <= 10 ? 'warning' : ''}`}>
+            <Icon name="clock" size={15} />
+            {timerLabel}
+          </span>
+          {!publicMode && (
+            <Button className="secondary sm" onClick={exit}>
+              Exit preview
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <main className="student-content">
+        <div className="quiz-status">
+          <span>Question {index + 1} of {questions.length}</span>
+          <span>{Math.round(((index + 1) / questions.length) * 100)}% complete</span>
+        </div>
+        <div className="progress">
+          <i style={{ width: `${((index + 1) / questions.length) * 100}%` }} />
+        </div>
+
+        <section className="card question-card">
+          {submitError && (
+            <div className="notice-banner error" style={{ marginBottom: 18 }}>
+              <Icon name="alert" size={17} />
+              <span>{submitError}</span>
+            </div>
+          )}
+          <div className="question-card-top">
+            <p className="eyebrow" style={{ margin: 0 }}>{current.topic}</p>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <span className={`type-badge ${current.type}`}>
+                {current.type === 'mcq' ? 'Multiple choice' : 'Concept answer'}
+              </span>
+              {current.marks && <span className="meta-pill">{current.marks} marks</span>}
+            </div>
+          </div>
+
+          <h1>{current.prompt}</h1>
+
+          {current.type === 'mcq' ? (
+            <div className="option-list">
+              {current.options.map((option, optionIndex) => (
+                <button
+                  type="button"
+                  key={`${current.id}-${optionIndex}`}
+                  className={`option-btn ${currentAnswer === option ? 'selected' : ''}`}
+                  onClick={() => setAnswer(option)}
+                >
+                  <span className="option-key">{String.fromCharCode(65 + optionIndex)}</span>
+                  <span>{option}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="written-answer-wrap">
+              <textarea
+                className="textarea"
+                rows={6}
+                value={currentAnswer}
+                onChange={e => setAnswer(e.target.value)}
+                placeholder="Write the concept in your own words — exact textbook wording is not required…"
+              />
+              <div className="written-meta-row">
+                <span>AI checks conceptual similarity against the correct answer</span>
+                <span>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span>
+              </div>
+            </div>
+          )}
+
+          <div className="question-footer">
+            <div className="dots" aria-hidden="true">
+              {questions.map((question, qIndex) => (
+                <i
+                  key={question.id}
+                  className={`${qIndex < index || answers[question.id]?.trim() ? 'done' : ''} ${qIndex === index ? 'current' : ''}`}
+                />
+              ))}
+            </div>
+
+            <Button
+              className="primary lg"
+              disabled={!currentAnswer.trim()}
+              onClick={() => (index === questions.length - 1 ? submit() : setIndex(index + 1))}
+            >
+              {index === questions.length - 1 ? 'Submit & view results' : 'Save & next'}
+              <Icon name={index === questions.length - 1 ? 'check' : 'arrowRight'} size={15} />
+            </Button>
+          </div>
+        </section>
+      </main>
+    </div>
+  )
+}
