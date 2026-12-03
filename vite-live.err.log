@@ -1,7 +1,0 @@
-2:37:52 PM [vite] (client) Pre-transform error: Transform failed with 1 error:
-
-[PARSE_ERROR] Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
- -  in src/App.jsx at 19144..19144
-
-  Plugin: vite:oxc
-  File: E:/new project/src/App.jsx

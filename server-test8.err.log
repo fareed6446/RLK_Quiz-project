@@ -1,4 +1,0 @@
-TypeError: Cannot read properties of undefined (reading 'findIndex')
-    at saveDocument (file:///E:/new%20project/server/store.js:17:109)
-    at async createDocumentJob (file:///E:/new%20project/server/pipeline/processor.js:35:3)
-    at async file:///E:/new%20project/server/index.js:30:130
