@@ -1,13 +1,1450 @@
 {
   "quizzes": [
     {
-      "id": "QUIZ-1796145032515",
+      "id": "F524A244",
       "title": "9th Physics Chapter 1",
-      "materialName": "9th Physics Chapter 1.pdf",
+      "materialName": "9th Physics Chapter 1.pdf + 1 more",
+      "mcqCount": 40,
+      "writtenCount": 10,
+      "minutesPerQuestion": 1,
+      "writtenMinutesPerQuestion": 3,
+      "status": "ended",
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical Quantities and Units",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Physical vs. non-physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Base and derived physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-2",
+              "title": "International System of Units (SI)",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-3",
+              "title": "Scientific notation",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-4",
+              "title": "SI prefixes",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Metre rule and least count",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Vernier Callipers components and usage",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Micrometer screw gauge operation",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-3",
+              "title": "Zero error identification and correction",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "Volume and Time Measurement",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "Measuring cylinders for liquids and solids",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Displacement method for volume",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "Stopwatch types and precision",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-3",
+              "title": "Time interval measurement",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Experimental Errors and Uncertainty",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Human, systematic, and random errors",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Uncertainty in measurements",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-2",
+              "title": "Significant figures",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-3",
+              "title": "Precision vs. accuracy",
+              "selected": true
+            }
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "id": "ai-mcq-1",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which of the following is considered a non-physical quantity?",
+          "options": [
+            "Density",
+            "Temperature",
+            "Distance",
+            "Colour"
+          ],
+          "correct": "Colour",
+          "explanation": "Non-physical quantities like colour, love, or beauty cannot be measured using instruments and depend on the perception of the observer."
+        },
+        {
+          "id": "ai-mcq-2",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the SI base unit for the intensity of light?",
+          "options": [
+            "Ampere",
+            "Candela",
+            "Kelvin",
+            "Mole"
+          ],
+          "correct": "Candela",
+          "explanation": "The SI base unit for intensity of light is the candela, with the symbol cd."
+        },
+        {
+          "id": "ai-mcq-3",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which of the following is a derived physical quantity?",
+          "options": [
+            "Mass",
+            "Time",
+            "Speed",
+            "Length"
+          ],
+          "correct": "Speed",
+          "explanation": "Speed is a derived quantity because it is defined in terms of base quantities, specifically distance and time."
+        },
+        {
+          "id": "ai-mcq-4",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the scientific notation for 0.00004 m?",
+          "options": [
+            "4 x 10^-5 m",
+            "4 x 10^-4 m",
+            "0.4 x 10^-4 m",
+            "40 x 10^-6 m"
+          ],
+          "correct": "4 x 10^-5 m",
+          "explanation": "To express 0.00004 in scientific notation, the decimal is moved 5 places to the right, resulting in 4 x 10^-5."
+        },
+        {
+          "id": "ai-mcq-5",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "Which prefix represents the multiplier 10^9?",
+          "options": [
+            "Mega",
+            "Giga",
+            "Kilo",
+            "Tera"
+          ],
+          "correct": "Giga",
+          "explanation": "According to the SI prefixes table, Giga (G) corresponds to the multiplier 10^9."
+        },
+        {
+          "id": "ai-mcq-6",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "How many metres are in 5000 mm?",
+          "options": [
+            "0.5 m",
+            "5 m",
+            "50 m",
+            "500 m"
+          ],
+          "correct": "5 m",
+          "explanation": "Since 1000 mm equals 1 m, dividing 5000 mm by 1000 gives 5 m."
+        },
+        {
+          "id": "ai-mcq-7",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Which of the following is a correct rule for writing SI units?",
+          "options": [
+            "Symbols are written in plural form like 10 kgs",
+            "Full names of units begin with a capital letter",
+            "Symbols named after scientists have initial capital letters",
+            "Prefixes are written after the SI unit"
+          ],
+          "correct": "Symbols named after scientists have initial capital letters",
+          "explanation": "Symbols named after scientists, such as N for newton or Pa for pascal, must start with a capital letter."
+        },
+        {
+          "id": "ai-mcq-8",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "If a quantity is 2.57 x 10^3 mm, what is its value in metres?",
+          "options": [
+            "2.57 m",
+            "25.7 m",
+            "257 m",
+            "0.257 m"
+          ],
+          "correct": "2.57 m",
+          "explanation": "Since 1 mm = 10^-3 m, multiplying 2.57 x 10^3 by 10^-3 results in 2.57 m."
+        },
+        {
+          "id": "ai-mcq-9",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Why are base units considered fundamental?",
+          "options": [
+            "They are derived from speed and density",
+            "They can be resolved into smaller units",
+            "They cannot be derived from one another",
+            "They are only used for scientific notation"
+          ],
+          "correct": "They cannot be derived from one another",
+          "explanation": "Base units are fundamental because they cannot be expressed in terms of other units or resolved into anything more basic."
+        },
+        {
+          "id": "ai-mcq-10",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "What is the primary reason for standardizing units globally?",
+          "options": [
+            "To make calculations harder",
+            "To ensure efficient trade and sharing of scientific information",
+            "To limit the number of scientists in the world",
+            "To avoid the use of scientific notation"
+          ],
+          "correct": "To ensure efficient trade and sharing of scientific information",
+          "explanation": "Standardization allows scientists and traders from different countries to share data and conduct business without confusion caused by varying local units."
+        },
+        {
+          "id": "ai-written-11",
+          "type": "written",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 6,
+          "prompt": "Differentiate between base and derived physical quantities with examples.",
+          "referenceAnswer": "Base quantities are the quantities that form the foundation for other physical quantities, such as length, mass, and time. Derived quantities are those that can be described in terms of one or more base quantities, such as speed, which depends on distance and time.",
+          "keyConcepts": [
+            "Base quantities are fundamental",
+            "Derived quantities depend on base quantities",
+            "Examples of base quantities",
+            "Examples of derived quantities"
+          ],
+          "guidanceHint": "Expected answer: Base quantities are the quantities that form the foundation for other physical quantities, such as length, mass, and time. Derived quantities are those that can be described in terms of one or more base quantities, such as speed, which depends on distance and time.",
+          "correct": null
+        },
+        {
+          "id": "ai-written-12",
+          "type": "written",
+          "topic": "Physical Quantities and Units",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 6,
+          "prompt": "Explain why scientific notation is used in physics.",
+          "referenceAnswer": "Scientific notation is used to represent very large or very small numbers conveniently. It avoids using excessive space, makes relative sizes easier to visualize, and simplifies calculations by using powers of ten.",
+          "keyConcepts": [
+            "Representation of large/small numbers",
+            "Powers of ten",
+            "Simplification of calculations"
+          ],
+          "guidanceHint": "Expected answer: Scientific notation is used to represent very large or very small numbers conveniently. It avoids using excessive space, makes relative sizes easier to visualize, and simplifies calculations by using powers of ten.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-13",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the least count of a standard metre rule?",
+          "options": [
+            "0.1 mm",
+            "1 mm",
+            "0.01 mm",
+            "1 cm"
+          ],
+          "correct": "1 mm",
+          "explanation": "The smallest division on a metre rule is 1 mm, which defines its least count."
+        },
+        {
+          "id": "ai-mcq-14",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which instrument is used to measure the depth of a hole?",
+          "options": [
+            "Metre rule",
+            "Vernier Callipers",
+            "Measuring tape",
+            "Micrometer screw gauge"
+          ],
+          "correct": "Vernier Callipers",
+          "explanation": "Vernier Callipers have a depth gauge strip that projects from behind the main scale to measure depths."
+        },
+        {
+          "id": "ai-mcq-15",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the least count of a Vernier Callipers?",
+          "options": [
+            "0.1 mm",
+            "0.01 mm",
+            "1 mm",
+            "0.5 mm"
+          ],
+          "correct": "0.1 mm",
+          "explanation": "The least count of a standard Vernier Callipers is 0.1 mm, calculated as the difference between one main scale division and one Vernier scale division."
+        },
+        {
+          "id": "ai-mcq-16",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the function of the ratchet in a screw gauge?",
+          "options": [
+            "To measure the main scale",
+            "To prevent over-tightening",
+            "To adjust the zero error",
+            "To hold the object firmly"
+          ],
+          "correct": "To prevent over-tightening",
+          "explanation": "The ratchet is designed to prevent the user from applying excessive pressure, ensuring consistent measurements."
+        },
+        {
+          "id": "ai-mcq-17",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "If the zero of the Vernier scale is to the right of the main scale zero, what type of error is it?",
+          "options": [
+            "Positive zero error",
+            "Negative zero error",
+            "No zero error",
+            "Systematic error"
+          ],
+          "correct": "Positive zero error",
+          "explanation": "When the Vernier zero is to the right of the main scale zero, the instrument shows a reading slightly more than the actual length, indicating a positive zero error."
+        },
+        {
+          "id": "ai-mcq-18",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "What is the least count of a micrometer screw gauge?",
+          "options": [
+            "0.1 mm",
+            "0.01 mm",
+            "1 mm",
+            "0.05 mm"
+          ],
+          "correct": "0.01 mm",
+          "explanation": "The least count is calculated by dividing the pitch (0.5 mm) by the number of circular scale divisions (50), resulting in 0.01 mm."
+        },
+        {
+          "id": "ai-mcq-19",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Why should the eye be directly above the mark when reading a metre rule?",
+          "options": [
+            "To prevent parallax error",
+            "To increase the least count",
+            "To avoid zero error",
+            "To make the ruler look longer"
+          ],
+          "correct": "To prevent parallax error",
+          "explanation": "Reading from an angle causes the object to appear to have a different length, which is known as parallax error."
+        },
+        {
+          "id": "ai-mcq-20",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "How is a negative zero error corrected in a Vernier Callipers?",
+          "options": [
+            "By subtracting it from the observed reading",
+            "By adding it to the observed reading",
+            "By ignoring it",
+            "By multiplying it by the least count"
+          ],
+          "correct": "By adding it to the observed reading",
+          "explanation": "Since a negative zero error causes the instrument to show less than the actual length, the error must be added to the observed measurement."
+        },
+        {
+          "id": "ai-mcq-21",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Which instrument would be most appropriate to measure the diameter of a thin wire?",
+          "options": [
+            "Metre rule",
+            "Vernier Callipers",
+            "Micrometer screw gauge",
+            "Measuring tape"
+          ],
+          "correct": "Micrometer screw gauge",
+          "explanation": "The micrometer screw gauge has the smallest least count (0.01 mm), making it the most precise tool for measuring very small thicknesses like a wire diameter."
+        },
+        {
+          "id": "ai-mcq-22",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "What happens if the zero of the circular scale is above the horizontal line in a screw gauge?",
+          "options": [
+            "It indicates a positive zero error",
+            "It indicates a negative zero error",
+            "There is no zero error",
+            "The instrument is perfectly calibrated"
+          ],
+          "correct": "It indicates a negative zero error",
+          "explanation": "If the circular scale zero is above the horizontal line, the instrument shows less than the actual thickness, which is a negative zero error."
+        },
+        {
+          "id": "ai-written-23",
+          "type": "written",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 6,
+          "prompt": "Define 'least count' of a measuring instrument.",
+          "referenceAnswer": "The least count is the smallest measurement that can be taken accurately with a given instrument. It represents the limit of precision for that specific tool.",
+          "keyConcepts": [
+            "Smallest measurement",
+            "Accuracy",
+            "Instrument limit"
+          ],
+          "guidanceHint": "Expected answer: The least count is the smallest measurement that can be taken accurately with a given instrument. It represents the limit of precision for that specific tool.",
+          "correct": null
+        },
+        {
+          "id": "ai-written-24",
+          "type": "written",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 6,
+          "prompt": "Describe how to identify a zero error in a Vernier Callipers.",
+          "referenceAnswer": "To check for zero error, join the jaws of the Vernier Callipers. If the zero of the Vernier scale coincides with the zero of the main scale, there is no error. If they do not coincide, the instrument has a zero error.",
+          "keyConcepts": [
+            "Join jaws",
+            "Check zero coincidence",
+            "Identify error"
+          ],
+          "guidanceHint": "Expected answer: To check for zero error, join the jaws of the Vernier Callipers. If the zero of the Vernier scale coincides with the zero of the main scale, there is no error. If they do not coincide, the instrument has a zero error.",
+          "correct": null
+        },
+        {
+          "id": "ai-written-25",
+          "type": "written",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 6,
+          "prompt": "Why is it important to handle a screw gauge with care?",
+          "referenceAnswer": "A screw gauge is a precision instrument used for very small measurements. Improper handling or over-tightening can damage the spindle or affect the calibration, leading to inaccurate readings.",
+          "keyConcepts": [
+            "Precision instrument",
+            "Damage prevention",
+            "Calibration maintenance"
+          ],
+          "guidanceHint": "Expected answer: A screw gauge is a precision instrument used for very small measurements. Improper handling or over-tightening can damage the spindle or affect the calibration, leading to inaccurate readings.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-26",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the least count of a standard mechanical stopwatch?",
+          "options": [
+            "0.01 s",
+            "0.1 s",
+            "1 s",
+            "0.5 s"
+          ],
+          "correct": "0.1 s",
+          "explanation": "The dial of a mechanical stopwatch is divided into small divisions, each representing one-tenth (0.1) of a second."
+        },
+        {
+          "id": "ai-mcq-27",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the meniscus of water in a measuring cylinder?",
+          "options": [
+            "Convex surface",
+            "Concave surface",
+            "Flat surface",
+            "Irregular surface"
+          ],
+          "correct": "Concave surface",
+          "explanation": "Water in a glass cylinder curves downward, creating a concave surface."
+        },
+        {
+          "id": "ai-mcq-28",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "How is the volume of an irregular solid measured using a cylinder?",
+          "options": [
+            "By weighing it",
+            "By the displacement method",
+            "By measuring its length",
+            "By calculating its density"
+          ],
+          "correct": "By the displacement method",
+          "explanation": "The volume of an irregular solid is found by measuring the rise in liquid level when the object is submerged."
+        },
+        {
+          "id": "ai-mcq-29",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the precision of a digital stopwatch?",
+          "options": [
+            "0.1 s",
+            "0.01 s",
+            "1 s",
+            "0.001 s"
+          ],
+          "correct": "0.01 s",
+          "explanation": "Digital stopwatches are capable of measuring time intervals to an accuracy of one-hundredth (0.01) of a second."
+        },
+        {
+          "id": "ai-mcq-30",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "When reading a measuring cylinder, where should the eye be positioned?",
+          "options": [
+            "Above the meniscus",
+            "Below the meniscus",
+            "In level with the meniscus",
+            "At an angle to the meniscus"
+          ],
+          "correct": "In level with the meniscus",
+          "explanation": "To avoid parallax error, the eye must be kept exactly in level with the meniscus of the liquid."
+        },
+        {
+          "id": "ai-mcq-31",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "What is used to measure the volume of a solid that does not fit into a measuring cylinder?",
+          "options": [
+            "A beaker",
+            "A displacement can",
+            "A pipette",
+            "A burette"
+          ],
+          "correct": "A displacement can",
+          "explanation": "An overflow or displacement can is used for large objects, where the displaced water is collected and measured."
+        },
+        {
+          "id": "ai-mcq-32",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Why is the average time of multiple oscillations used for a pendulum?",
+          "options": [
+            "To increase the reaction time",
+            "To reduce the effect of random errors",
+            "To make the pendulum swing faster",
+            "To avoid using a stopwatch"
+          ],
+          "correct": "To reduce the effect of random errors",
+          "explanation": "Taking multiple oscillations and finding the mean value minimizes the impact of unpredictable fluctuations or human reaction time errors."
+        },
+        {
+          "id": "ai-mcq-33",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "How do you read the volume of mercury in a cylinder?",
+          "options": [
+            "At the bottom of the meniscus",
+            "At the top of the meniscus",
+            "At the middle of the meniscus",
+            "At the side of the cylinder"
+          ],
+          "correct": "At the top of the meniscus",
+          "explanation": "Unlike water, mercury curves upward (convex), so the reading is taken at the top edge."
+        },
+        {
+          "id": "ai-mcq-34",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Which timing device is most suitable for measuring the age of ancient remains?",
+          "options": [
+            "Mechanical stopwatch",
+            "Digital stopwatch",
+            "Ticker tape timer",
+            "Radioactive decay clock"
+          ],
+          "correct": "Radioactive decay clock",
+          "explanation": "Radioactive decay clocks are specifically used to measure time in years for ancient remains."
+        },
+        {
+          "id": "ai-mcq-35",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "What is the primary advantage of a digital stopwatch over a mechanical one?",
+          "options": [
+            "It is cheaper",
+            "It has higher precision",
+            "It does not require batteries",
+            "It is easier to read from an angle"
+          ],
+          "correct": "It has higher precision",
+          "explanation": "Digital stopwatches offer higher precision (0.01 s) compared to mechanical ones (0.1 s)."
+        },
+        {
+          "id": "ai-written-36",
+          "type": "written",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 6,
+          "prompt": "Explain the displacement method for finding the volume of a solid.",
+          "referenceAnswer": "The displacement method involves placing a solid into a measuring cylinder containing a known volume of liquid. The rise in the liquid level indicates the volume of the solid, as the solid displaces an amount of liquid equal to its own volume.",
+          "keyConcepts": [
+            "Submerge solid",
+            "Liquid level rise",
+            "Volume equality"
+          ],
+          "guidanceHint": "Expected answer: The displacement method involves placing a solid into a measuring cylinder containing a known volume of liquid. The rise in the liquid level indicates the volume of the solid, as the solid displaces an amount of liquid equal to its own volume.",
+          "correct": null
+        },
+        {
+          "id": "ai-written-37",
+          "type": "written",
+          "topic": "Volume and Time Measurement",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 6,
+          "prompt": "Why is it necessary to use a displacement can for large solids?",
+          "referenceAnswer": "A displacement can is used when a solid is too large to fit into a standard measuring cylinder. It allows the displaced water to overflow through a side opening into a separate container, where its volume can be measured accurately.",
+          "keyConcepts": [
+            "Size limitation",
+            "Overflow mechanism",
+            "Volume measurement"
+          ],
+          "guidanceHint": "Expected answer: A displacement can is used when a solid is too large to fit into a standard measuring cylinder. It allows the displaced water to overflow through a side opening into a separate container, where its volume can be measured accurately.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-38",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which type of error is caused by personal performance or human perception?",
+          "options": [
+            "Systematic error",
+            "Random error",
+            "Human error",
+            "Calibration error"
+          ],
+          "correct": "Human error",
+          "explanation": "Human errors arise from personal performance, such as the inability to perfectly estimate a pointer's position."
+        },
+        {
+          "id": "ai-mcq-39",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What are significant figures in a measurement?",
+          "options": [
+            "Only the accurately known digits",
+            "Only the doubtful digits",
+            "Accurately known digits and the first doubtful digit",
+            "All digits including zeros on the left"
+          ],
+          "correct": "Accurately known digits and the first doubtful digit",
+          "explanation": "Significant figures include all digits known with certainty plus the first digit that is uncertain."
+        },
+        {
+          "id": "ai-mcq-40",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the difference between precision and accuracy?",
+          "options": [
+            "Precision is closeness to true value; accuracy is closeness of measurements to each other",
+            "Precision is closeness of measurements to each other; accuracy is closeness to true value",
+            "They mean the same thing",
+            "Accuracy depends on the instrument; precision depends on the observer"
+          ],
+          "correct": "Precision is closeness of measurements to each other; accuracy is closeness to true value",
+          "explanation": "Precision refers to the consistency of a group of measurements, while accuracy refers to how close a measurement is to the true value."
+        },
+        {
+          "id": "ai-mcq-41",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "How many significant figures are in 0.0034 m?",
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ],
+          "correct": "2",
+          "explanation": "Zeros on the left side of a measured value are not significant; only 3 and 4 are significant."
+        },
+        {
+          "id": "ai-mcq-42",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "What causes random errors in an experiment?",
+          "options": [
+            "Poor calibration",
+            "Unpredictable fluctuations in environmental conditions",
+            "Faulty procedure",
+            "Human bias"
+          ],
+          "correct": "Unpredictable fluctuations in environmental conditions",
+          "explanation": "Random errors occur due to unpredictable causes like temperature, pressure, or voltage fluctuations."
+        },
+        {
+          "id": "ai-mcq-43",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "How can the effect of random errors be reduced?",
+          "options": [
+            "By using a more precise instrument",
+            "By taking multiple readings and finding the average",
+            "By calibrating the instrument",
+            "By ignoring the outliers"
+          ],
+          "correct": "By taking multiple readings and finding the average",
+          "explanation": "Taking multiple readings and calculating the mean value helps cancel out the effects of random errors."
+        },
+        {
+          "id": "ai-mcq-44",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Which of the following is a systematic error?",
+          "options": [
+            "Fluctuating air currents",
+            "Poor calibration of an instrument",
+            "Reaction time of the observer",
+            "Sudden change in temperature"
+          ],
+          "correct": "Poor calibration of an instrument",
+          "explanation": "Systematic errors occur due to consistent issues like poor calibration, affecting all measurements equally."
+        },
+        {
+          "id": "ai-mcq-45",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "In the number 5.06 m, how many significant figures are there?",
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ],
+          "correct": "3",
+          "explanation": "A zero between two non-zero digits is considered significant."
+        },
+        {
+          "id": "ai-mcq-46",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "What does a larger number of significant figures indicate?",
+          "options": [
+            "Lower precision",
+            "Higher accuracy",
+            "More random error",
+            "Less calibration"
+          ],
+          "correct": "Higher accuracy",
+          "explanation": "The accuracy of a measurement is reflected by the number of significant figures; more figures generally imply higher accuracy."
+        },
+        {
+          "id": "ai-mcq-47",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Why is it important to indicate uncertainty in measurements?",
+          "options": [
+            "To make the data look more professional",
+            "Because no measurement is perfectly accurate",
+            "To hide errors in the experiment",
+            "To increase the number of significant figures"
+          ],
+          "correct": "Because no measurement is perfectly accurate",
+          "explanation": "Every measurement has some degree of uncertainty due to instrument limitations, and it is scientific practice to acknowledge this."
+        },
+        {
+          "id": "ai-written-48",
+          "type": "written",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 6,
+          "prompt": "Explain the difference between systematic and random errors.",
+          "referenceAnswer": "Systematic errors affect all measurements equally and are usually due to instrument calibration or faulty procedures. Random errors are unpredictable and occur due to environmental fluctuations, which can be reduced by averaging multiple readings.",
+          "keyConcepts": [
+            "Systematic (consistent)",
+            "Random (unpredictable)",
+            "Reduction methods"
+          ],
+          "guidanceHint": "Expected answer: Systematic errors affect all measurements equally and are usually due to instrument calibration or faulty procedures. Random errors are unpredictable and occur due to environmental fluctuations, which can be reduced by averaging multiple readings.",
+          "correct": null
+        },
+        {
+          "id": "ai-written-49",
+          "type": "written",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 6,
+          "prompt": "Why is precision determined by the instrument used?",
+          "referenceAnswer": "Precision refers to how close measurements are to each other. An instrument with a smaller least count allows for more refined measurements, thereby increasing the precision of the data collected.",
+          "keyConcepts": [
+            "Least count",
+            "Refinement",
+            "Consistency"
+          ],
+          "guidanceHint": "Expected answer: Precision refers to how close measurements are to each other. An instrument with a smaller least count allows for more refined measurements, thereby increasing the precision of the data collected.",
+          "correct": null
+        },
+        {
+          "id": "ai-written-50",
+          "type": "written",
+          "topic": "Experimental Errors and Uncertainty",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 6,
+          "prompt": "How do significant figures reflect the degree of uncertainty?",
+          "referenceAnswer": "Significant figures represent the digits known with certainty plus the first doubtful digit. By recording only significant figures, a scientist communicates the precision and the inherent uncertainty of the measurement.",
+          "keyConcepts": [
+            "Certain digits",
+            "Doubtful digit",
+            "Communication of precision"
+          ],
+          "guidanceHint": "Expected answer: Significant figures represent the digits known with certainty plus the first doubtful digit. By recording only significant figures, a scientist communicates the precision and the inherent uncertainty of the measurement.",
+          "correct": null
+        }
+      ],
+      "createdAt": "2026-12-03T06:25:58.873Z",
+      "materialType": "2 files (Scanned PDF (OCR), PDF)",
+      "materialPages": 31,
+      "materialFiles": [
+        {
+          "name": "9th Physics Chapter 1.pdf",
+          "type": "Scanned PDF (OCR)",
+          "pages": 27
+        },
+        {
+          "name": "Quiz & Examination System – UI Screens.pdf",
+          "type": "PDF",
+          "pages": 4
+        }
+      ],
+      "analysisSource": "Gemini",
+      "analysisNotice": "",
+      "generationNotice": "",
+      "documentId": "9e5ebcfe-ed03-4903-b897-b325802a7606",
+      "jobId": "a6694f90-cbd5-458e-a84d-df3ae93a7d6d",
+      "questionPlan": {
+        "topic-0": {
+          "mcq": 10,
+          "written": 2
+        },
+        "topic-1": {
+          "mcq": 10,
+          "written": 3
+        },
+        "topic-2": {
+          "mcq": 10,
+          "written": 2
+        },
+        "topic-3": {
+          "mcq": 10,
+          "written": 3
+        }
+      },
+      "updatedAt": "2026-12-03T08:44:26.563Z",
+      "level": "mixed",
+      "writtenMarks": 6,
+      "mcqMarks": 1,
+      "levelMix": {
+        "easy": 30,
+        "medium": 30,
+        "hard": 40
+      },
+      "questionSource": "Gemini AI",
+      "launchedAt": "2026-12-03T08:44:01.875Z",
+      "endedAt": "2026-12-03T08:44:26.140Z"
+    },
+    {
+      "id": "16FE2DB6",
+      "title": "9th Physics Chapter 1 (1)",
+      "materialName": "9th Physics Chapter 1 (1).pdf",
       "mcqCount": 12,
       "writtenCount": 4,
       "minutesPerQuestion": 1,
-      "status": "draft",
+      "writtenMinutesPerQuestion": 3,
+      "status": "live",
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical Quantities and Units",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Physical vs non-physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Base and derived physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-2",
+              "title": "International System of Units (SI)",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-3",
+              "title": "Scientific notation and prefixes",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Metre rule and least count",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Vernier Callipers",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Micrometer screw gauge",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-3",
+              "title": "Zero error in instruments",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "Volume and Time Measurement",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "Measuring cylinders for liquids and solids",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Displacement method for volume",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "Stopwatches for time intervals",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Experimental Errors and Uncertainty",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Human, systematic, and random errors",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Uncertainty in measurements",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-2",
+              "title": "Significant figures",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-3",
+              "title": "Precision and accuracy",
+              "selected": true
+            }
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "id": "topic-0-mcq-0",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "prompt": "Which of the following is a core concept within \"Physical Quantities and Units\"?",
+          "options": [
+            "Stopwatches for time intervals",
+            "Human, systematic, and random errors",
+            "Micrometer screw gauge",
+            "Physical vs non-physical quantities"
+          ],
+          "correct": "Physical vs non-physical quantities",
+          "explanation": "\"Physical vs non-physical quantities\" is covered under \"Physical Quantities and Units\".",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1
+        },
+        {
+          "id": "topic-0-mcq-1",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "prompt": "The concept \"Base and derived physical quantities\" is primarily studied under which topic?",
+          "options": [
+            "Volume and Time Measurement",
+            "Experimental Errors and Uncertainty",
+            "Physical Quantities and Units",
+            "Length Measuring Instruments"
+          ],
+          "correct": "Physical Quantities and Units",
+          "explanation": "\"Base and derived physical quantities\" is a subtopic of \"Physical Quantities and Units\".",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1
+        },
+        {
+          "id": "topic-0-mcq-2",
+          "type": "mcq",
+          "topic": "Physical Quantities and Units",
+          "prompt": "Which of the following concepts does NOT belong to \"Physical Quantities and Units\"?",
+          "options": [
+            "Physical vs non-physical quantities",
+            "Base and derived physical quantities",
+            "International System of Units (SI)",
+            "Measuring cylinders for liquids and solids"
+          ],
+          "correct": "Measuring cylinders for liquids and solids",
+          "explanation": "\"Measuring cylinders for liquids and solids\" belongs to a different topic; the other three belong to \"Physical Quantities and Units\".",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3
+        },
+        {
+          "id": "topic-0-written-0",
+          "type": "written",
+          "topic": "Physical Quantities and Units",
+          "prompt": "Explain \"Physical vs non-physical quantities\" in your own words and describe its significance in Physical Quantities and Units.",
+          "referenceAnswer": "\"Physical vs non-physical quantities\" is a fundamental concept within Physical Quantities and Units that explains key principles and practical applications covered in the study material.",
+          "keyConcepts": [
+            "Physical vs non-physical quantities",
+            "Physical Quantities and Units"
+          ],
+          "guidanceHint": "Expected answer: \"Physical vs non-physical quantities\" is a fundamental concept within Physical Quantities and Units that explains key principles and practical applications covered in the study material.",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 3,
+          "correct": null
+        },
+        {
+          "id": "topic-1-mcq-0",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "prompt": "The concept \"Metre rule and least count\" is primarily studied under which topic?",
+          "options": [
+            "Experimental Errors and Uncertainty",
+            "Volume and Time Measurement",
+            "Physical Quantities and Units",
+            "Length Measuring Instruments"
+          ],
+          "correct": "Length Measuring Instruments",
+          "explanation": "\"Metre rule and least count\" is a subtopic of \"Length Measuring Instruments\".",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1
+        },
+        {
+          "id": "topic-1-mcq-1",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "prompt": "Which of the following concepts does NOT belong to \"Length Measuring Instruments\"?",
+          "options": [
+            "Significant figures",
+            "Zero error in instruments",
+            "Vernier Callipers",
+            "Metre rule and least count"
+          ],
+          "correct": "Significant figures",
+          "explanation": "\"Significant figures\" belongs to a different topic; the other three belong to \"Length Measuring Instruments\".",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3
+        },
+        {
+          "id": "topic-1-mcq-2",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "prompt": "True or False: \"Scientific notation and prefixes\" is studied under \"Length Measuring Instruments\".",
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct": "False",
+          "explanation": "\"Scientific notation and prefixes\" belongs to a different topic.",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2
+        },
+        {
+          "id": "topic-1-written-0",
+          "type": "written",
+          "topic": "Length Measuring Instruments",
+          "prompt": "Compare \"Metre rule and least count\" and \"Vernier Callipers\" within Length Measuring Instruments. How do they differ or relate to each other?",
+          "referenceAnswer": "Within Length Measuring Instruments, \"Metre rule and least count\" and \"Vernier Callipers\" address distinct aspects that work together to describe the subject accurately.",
+          "keyConcepts": [
+            "Metre rule and least count",
+            "Vernier Callipers",
+            "Length Measuring Instruments"
+          ],
+          "guidanceHint": "Expected answer: Within Length Measuring Instruments, \"Metre rule and least count\" and \"Vernier Callipers\" address distinct aspects that work together to describe the subject accurately.",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3,
+          "correct": null
+        },
+        {
+          "id": "topic-2-mcq-0",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "prompt": "Which of the following concepts does NOT belong to \"Volume and Time Measurement\"?",
+          "options": [
+            "Stopwatches for time intervals",
+            "Measuring cylinders for liquids and solids",
+            "Displacement method for volume",
+            "Human, systematic, and random errors"
+          ],
+          "correct": "Human, systematic, and random errors",
+          "explanation": "\"Human, systematic, and random errors\" belongs to a different topic; the other three belong to \"Volume and Time Measurement\".",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3
+        },
+        {
+          "id": "topic-2-mcq-1",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "prompt": "True or False: \"Zero error in instruments\" is studied under \"Volume and Time Measurement\".",
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct": "False",
+          "explanation": "\"Zero error in instruments\" belongs to a different topic.",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2
+        },
+        {
+          "id": "topic-2-mcq-2",
+          "type": "mcq",
+          "topic": "Volume and Time Measurement",
+          "prompt": "Which of the following is a core concept within \"Volume and Time Measurement\"?",
+          "options": [
+            "Micrometer screw gauge",
+            "Precision and accuracy",
+            "Stopwatches for time intervals",
+            "Vernier Callipers"
+          ],
+          "correct": "Stopwatches for time intervals",
+          "explanation": "\"Stopwatches for time intervals\" is covered under \"Volume and Time Measurement\".",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1
+        },
+        {
+          "id": "topic-2-written-0",
+          "type": "written",
+          "topic": "Volume and Time Measurement",
+          "prompt": "Give a real-world example of \"Measuring cylinders for liquids and solids\" in Volume and Time Measurement and explain why it applies.",
+          "referenceAnswer": "\"Measuring cylinders for liquids and solids\" applies directly to practical examples in Volume and Time Measurement when relevant conditions and definitions from the material are satisfied.",
+          "keyConcepts": [
+            "Measuring cylinders for liquids and solids",
+            "Volume and Time Measurement"
+          ],
+          "guidanceHint": "Expected answer: \"Measuring cylinders for liquids and solids\" applies directly to practical examples in Volume and Time Measurement when relevant conditions and definitions from the material are satisfied.",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 3,
+          "correct": null
+        },
+        {
+          "id": "topic-3-mcq-0",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "prompt": "True or False: \"Measuring cylinders for liquids and solids\" is studied under \"Experimental Errors and Uncertainty\".",
+          "options": [
+            "True",
+            "False"
+          ],
+          "correct": "False",
+          "explanation": "\"Measuring cylinders for liquids and solids\" belongs to a different topic.",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2
+        },
+        {
+          "id": "topic-3-mcq-1",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "prompt": "Which of the following is a core concept within \"Experimental Errors and Uncertainty\"?",
+          "options": [
+            "Uncertainty in measurements",
+            "Stopwatches for time intervals",
+            "Zero error in instruments",
+            "International System of Units (SI)"
+          ],
+          "correct": "Uncertainty in measurements",
+          "explanation": "\"Uncertainty in measurements\" is covered under \"Experimental Errors and Uncertainty\".",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1
+        },
+        {
+          "id": "topic-3-mcq-2",
+          "type": "mcq",
+          "topic": "Experimental Errors and Uncertainty",
+          "prompt": "The concept \"Significant figures\" is primarily studied under which topic?",
+          "options": [
+            "Length Measuring Instruments",
+            "Experimental Errors and Uncertainty",
+            "Physical Quantities and Units",
+            "Volume and Time Measurement"
+          ],
+          "correct": "Experimental Errors and Uncertainty",
+          "explanation": "\"Significant figures\" is a subtopic of \"Experimental Errors and Uncertainty\".",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1
+        },
+        {
+          "id": "topic-3-written-0",
+          "type": "written",
+          "topic": "Experimental Errors and Uncertainty",
+          "prompt": "Explain \"Human, systematic, and random errors\" in your own words and describe its significance in Experimental Errors and Uncertainty.",
+          "referenceAnswer": "\"Human, systematic, and random errors\" is a fundamental concept within Experimental Errors and Uncertainty that explains key principles and practical applications covered in the study material.",
+          "keyConcepts": [
+            "Human, systematic, and random errors",
+            "Experimental Errors and Uncertainty"
+          ],
+          "guidanceHint": "Expected answer: \"Human, systematic, and random errors\" is a fundamental concept within Experimental Errors and Uncertainty that explains key principles and practical applications covered in the study material.",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 3,
+          "correct": null
+        }
+      ],
+      "createdAt": "2026-12-03T04:50:15.917Z",
+      "materialType": "Scanned PDF (OCR)",
+      "materialPages": 27,
+      "analysisSource": "Gemini",
+      "analysisNotice": "",
+      "generationNotice": "EPERM: operation not permitted, rename 'E:\\new project\\server\\data\\quizora.json.79615962-a4c4-4a53-813c-e3803be69ef6.tmp' -> 'E:\\new project\\server\\data\\quizora.json' Showing local fallback questions — edit them or retry when Gemini is reachable.",
+      "documentId": "dcd10e31-f0c2-4402-9f79-fc0091da7a07",
+      "jobId": "5343e315-8ee1-4933-aebd-43ac348caacb",
+      "questionPlan": {
+        "topic-0": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-1": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-2": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-3": {
+          "mcq": 3,
+          "written": 1
+        }
+      },
+      "updatedAt": "2026-12-03T06:27:29.904Z",
+      "questionSource": "Local fallback",
+      "launchedAt": "2026-12-03T04:55:51.034Z"
+    },
+    {
+      "id": "QUIZ-1796145032515",
+      "title": "9th Physics Chapter 1",
+      "materialName": "9th Physics Chapter 1.pdf",
+      "mcqCount": 18,
+      "writtenCount": 6,
+      "minutesPerQuestion": 1,
+      "status": "ended",
       "topics": [
         {
           "id": "topic-0",
@@ -157,7 +1594,420 @@
           ]
         }
       ],
-      "questions": [],
+      "questions": [
+        {
+          "id": "ai-mcq-1",
+          "type": "mcq",
+          "topic": "Physical Quantities and Measurements",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which of the following is classified as a non-physical quantity?",
+          "options": [
+            "Density",
+            "Temperature",
+            "Wisdom",
+            "Distance"
+          ],
+          "correct": "Wisdom",
+          "explanation": "Non-physical quantities like wisdom, love, or beauty cannot be measured using instruments and depend on the observer's perception."
+        },
+        {
+          "id": "ai-mcq-2",
+          "type": "mcq",
+          "topic": "Physical Quantities and Measurements",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which of the following is a derived physical quantity?",
+          "options": [
+            "Length",
+            "Mass",
+            "Time",
+            "Speed"
+          ],
+          "correct": "Speed",
+          "explanation": "Speed is a derived quantity because it is defined in terms of base quantities, specifically distance and time."
+        },
+        {
+          "id": "ai-mcq-3",
+          "type": "mcq",
+          "topic": "Physical Quantities and Measurements",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2,
+          "prompt": "The value 0.00004 m expressed in scientific notation is:",
+          "options": [
+            "4 x 10^-5 m",
+            "4 x 10^-4 m",
+            "0.4 x 10^-4 m",
+            "40 x 10^-6 m"
+          ],
+          "correct": "4 x 10^-5 m",
+          "explanation": "Moving the decimal point 5 places to the right results in 4 multiplied by 10 raised to the power of -5."
+        },
+        {
+          "id": "ai-written-4",
+          "type": "written",
+          "topic": "Physical Quantities and Measurements",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 3,
+          "prompt": "Why is it necessary to have a standard unit for physical measurements?",
+          "referenceAnswer": "A standard unit is necessary to ensure that measurements are consistent and reproducible by anyone, anywhere. Without standardized units, measurements would vary based on individual tools or body parts, leading to confusion in trade, business, and scientific communication.",
+          "keyConcepts": [
+            "Consistency",
+            "Reproducibility",
+            "Avoiding confusion",
+            "Standardization"
+          ],
+          "guidanceHint": "Expected answer: A standard unit is necessary to ensure that measurements are consistent and reproducible by anyone, anywhere. Without standardized units, measurements would vary based on individual tools or body parts, leading to confusion in trade, business, and scientific communication.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-5",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the least count of a standard metre rule?",
+          "options": [
+            "0.1 mm",
+            "1 mm",
+            "0.01 mm",
+            "1 cm"
+          ],
+          "correct": "1 mm",
+          "explanation": "The smallest division on a standard metre rule is 1 mm, which defines its least count."
+        },
+        {
+          "id": "ai-mcq-6",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which part of the Vernier Callipers is used to measure the depth of an object?",
+          "options": [
+            "Outside jaws",
+            "Inside jaws",
+            "Main scale",
+            "Depth gauge"
+          ],
+          "correct": "Depth gauge",
+          "explanation": "The narrow strip projecting from behind the main scale is specifically designed to measure the depth of an object."
+        },
+        {
+          "id": "ai-mcq-7",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2,
+          "prompt": "If the zero of the Vernier scale is to the right of the main scale zero, the zero error is:",
+          "options": [
+            "Positive",
+            "Negative",
+            "Zero",
+            "Undefined"
+          ],
+          "correct": "Positive",
+          "explanation": "When the Vernier zero is to the right of the main scale zero, the instrument shows more than the actual length, indicating a positive zero error."
+        },
+        {
+          "id": "ai-written-8",
+          "type": "written",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 4,
+          "prompt": "Explain the concept of parallax error when using a metre rule.",
+          "referenceAnswer": "Parallax error occurs when the reading is taken from an angle rather than directly in front of the scale. To avoid this, the eye must be kept directly above the mark being read, as viewing from the side makes the object appear to have a different length.",
+          "keyConcepts": [
+            "Viewing angle",
+            "Eye position",
+            "Measurement inaccuracy"
+          ],
+          "guidanceHint": "Expected answer: Parallax error occurs when the reading is taken from an angle rather than directly in front of the scale. To avoid this, the eye must be kept directly above the mark being read, as viewing from the side makes the object appear to have a different length.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-9",
+          "type": "mcq",
+          "topic": "Mass and Time Measurement",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the physical balance in a laboratory based on?",
+          "options": [
+            "Hooke's Law",
+            "Principle of levers",
+            "Archimedes' Principle",
+            "Newton's First Law"
+          ],
+          "correct": "Principle of levers",
+          "explanation": "A physical balance uses the principle of levers to compare an unknown mass with known standard masses."
+        },
+        {
+          "id": "ai-mcq-10",
+          "type": "mcq",
+          "topic": "Mass and Time Measurement",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the least count of a typical mechanical stopwatch?",
+          "options": [
+            "0.01 s",
+            "0.1 s",
+            "1 s",
+            "0.5 s"
+          ],
+          "correct": "0.1 s",
+          "explanation": "The dial of a mechanical stopwatch is divided into small divisions, each representing one-tenth (0.1) of a second."
+        },
+        {
+          "id": "ai-mcq-11",
+          "type": "mcq",
+          "topic": "Mass and Time Measurement",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2,
+          "prompt": "How is the mass of an object determined using a physical balance?",
+          "options": [
+            "By measuring its volume",
+            "By comparing it with known standard masses",
+            "By calculating its density",
+            "By measuring its weight in a vacuum"
+          ],
+          "correct": "By comparing it with known standard masses",
+          "explanation": "The process of weighing involves placing the object on one pan and adjusting known masses on the other until the beam is balanced."
+        },
+        {
+          "id": "ai-written-12",
+          "type": "written",
+          "topic": "Mass and Time Measurement",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 3,
+          "prompt": "How can the accuracy of time measurement for a simple pendulum be improved?",
+          "referenceAnswer": "The accuracy of time measurement for a pendulum is improved by measuring the time for multiple oscillations, such as thirty, and then calculating the mean or average time for a single oscillation.",
+          "keyConcepts": [
+            "Multiple oscillations",
+            "Average value",
+            "Reducing uncertainty"
+          ],
+          "guidanceHint": "Expected answer: The accuracy of time measurement for a pendulum is improved by measuring the time for multiple oscillations, such as thirty, and then calculating the mean or average time for a single oscillation.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-13",
+          "type": "mcq",
+          "topic": "Volume Measurement",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the meniscus of a liquid in a measuring cylinder?",
+          "options": [
+            "The bottom of the cylinder",
+            "The top level of the liquid surface",
+            "The scale marking",
+            "The overflow point"
+          ],
+          "correct": "The top level of the liquid surface",
+          "explanation": "The meniscus is the curved top level of the liquid surface, which must be read at eye level."
+        },
+        {
+          "id": "ai-mcq-14",
+          "type": "mcq",
+          "topic": "Volume Measurement",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "When using a displacement can, the volume of the solid is equal to:",
+          "options": [
+            "The total volume of the can",
+            "The volume of the liquid remaining in the can",
+            "The volume of the liquid that overflows",
+            "The weight of the solid"
+          ],
+          "correct": "The volume of the liquid that overflows",
+          "explanation": "The volume of an irregularly shaped solid is determined by the volume of liquid it displaces when submerged."
+        },
+        {
+          "id": "ai-mcq-15",
+          "type": "mcq",
+          "topic": "Volume Measurement",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2,
+          "prompt": "To read the volume of water in a cylinder correctly, the eye should be:",
+          "options": [
+            "Above the meniscus",
+            "Below the meniscus",
+            "In level with the meniscus",
+            "At an angle to the meniscus"
+          ],
+          "correct": "In level with the meniscus",
+          "explanation": "Keeping the eye in level with the meniscus prevents parallax error and ensures an accurate reading."
+        },
+        {
+          "id": "ai-written-16",
+          "type": "written",
+          "topic": "Volume Measurement",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 3,
+          "prompt": "Describe the displacement method for finding the volume of a solid.",
+          "referenceAnswer": "The displacement method involves filling a measuring cylinder or displacement can with liquid, noting the initial level, and then submerging the solid. The rise in the liquid level or the volume of the overflowed liquid represents the volume of the solid.",
+          "keyConcepts": [
+            "Submersion",
+            "Initial level",
+            "Volume difference",
+            "Displacement"
+          ],
+          "guidanceHint": "Expected answer: The displacement method involves filling a measuring cylinder or displacement can with liquid, noting the initial level, and then submerging the solid. The rise in the liquid level or the volume of the overflowed liquid represents the volume of the solid.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-17",
+          "type": "mcq",
+          "topic": "Errors and Uncertainty",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which error is caused by unknown and unpredictable causes?",
+          "options": [
+            "Human error",
+            "Systematic error",
+            "Random error",
+            "Calibration error"
+          ],
+          "correct": "Random error",
+          "explanation": "Random errors arise from unpredictable fluctuations in environmental conditions like temperature or pressure."
+        },
+        {
+          "id": "ai-mcq-18",
+          "type": "mcq",
+          "topic": "Errors and Uncertainty",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the primary cause of systematic error?",
+          "options": [
+            "Sudden air currents",
+            "Poor calibration of the instrument",
+            "Reaction time of the observer",
+            "Fluctuation in voltage"
+          ],
+          "correct": "Poor calibration of the instrument",
+          "explanation": "Systematic errors occur due to consistent faults in the instrument, such as poor calibration or incorrect zero settings."
+        },
+        {
+          "id": "ai-mcq-19",
+          "type": "mcq",
+          "topic": "Errors and Uncertainty",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2,
+          "prompt": "How can the effect of random errors be reduced?",
+          "options": [
+            "By using a more expensive instrument",
+            "By taking multiple readings and calculating the mean",
+            "By ignoring the outliers",
+            "By calibrating the instrument once"
+          ],
+          "correct": "By taking multiple readings and calculating the mean",
+          "explanation": "Taking multiple measurements and finding the average value helps minimize the impact of unpredictable random errors."
+        },
+        {
+          "id": "ai-written-20",
+          "type": "written",
+          "topic": "Errors and Uncertainty",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 4,
+          "prompt": "Distinguish between human error and systematic error.",
+          "referenceAnswer": "Human error relates to personal performance, such as incorrect reading of a scale or reaction time delays. Systematic error refers to a consistent effect that influences all measurements equally, often due to faulty instrument calibration or procedure.",
+          "keyConcepts": [
+            "Personal performance",
+            "Consistent effect",
+            "Calibration",
+            "Procedure"
+          ],
+          "guidanceHint": "Expected answer: Human error relates to personal performance, such as incorrect reading of a scale or reaction time delays. Systematic error refers to a consistent effect that influences all measurements equally, often due to faulty instrument calibration or procedure.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-21",
+          "type": "mcq",
+          "topic": "Significant Figures and Precision",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "How many significant figures are in the measurement 5.06 m?",
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ],
+          "correct": "3",
+          "explanation": "Zeros between two non-zero digits are considered significant, making all three digits significant."
+        },
+        {
+          "id": "ai-mcq-22",
+          "type": "mcq",
+          "topic": "Significant Figures and Precision",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Precision of a measurement refers to:",
+          "options": [
+            "How close the value is to the true value",
+            "How close a group of measurements are to each other",
+            "The number of decimal places",
+            "The size of the instrument"
+          ],
+          "correct": "How close a group of measurements are to each other",
+          "explanation": "Precision is defined by the consistency or closeness of repeated measurements to one another."
+        },
+        {
+          "id": "ai-mcq-23",
+          "type": "mcq",
+          "topic": "Significant Figures and Precision",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 2,
+          "prompt": "Rounding 3.452 to two significant figures gives:",
+          "options": [
+            "3.4",
+            "3.5",
+            "3.45",
+            "3.46"
+          ],
+          "correct": "3.5",
+          "explanation": "Since the digit following the second significant figure is 5, the retained digit is rounded up."
+        },
+        {
+          "id": "ai-written-24",
+          "type": "written",
+          "topic": "Significant Figures and Precision",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 4,
+          "prompt": "Explain the difference between accuracy and precision.",
+          "referenceAnswer": "Accuracy refers to how close a measured value is to the true or accepted value, while precision refers to how close a set of measurements are to each other. A measurement can be precise without being accurate if it is consistently wrong by the same amount.",
+          "keyConcepts": [
+            "True value",
+            "Consistency",
+            "Closeness",
+            "Measurement"
+          ],
+          "guidanceHint": "Expected answer: Accuracy refers to how close a measured value is to the true or accepted value, while precision refers to how close a set of measurements are to each other. A measurement can be precise without being accurate if it is consistently wrong by the same amount.",
+          "correct": null
+        }
+      ],
       "createdAt": "2026-12-01T17:10:32.515Z",
       "materialType": "Scanned PDF (OCR)",
       "materialPages": 27,
@@ -165,11 +2015,38 @@
       "analysisNotice": "Pipeline job ebcd9d2c-8264-4836-b260-a663432c6248 queued for server processing.",
       "documentId": "6c66f30b-8a88-418b-8c29-f07216390163",
       "jobId": "ebcd9d2c-8264-4836-b260-a663432c6248",
-      "questionPlan": {},
-      "launchedAt": "2026-12-01T18:07:11.339Z",
-      "endedAt": "2026-12-01T19:30:11.146Z",
-      "updatedAt": "2026-12-01T19:38:52.202Z",
-      "generationNotice": ""
+      "questionPlan": {
+        "topic-0": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-1": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-2": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-3": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-4": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-5": {
+          "mcq": 3,
+          "written": 1
+        }
+      },
+      "launchedAt": "2026-12-03T03:17:01.995Z",
+      "endedAt": "2026-12-03T03:18:27.362Z",
+      "updatedAt": "2026-12-03T03:30:39.160Z",
+      "generationNotice": "",
+      "level": "advanced",
+      "questionSource": "Gemini AI"
     },
     {
       "id": "7019521A",
@@ -468,6 +2345,247 @@
   ],
   "attempts": [
     {
+      "id": "f2e3a23d-3351-4033-923b-76add3245f57",
+      "name": "Isra Rauf",
+      "email": "israrauf2@gmail.com",
+      "completedAt": "2026-12-03T05:04:36.684Z",
+      "answers": {
+        "topic-0-mcq-0": "Micrometer screw gauge",
+        "topic-0-mcq-1": "Physical Quantities and Units",
+        "topic-0-mcq-2": "Measuring cylinders for liquids and solids",
+        "topic-0-written-0": "Test",
+        "topic-1-mcq-0": "Length Measuring Instruments",
+        "topic-1-mcq-1": "Significant figures",
+        "topic-1-mcq-2": "True",
+        "topic-1-written-0": "Vernier Callipers has better accuracy.",
+        "topic-2-mcq-0": "Stopwatches for time intervals",
+        "topic-2-mcq-1": "False",
+        "topic-2-mcq-2": "Stopwatches for time intervals",
+        "topic-2-written-0": "Test",
+        "topic-3-mcq-0": "False",
+        "topic-3-mcq-1": "Zero error in instruments",
+        "topic-3-mcq-2": "Length Measuring Instruments",
+        "topic-3-written-0": "Test "
+      },
+      "score": 43,
+      "earnedMarks": 14.4,
+      "totalMarks": 33,
+      "mcqCorrect": 7,
+      "mcqTotal": 12,
+      "writtenScore": 11,
+      "writtenGrading": [
+        {
+          "questionId": "topic-0-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Physical vs non-physical quantities",
+            "Physical Quantities and Units"
+          ],
+          "referenceAnswer": "\"Physical vs non-physical quantities\" is a fundamental concept within Physical Quantities and Units that explains key principles and practical applications covered in the study material.",
+          "feedback": "The answer provided is irrelevant and does not address the definition or significance of physical versus non-physical quantities."
+        },
+        {
+          "questionId": "topic-1-written-0",
+          "similarity": 45,
+          "matchedConcepts": [
+            "Vernier Callipers"
+          ],
+          "missingConcepts": [
+            "Metre rule and least count",
+            "Length Measuring Instruments"
+          ],
+          "referenceAnswer": "Within Length Measuring Instruments, \"Metre rule and least count\" and \"Vernier Callipers\" address distinct aspects that work together to describe the subject accurately.",
+          "feedback": "You correctly identified that Vernier Callipers offer higher precision, but you failed to discuss the metre rule, its least count, or the broader context of length measuring instruments."
+        },
+        {
+          "questionId": "topic-2-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Measuring cylinders for liquids and solids",
+            "Volume and Time Measurement"
+          ],
+          "referenceAnswer": "\"Measuring cylinders for liquids and solids\" applies directly to practical examples in Volume and Time Measurement when relevant conditions and definitions from the material are satisfied.",
+          "feedback": "The answer provided is irrelevant and does not offer a real-world example or explanation regarding volume measurement."
+        },
+        {
+          "questionId": "topic-3-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Human, systematic, and random errors",
+            "Experimental Errors and Uncertainty"
+          ],
+          "referenceAnswer": "\"Human, systematic, and random errors\" is a fundamental concept within Experimental Errors and Uncertainty that explains key principles and practical applications covered in the study material.",
+          "feedback": "The answer provided is irrelevant and does not explain the types of experimental errors or their significance."
+        }
+      ],
+      "feedback": "MCQs: 7/12 correct · Written concept match: 11%",
+      "status": "graded",
+      "quizId": "16FE2DB6"
+    },
+    {
+      "id": "053d8afe-b6a6-40e9-a880-c0ff58a13f6e",
+      "name": "test",
+      "email": "test@gmail.com",
+      "completedAt": "2026-12-03T05:04:08.276Z",
+      "answers": {
+        "topic-0-mcq-0": "Stopwatches for time intervals",
+        "topic-0-mcq-1": "Volume and Time Measurement",
+        "topic-0-mcq-2": "Base and derived physical quantities",
+        "topic-0-written-0": "dd",
+        "topic-1-mcq-0": "Physical Quantities and Units",
+        "topic-1-mcq-1": "Vernier Callipers",
+        "topic-1-mcq-2": "True",
+        "topic-1-written-0": "d",
+        "topic-2-mcq-0": "Stopwatches for time intervals",
+        "topic-2-mcq-1": "True",
+        "topic-2-mcq-2": "Precision and accuracy",
+        "topic-2-written-0": "d",
+        "topic-3-mcq-0": "True",
+        "topic-3-mcq-1": "Stopwatches for time intervals",
+        "topic-3-mcq-2": "Physical Quantities and Units",
+        "topic-3-written-0": "d"
+      },
+      "score": 0,
+      "earnedMarks": 0,
+      "totalMarks": 33,
+      "mcqCorrect": 0,
+      "mcqTotal": 12,
+      "writtenScore": 0,
+      "writtenGrading": [
+        {
+          "questionId": "topic-0-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Physical vs non-physical quantities",
+            "Physical Quantities and Units"
+          ],
+          "referenceAnswer": "\"Physical vs non-physical quantities\" is a fundamental concept within Physical Quantities and Units that explains key principles and practical applications covered in the study material.",
+          "feedback": "The response is irrelevant and does not address the question regarding physical and non-physical quantities."
+        },
+        {
+          "questionId": "topic-1-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Metre rule and least count",
+            "Vernier Callipers",
+            "Length Measuring Instruments"
+          ],
+          "referenceAnswer": "Within Length Measuring Instruments, \"Metre rule and least count\" and \"Vernier Callipers\" address distinct aspects that work together to describe the subject accurately.",
+          "feedback": "The response is irrelevant and fails to compare the specified length measuring instruments."
+        },
+        {
+          "questionId": "topic-2-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Measuring cylinders for liquids and solids",
+            "Volume and Time Measurement"
+          ],
+          "referenceAnswer": "\"Measuring cylinders for liquids and solids\" applies directly to practical examples in Volume and Time Measurement when relevant conditions and definitions from the material are satisfied.",
+          "feedback": "The response is irrelevant and does not provide an example of using measuring cylinders."
+        },
+        {
+          "questionId": "topic-3-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Human, systematic, and random errors",
+            "Experimental Errors and Uncertainty"
+          ],
+          "referenceAnswer": "\"Human, systematic, and random errors\" is a fundamental concept within Experimental Errors and Uncertainty that explains key principles and practical applications covered in the study material.",
+          "feedback": "The response is irrelevant and does not explain the concepts of experimental errors."
+        }
+      ],
+      "feedback": "MCQs: 0/12 correct · Written concept match: 0%",
+      "status": "graded",
+      "quizId": "16FE2DB6"
+    },
+    {
+      "id": "b42bc311-a5c7-4c91-8d56-3e471dfe7223",
+      "name": "Fareed",
+      "email": "fareedzubair125@gmail.com",
+      "completedAt": "2026-12-03T05:02:16.614Z",
+      "answers": {
+        "topic-0-mcq-0": "Micrometer screw gauge",
+        "topic-0-mcq-1": "Physical Quantities and Units",
+        "topic-0-mcq-2": "Physical vs non-physical quantities",
+        "topic-0-written-0": "Ghugf",
+        "topic-1-mcq-0": "Physical Quantities and Units",
+        "topic-1-mcq-1": "Vernier Callipers",
+        "topic-1-mcq-2": "False",
+        "topic-1-written-0": "Gujfddry6",
+        "topic-2-mcq-0": "Measuring cylinders for liquids and solids",
+        "topic-2-mcq-1": "False",
+        "topic-2-mcq-2": "Stopwatches for time intervals",
+        "topic-2-written-0": "Guhdddr",
+        "topic-3-mcq-0": "False",
+        "topic-3-mcq-1": "Zero error in instruments",
+        "topic-3-mcq-2": "Physical Quantities and Units",
+        "topic-3-written-0": "Hujfddr5"
+      },
+      "score": 24,
+      "earnedMarks": 8,
+      "totalMarks": 33,
+      "mcqCorrect": 5,
+      "mcqTotal": 12,
+      "writtenScore": 0,
+      "writtenGrading": [
+        {
+          "questionId": "topic-0-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Physical vs non-physical quantities",
+            "Physical Quantities and Units"
+          ],
+          "referenceAnswer": "\"Physical vs non-physical quantities\" is a fundamental concept within Physical Quantities and Units that explains key principles and practical applications covered in the study material.",
+          "feedback": "The response is nonsensical and does not address the question regarding physical quantities."
+        },
+        {
+          "questionId": "topic-1-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Metre rule and least count",
+            "Vernier Callipers",
+            "Length Measuring Instruments"
+          ],
+          "referenceAnswer": "Within Length Measuring Instruments, \"Metre rule and least count\" and \"Vernier Callipers\" address distinct aspects that work together to describe the subject accurately.",
+          "feedback": "The response is irrelevant and fails to explain the differences between the mentioned measuring instruments."
+        },
+        {
+          "questionId": "topic-2-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Measuring cylinders for liquids and solids",
+            "Volume and Time Measurement"
+          ],
+          "referenceAnswer": "\"Measuring cylinders for liquids and solids\" applies directly to practical examples in Volume and Time Measurement when relevant conditions and definitions from the material are satisfied.",
+          "feedback": "The response does not provide a real-world example or explain the concept of volume measurement."
+        },
+        {
+          "questionId": "topic-3-written-0",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Human, systematic, and random errors",
+            "Experimental Errors and Uncertainty"
+          ],
+          "referenceAnswer": "\"Human, systematic, and random errors\" is a fundamental concept within Experimental Errors and Uncertainty that explains key principles and practical applications covered in the study material.",
+          "feedback": "The response is incoherent and does not demonstrate an understanding of experimental errors."
+        }
+      ],
+      "feedback": "MCQs: 5/12 correct · Written concept match: 0%",
+      "status": "graded",
+      "quizId": "16FE2DB6"
+    },
+    {
       "id": "da69a036-27e7-4b3e-aee5-7cd86a6134dc",
       "name": "Fareed",
       "email": "fareedzubair125@gmail.com",
@@ -494,6 +2612,487 @@
   ],
   "documents": [
     {
+      "id": "9e5ebcfe-ed03-4903-b897-b325802a7606",
+      "jobId": "a6694f90-cbd5-458e-a84d-df3ae93a7d6d",
+      "originalName": "9th Physics Chapter 1.pdf",
+      "mimeType": "application/pdf",
+      "size": 6633420,
+      "storagePath": "E:\\new project\\server\\uploads\\1796284167428-9th_Physics_Chapter_1.pdf",
+      "status": "completed",
+      "createdAt": "2026-12-03T07:49:41.190Z",
+      "updatedAt": "2026-12-03T08:42:28.771Z",
+      "extraction": {
+        "format": "PDF",
+        "textLength": 43947,
+        "needsOcr": false
+      },
+      "analysis": {
+        "topics": [
+          {
+            "id": "topic-0",
+            "title": "Physical Quantities and Units",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-0-sub-0",
+                "title": "Physical vs. non-physical quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-1",
+                "title": "Base and derived physical quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-2",
+                "title": "International System of Units (SI)",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-3",
+                "title": "Scientific notation",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-4",
+                "title": "SI prefixes",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-1",
+            "title": "Length Measuring Instruments",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-1-sub-0",
+                "title": "Metre rule and least count",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-1",
+                "title": "Vernier Callipers components and usage",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-2",
+                "title": "Micrometer screw gauge operation",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-3",
+                "title": "Zero error identification and correction",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-2",
+            "title": "Volume and Time Measurement",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-2-sub-0",
+                "title": "Measuring cylinders for liquids and solids",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-1",
+                "title": "Displacement method for volume",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-2",
+                "title": "Stopwatch types and precision",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-3",
+                "title": "Time interval measurement",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-3",
+            "title": "Experimental Errors and Uncertainty",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-3-sub-0",
+                "title": "Human, systematic, and random errors",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-1",
+                "title": "Uncertainty in measurements",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-2",
+                "title": "Significant figures",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-3",
+                "title": "Precision vs. accuracy",
+                "selected": true
+              }
+            ]
+          }
+        ],
+        "source": "gemini",
+        "needsReview": false
+      },
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical Quantities and Units",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Physical vs. non-physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Base and derived physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-2",
+              "title": "International System of Units (SI)",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-3",
+              "title": "Scientific notation",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-4",
+              "title": "SI prefixes",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Metre rule and least count",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Vernier Callipers components and usage",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Micrometer screw gauge operation",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-3",
+              "title": "Zero error identification and correction",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "Volume and Time Measurement",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "Measuring cylinders for liquids and solids",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Displacement method for volume",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "Stopwatch types and precision",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-3",
+              "title": "Time interval measurement",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Experimental Errors and Uncertainty",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Human, systematic, and random errors",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Uncertainty in measurements",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-2",
+              "title": "Significant figures",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-3",
+              "title": "Precision vs. accuracy",
+              "selected": true
+            }
+          ]
+        }
+      ],
+      "generatedCount": 50
+    },
+    {
+      "id": "dcd10e31-f0c2-4402-9f79-fc0091da7a07",
+      "jobId": "5343e315-8ee1-4933-aebd-43ac348caacb",
+      "originalName": "9th Physics Chapter 1 (1).pdf",
+      "mimeType": "application/pdf",
+      "size": 6633420,
+      "storagePath": "E:\\new project\\server\\uploads\\1796273602777-9th_Physics_Chapter_1__1_.pdf",
+      "status": "completed",
+      "createdAt": "2026-12-03T04:53:40.791Z",
+      "updatedAt": "2026-12-03T04:53:40.813Z",
+      "extraction": {
+        "format": "PDF",
+        "textLength": 41894,
+        "needsOcr": false
+      },
+      "analysis": {
+        "topics": [
+          {
+            "id": "topic-0",
+            "title": "Physical Quantities and Units",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-0-sub-0",
+                "title": "Physical vs non-physical quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-1",
+                "title": "Base and derived physical quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-2",
+                "title": "International System of Units (SI)",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-3",
+                "title": "Scientific notation and prefixes",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-1",
+            "title": "Length Measuring Instruments",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-1-sub-0",
+                "title": "Metre rule and least count",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-1",
+                "title": "Vernier Callipers",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-2",
+                "title": "Micrometer screw gauge",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-3",
+                "title": "Zero error in instruments",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-2",
+            "title": "Volume and Time Measurement",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-2-sub-0",
+                "title": "Measuring cylinders for liquids and solids",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-1",
+                "title": "Displacement method for volume",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-2",
+                "title": "Stopwatches for time intervals",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-3",
+            "title": "Experimental Errors and Uncertainty",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-3-sub-0",
+                "title": "Human, systematic, and random errors",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-1",
+                "title": "Uncertainty in measurements",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-2",
+                "title": "Significant figures",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-3",
+                "title": "Precision and accuracy",
+                "selected": true
+              }
+            ]
+          }
+        ],
+        "source": "gemini",
+        "needsReview": false
+      },
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical Quantities and Units",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Physical vs non-physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Base and derived physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-2",
+              "title": "International System of Units (SI)",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-3",
+              "title": "Scientific notation and prefixes",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Metre rule and least count",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Vernier Callipers",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Micrometer screw gauge",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-3",
+              "title": "Zero error in instruments",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "Volume and Time Measurement",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "Measuring cylinders for liquids and solids",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Displacement method for volume",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "Stopwatches for time intervals",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Experimental Errors and Uncertainty",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Human, systematic, and random errors",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Uncertainty in measurements",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-2",
+              "title": "Significant figures",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-3",
+              "title": "Precision and accuracy",
+              "selected": true
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "6c66f30b-8a88-418b-8c29-f07216390163",
       "jobId": "ebcd9d2c-8264-4836-b260-a663432c6248",
       "originalName": "9th Physics Chapter 1.pdf",
@@ -502,7 +3101,7 @@
       "storagePath": "E:\\new project\\server\\uploads\\1796153931649-9th_Physics_Chapter_1.pdf",
       "status": "completed",
       "createdAt": "2026-12-01T19:38:51.727Z",
-      "updatedAt": "2026-12-01T19:38:54.376Z",
+      "updatedAt": "2026-12-03T03:16:05.120Z",
       "extraction": {
         "format": "PDF",
         "pages": [
@@ -1187,7 +3786,8 @@
             }
           ]
         }
-      ]
+      ],
+      "generatedCount": 24
     },
     {
       "id": "fd22ed0c-a031-4b75-bf28-ef9d8a0cb82b",
@@ -1619,12 +4219,28 @@
   ],
   "jobs": [
     {
+      "id": "a6694f90-cbd5-458e-a84d-df3ae93a7d6d",
+      "documentId": "9e5ebcfe-ed03-4903-b897-b325802a7606",
+      "stage": "completed",
+      "progress": 100,
+      "updatedAt": "2026-12-03T08:42:28.780Z",
+      "message": "Generated and verified 50 questions."
+    },
+    {
+      "id": "5343e315-8ee1-4933-aebd-43ac348caacb",
+      "documentId": "dcd10e31-f0c2-4402-9f79-fc0091da7a07",
+      "stage": "generating_questions",
+      "progress": 86,
+      "updatedAt": "2026-12-03T04:55:28.503Z",
+      "message": "Document pipeline completed."
+    },
+    {
       "id": "ebcd9d2c-8264-4836-b260-a663432c6248",
       "documentId": "6c66f30b-8a88-418b-8c29-f07216390163",
       "stage": "completed",
       "progress": 100,
-      "updatedAt": "2026-12-01T19:38:54.410Z",
-      "message": "Document pipeline completed."
+      "updatedAt": "2026-12-03T03:16:05.136Z",
+      "message": "Generated and verified 24 questions."
     },
     {
       "id": "c89606e4-0883-47ff-99bd-bd16d8563222",
@@ -1703,6 +4319,15 @@
   ],
   "admins": [
     {
+      "id": "c69ad605-69e3-411b-b3bd-259f8c370a66",
+      "name": "Faiz",
+      "email": "faizchaudhary231@gmail.com",
+      "passwordHash": "1b47a2fcb05a8d37011713da470b4dd631f2d56ce570ae45320190038c900c437600b95aaf1bf90d5fa30ac049a96c3dd4d88e74c42b5700c5be197775550d24",
+      "salt": "6ab2480d6d641ad8b6f673e586ecadc7",
+      "role": "admin",
+      "createdAt": "2026-12-03T04:52:13.360Z"
+    },
+    {
       "id": "5f3a8cc7-7afc-4274-bcec-ad0e33f3dceb",
       "name": "fareed",
       "email": "fareedzubair125@gmail.com",
@@ -1712,5 +4337,9 @@
       "createdAt": "2026-12-01T19:30:04.957Z"
     }
   ],
-  "authSecret": "31551e356b5459ae9cdf29507e336b1d3f79e2516d9d9cf0ef851d7457b6e451"
+  "authSecret": "31551e356b5459ae9cdf29507e336b1d3f79e2516d9d9cf0ef851d7457b6e451",
+  "settings": {
+    "geminiApiKey": "",
+    "geminiModel": ""
+  }
 }

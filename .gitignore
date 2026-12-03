@@ -4,3 +4,9 @@ dist
 .env.*
 
 src/lib/*.exe
+# Uploaded files
+server/uploads/
+
+# Large executables
+src/lib/*.exe
+src/lib/*.exe
