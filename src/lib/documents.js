@@ -2,30 +2,44 @@ import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import mammoth from 'mammoth'
 import { api } from './api'
+import { extractPptxText } from './pptx'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker
 
 const compact = value => value.replace(/\s+/g, ' ').trim()
 
 async function ocrPages(pdf, pageNumbers, onProgress) {
-  const { createWorker } = await import('tesseract.js')
-  const worker = await createWorker('eng')
+  const { createScheduler, createWorker } = await import('tesseract.js')
+  const workerCount = Math.min(3, Math.max(1, pageNumbers.length))
+  const scheduler = createScheduler()
+  const workers = await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      const worker = await createWorker('eng')
+      scheduler.addWorker(worker)
+      return worker
+    }),
+  )
+
   const results = new Map()
+  let completed = 0
   try {
-    for (let idx = 0; idx < pageNumbers.length; idx += 1) {
-      const pageNumber = pageNumbers[idx]
-      onProgress?.(`OCR is reading scanned page ${idx + 1} of ${pageNumbers.length}…`)
-      const page = await pdf.getPage(pageNumber)
-      const viewport = page.getViewport({ scale: 1.65 })
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.ceil(viewport.width)
-      canvas.height = Math.ceil(viewport.height)
-      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
-      const result = await worker.recognize(canvas)
-      results.set(pageNumber, result.data.text)
-    }
+    await Promise.all(
+      pageNumbers.map(async pageNumber => {
+        const page = await pdf.getPage(pageNumber)
+        const viewport = page.getViewport({ scale: 1.35 })
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.ceil(viewport.width)
+        canvas.height = Math.ceil(viewport.height)
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
+        const result = await scheduler.addJob('recognize', canvas)
+        results.set(pageNumber, result.data.text)
+        completed += 1
+        onProgress?.(`OCR scanned ${completed} of ${pageNumbers.length} pages…`)
+      }),
+    )
   } finally {
-    await worker.terminate()
+    await scheduler.terminate()
+    await Promise.all(workers.map(w => w.terminate().catch(() => {})))
   }
   return results
 }
@@ -77,17 +91,60 @@ export async function extractDocumentText(file, onProgress) {
   }
 
   if (extension === 'docx') {
-    onProgress?.('Extracting DOCX paragraphs…')
+    onProgress?.('Extracting Word (.docx) document…')
     const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })
-    return { text: result.value, pages: null, type: 'DOCX' }
+    return { text: result.value, pages: null, type: 'Word (DOCX)' }
   }
 
-  if (extension === 'txt' || extension === 'md') {
+  if (extension === 'doc') {
+    onProgress?.('Extracting legacy Word (.doc) text…')
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const decoded = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+    const clean = decoded
+      .replace(/[^\x20-\x7E\r\n]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (clean.length < 40) {
+      throw new Error('Legacy binary .doc could not be read cleanly. Please save as .docx or .pdf and upload again.')
+    }
+    return { text: clean, pages: null, type: 'Word (DOC)' }
+  }
+
+  if (extension === 'pptx') {
+    onProgress?.('Extracting PowerPoint (.pptx) slides…')
+    const { text, slidesCount } = await extractPptxText(await file.arrayBuffer())
+    if (!text.trim()) throw new Error('No readable text was found in this PowerPoint presentation.')
+    return { text, pages: slidesCount, type: 'PowerPoint (PPTX)' }
+  }
+
+  if (extension === 'rtf') {
+    onProgress?.('Reading RTF document…')
+    const raw = await file.text()
+    const text = raw
+      .replace(/\{\*?\\[^{}]+}/g, ' ')
+      .replace(/\\par[d]?/g, '\n')
+      .replace(/\\[a-z]+-?\d*\s?/gi, ' ')
+      .replace(/[{}]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    return { text, pages: null, type: 'RTF document' }
+  }
+
+  if (extension === 'html' || extension === 'htm') {
+    onProgress?.('Extracting HTML content…')
+    const raw = await file.text()
+    const doc = new DOMParser().parseFromString(raw, 'text/html')
+    doc.querySelectorAll('script,style,noscript').forEach(el => el.remove())
+    const text = (doc.body?.textContent || '').replace(/\s+/g, ' ').trim()
+    return { text, pages: null, type: 'HTML document' }
+  }
+
+  if (extension === 'txt' || extension === 'md' || extension === 'csv') {
     onProgress?.('Reading text document…')
-    return { text: await file.text(), pages: null, type: 'Text document' }
+    return { text: await file.text(), pages: null, type: extension === 'csv' ? 'CSV table' : 'Text document' }
   }
 
-  throw new Error('Upload a PDF, DOCX, TXT, or Markdown file.')
+  throw new Error('Supported formats: PDF, Word (.docx/.doc), PowerPoint (.pptx), TXT, Markdown (.md), RTF, CSV, and HTML.')
 }
 
 function titleCase(value) {
@@ -148,30 +205,71 @@ function normalizeTopics(rawTopics = []) {
   })
 }
 
-export async function analyzeDocument(file, onProgress) {
-  const document = await extractDocumentText(file, onProgress)
-  if (!document.text.trim()) throw new Error('No readable text was found in this document.')
-  const localTopics = normalizeTopics(buildLocalOutline(document.text, file.name))
-  onProgress?.('Identifying topics & concepts with AI…')
+export async function analyzeDocuments(inputFiles, onProgress) {
+  const files = Array.from(inputFiles || []).filter(Boolean)
+  if (!files.length) throw new Error('Please choose at least one study material file.')
+
+  const extractedDocs = []
+  for (let i = 0; i < files.length; i += 1) {
+    const file = files[i]
+    const prefix = files.length > 1 ? `[${i + 1}/${files.length} ${file.name}] ` : ''
+    const doc = await extractDocumentText(file, msg => onProgress?.(`${prefix}${msg}`))
+    if (doc.text.trim()) {
+      extractedDocs.push({ file, ...doc })
+    }
+  }
+
+  if (!extractedDocs.length) {
+    throw new Error('No readable text was found in the selected document(s).')
+  }
+
+  const combinedText = extractedDocs
+    .map(doc => (extractedDocs.length > 1 ? `=== ${doc.file.name} ===\n${doc.text}` : doc.text))
+    .join('\n\n')
+
+  const totalPages = extractedDocs.reduce((sum, doc) => sum + (doc.pages || 0), 0) || null
+  const primaryName =
+    extractedDocs.length === 1
+      ? extractedDocs[0].file.name
+      : `${extractedDocs[0].file.name} + ${extractedDocs.length - 1} more`
+  const materialType =
+    extractedDocs.length === 1
+      ? extractedDocs[0].type
+      : `${extractedDocs.length} files (${[...new Set(extractedDocs.map(d => d.type))].join(', ')})`
+
+  const localTopics = normalizeTopics(buildLocalOutline(combinedText, primaryName))
+  onProgress?.('Identifying topics & concepts across your material with AI…')
   try {
-    const data = await api.analyzeDocument(file.name, document.text.slice(0, 80000))
+    const data = await api.analyzeDocument(primaryName, combinedText.slice(0, 80000))
     const topics = normalizeTopics(data.topics || [])
     if (!topics.length) throw new Error('No topics returned by AI.')
     return {
-      ...document,
-      sourceText: document.text,
+      text: combinedText,
+      sourceText: combinedText,
+      pages: totalPages,
+      type: materialType,
+      materialName: primaryName,
+      files: extractedDocs.map(d => ({ name: d.file.name, type: d.type, pages: d.pages })),
       topics,
       ai: true,
     }
   } catch (error) {
     return {
-      ...document,
-      sourceText: document.text,
+      text: combinedText,
+      sourceText: combinedText,
+      pages: totalPages,
+      type: materialType,
+      materialName: primaryName,
+      files: extractedDocs.map(d => ({ name: d.file.name, type: d.type, pages: d.pages })),
       topics: localTopics,
       ai: false,
       notice: error.message || 'Gemini is unavailable, so Quizora created a document-based outline locally.',
     }
   }
+}
+
+export async function analyzeDocument(file, onProgress) {
+  return analyzeDocuments([file], onProgress)
 }
 
 /* =====================================================================
@@ -246,7 +344,25 @@ function buildTrueFalse({ sub, topic, outsiders, seed }) {
   }
 }
 
-const MCQ_KINDS = [buildBelongs, buildTopicMatch, buildOddOneOut, buildTrueFalse]
+const MCQ_EASY = [buildBelongs, buildTopicMatch]
+const MCQ_MEDIUM = [buildTrueFalse, buildTopicMatch]
+const MCQ_HARD = [buildOddOneOut, buildBelongs]
+
+function resolveDifficultyOrder(quiz, totalItems) {
+  const mode = quiz.level || 'advanced'
+  if (mode === 'standard') return Array(totalItems).fill('Easy')
+  if (mode !== 'mixed') return Array(totalItems).fill('Hard')
+  const mix = quiz.levelMix || { easy: 30, medium: 30, hard: 40 }
+  const sum = Math.max(1, Number(mix.easy || 0) + Number(mix.medium || 0) + Number(mix.hard || 0))
+  const hardCount = Math.round((Number(mix.hard || 0) / sum) * totalItems)
+  const medCount = Math.round((Number(mix.medium || 0) / sum) * totalItems)
+  const easyCount = Math.max(0, totalItems - hardCount - medCount)
+  return [
+    ...Array(easyCount).fill('Easy'),
+    ...Array(medCount).fill('Medium'),
+    ...Array(hardCount).fill('Hard'),
+  ]
+}
 
 function buildWrittenFallback({ topic, subs, index }) {
   const f = subs[0] || topic
@@ -284,6 +400,13 @@ export function buildQuizQuestions(quiz) {
   const usedPrompts = new Set()
   const usedSets = new Set()
 
+  const totalPlannedMcqs = selectedTopics.reduce(
+    (sum, t) => sum + (quiz.questionPlan?.[t.id]?.mcq ?? 3),
+    0,
+  )
+  const difficultyOrder = resolveDifficultyOrder(quiz, totalPlannedMcqs)
+  let mcqGlobalIdx = 0
+
   selectedTopics.forEach((topic, topicIndex) => {
     const subs = subsOf(topic).length ? subsOf(topic) : [topic.title]
     const outsiders = allSubs.filter(s => !subs.includes(s))
@@ -292,10 +415,14 @@ export function buildQuizQuestions(quiz) {
     const writtenCount = quiz.questionPlan?.[topic.id]?.written ?? 1
 
     for (let i = 0; i < mcqCount; i += 1) {
+      const targetDiff = difficultyOrder[mcqGlobalIdx] || 'Medium'
+      mcqGlobalIdx += 1
+      const pool =
+        targetDiff === 'Easy' ? MCQ_EASY : targetDiff === 'Medium' ? MCQ_MEDIUM : MCQ_HARD
       const sub = subs[i % subs.length]
       let built = null
-      for (let k = 0; k < MCQ_KINDS.length && !built; k += 1) {
-        const kind = MCQ_KINDS[(topicIndex + i + k) % MCQ_KINDS.length]
+      for (let k = 0; k < pool.length && !built; k += 1) {
+        const kind = pool[(topicIndex + i + k) % pool.length]
         const seed = `${topic.id}-${i}-${k}-${quiz.title || ''}`
         const candidate = kind({ sub, topic: topic.title, insiders: subs, outsiders, otherTopics, seed })
         if (!candidate) continue
@@ -326,7 +453,7 @@ export function buildQuizQuestions(quiz) {
         explanation: built.explanation,
         bloom: built.bloom,
         difficulty: level.difficulty,
-        marks: level.marks,
+        marks: Math.max(1, Number(quiz.mcqMarks ?? level.marks)),
       })
     }
 
@@ -342,7 +469,7 @@ export function buildQuizQuestions(quiz) {
         guidanceHint: `Expected answer: ${item.referenceAnswer}`,
         bloom: item.bloom,
         difficulty: LEVELS[item.bloom].difficulty,
-        marks: item.marks,
+        marks: Math.max(1, Number(quiz.writtenMarks ?? item.marks)),
         correct: null,
       })
     }
@@ -368,6 +495,9 @@ export async function generateQuizQuestionsFromSource(quiz, sourceText) {
       text: sourceText.slice(0, 80000),
       questionPlan: quiz.questionPlan || {},
       level: quiz.level || 'advanced',
+      levelMix: quiz.levelMix || { easy: 30, medium: 30, hard: 40 },
+      mcqMarks: quiz.mcqMarks ?? 1,
+      writtenMarks: quiz.writtenMarks ?? 3,
     })
     if (!Array.isArray(data.questions) || !data.questions.length) {
       throw new Error('AI returned no questions.')

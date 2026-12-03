@@ -85,17 +85,7 @@ export function createAuthService(envSecret) {
       return { hasAdmin: admins.length > 0, user }
     },
 
-    async setup({ name, email, password }, headers = {}) {
-      const admins = await listAdmins()
-      if (admins.length > 0) {
-        const caller = await this.authenticateHeaders(headers)
-        if (!caller) {
-          const err = new Error('An admin account already exists. Please sign in.')
-          err.status = 403
-          throw err
-        }
-      }
-
+    async setup({ name, email, password }) {
       const cleanName = String(name || '').trim()
       const cleanEmail = String(email || '').trim().toLowerCase()
       const cleanPassword = String(password || '')

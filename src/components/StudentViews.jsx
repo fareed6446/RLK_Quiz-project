@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildQuizQuestions } from '../lib/documents'
+import { getQuestionMinutes, getQuizTotalMinutes } from '../lib/storage'
 import { Icon } from './Icons'
 import { Brand, Button } from './Shared'
 
@@ -232,13 +233,13 @@ export function Student({ quiz, onComplete, exit, publicMode, loadError }) {
   const [result, setResult] = useState(null)
   const [submitError, setSubmitError] = useState('')
   const [grading, setGrading] = useState(false)
-  const [secondsLeft, setSecondsLeft] = useState((quiz.minutesPerQuestion || 1) * 60)
+  const current = questions[index]
+  const [secondsLeft, setSecondsLeft] = useState(() => getQuestionMinutes(quiz, questions[0]) * 60)
 
   const answersRef = useRef(answers)
   const timeoutLockRef = useRef(false)
-  const current = questions[index]
   const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Live Quiz')
-  const totalMinutes = questions.length * (quiz.minutesPerQuestion || 1)
+  const totalMinutes = getQuizTotalMinutes(quiz, questions)
 
   const setAnswer = value => {
     setAnswers(items => {
@@ -272,8 +273,8 @@ export function Student({ quiz, onComplete, exit, publicMode, loadError }) {
 
   useEffect(() => {
     timeoutLockRef.current = false
-    setSecondsLeft((quiz.minutesPerQuestion || 1) * 60)
-  }, [index, quiz.minutesPerQuestion])
+    setSecondsLeft(getQuestionMinutes(quiz, current) * 60)
+  }, [index, current, quiz.minutesPerQuestion, quiz.writtenMinutesPerQuestion])
 
   useEffect(() => {
     if (!joined || submitted || grading || !current) return undefined

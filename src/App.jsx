@@ -7,6 +7,7 @@ import { Overview, QuestionBank, Live, Results } from './components/AdminViews'
 import { Upload, Topics, Plan, Review } from './components/QuizWizard'
 import { Student } from './components/StudentViews'
 import { AuthView } from './components/AuthView'
+import { SettingsView } from './components/SettingsView'
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: 'overview' },
@@ -14,6 +15,7 @@ const NAV_ITEMS = [
   { id: 'bank', label: 'Question bank', icon: 'bank' },
   { id: 'live', label: 'Live session', icon: 'live' },
   { id: 'results', label: 'Results', icon: 'results' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
 ]
 
 function getInitials(name = '') {
@@ -135,7 +137,7 @@ function MobileNav({ view, setView }) {
   )
 }
 
-function Topbar({ quiz, preview, endSession, adminUser, onLogout }) {
+function Topbar({ quiz, preview, endSession, adminUser, onLogout, openSettings }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const statusClass =
     quiz.status === 'live' ? 'is-live' : quiz.status === 'ended' ? 'is-ended' : ''
@@ -178,6 +180,16 @@ function Topbar({ quiz, preview, endSession, adminUser, onLogout }) {
                 <b>{adminUser?.name || 'Administrator'}</b>
                 <small>{adminUser?.email}</small>
               </div>
+              <Button
+                className="secondary sm full"
+                onClick={() => {
+                  setMenuOpen(false)
+                  openSettings()
+                }}
+              >
+                <Icon name="settings" size={14} />
+                API & settings
+              </Button>
               <Button
                 className="danger sm full"
                 onClick={() => {
@@ -414,6 +426,8 @@ export default function App() {
         reopenSession={reopenSession}
         goResults={() => setView('results')}
       />
+    ) : view === 'settings' ? (
+      <SettingsView adminUser={adminUser} onLogout={handleLogout} />
     ) : (
       <Results attempts={attempts} quiz={quiz} />
     )
@@ -426,6 +440,7 @@ export default function App() {
         endSession={endSession}
         adminUser={adminUser}
         onLogout={handleLogout}
+        openSettings={() => setView('settings')}
       />
       <div className="dashboard">
         <Sidebar view={view} setView={setView} quiz={quiz} attemptsCount={attempts.length} />

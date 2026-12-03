@@ -10,11 +10,17 @@ function normalize(value) {
 export async function extractDocument(filePath, originalName) {
   const extension = path.extname(originalName).toLowerCase()
 
-  if (extension === '.txt' || extension === '.md') {
+  if (extension === '.txt' || extension === '.md' || extension === '.csv' || extension === '.rtf' || extension === '.html' || extension === '.htm') {
     const raw = await readFile(filePath, 'utf8')
-    const lines = raw.split(/\r?\n/).map(normalize).filter(Boolean)
+    const cleaned =
+      extension === '.html' || extension === '.htm'
+        ? raw.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
+        : extension === '.rtf'
+          ? raw.replace(/\{\*?\\[^{}]+}/g, ' ').replace(/\\[a-z]+-?\d*\s?/gi, ' ').replace(/[{}]/g, ' ')
+          : raw
+    const lines = cleaned.split(/\r?\n/).map(normalize).filter(Boolean)
     return {
-      format: extension === '.md' ? 'MD' : 'TXT',
+      format: extension.slice(1).toUpperCase(),
       pages: [],
       elements: lines.map((text, index) => ({
         id: `element-${index + 1}`,
@@ -22,7 +28,7 @@ export async function extractDocument(filePath, originalName) {
         type: 'paragraph',
         text,
       })),
-      textLength: raw.length,
+      textLength: cleaned.length,
       needsOcr: false,
     }
   }
@@ -45,7 +51,7 @@ export async function extractDocument(filePath, originalName) {
   }
 
   if (extension !== '.pdf') {
-    throw new Error('Only PDF, DOCX, TXT, and Markdown documents are supported.')
+    throw new Error('Unsupported document format on server extractor.')
   }
 
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await readFile(filePath)) }).promise

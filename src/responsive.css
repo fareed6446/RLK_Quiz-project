@@ -9,7 +9,8 @@
   .blueprint-grid,
   .plan-grid,
   .review-layout,
-  .launch-grid {
+  .launch-grid,
+  .settings-layout {
     grid-template-columns: 1fr;
   }
 
@@ -48,7 +49,7 @@
     bottom: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
@@ -121,8 +122,17 @@
     gap: 12px;
   }
 
+  .api-status-box {
+    grid-template-columns: 1fr;
+  }
+
   .segmented {
     grid-template-columns: 1fr;
+  }
+
+  .mix-row {
+    grid-template-columns: 112px minmax(0, 1fr) 40px;
+    gap: 8px;
   }
 
   .topic-plan-row {

@@ -8,11 +8,27 @@ export function createEmptyQuiz() {
   mcqCount: 0,
   writtenCount: 0,
   minutesPerQuestion: 1,
+  writtenMinutesPerQuestion: 3,
+  mcqMarks: 1,
+  writtenMarks: 3,
+  level: 'advanced',
+  levelMix: { easy: 30, medium: 30, hard: 40 },
   status: 'draft',
   topics: [],
   questions: [],
   createdAt: new Date().toISOString(),
   }
+}
+
+export function getQuestionMinutes(quiz, question) {
+  if (question?.type === 'written') {
+    return Math.max(1, Number(quiz?.writtenMinutesPerQuestion ?? 3))
+  }
+  return Math.max(1, Number(quiz?.minutesPerQuestion || 1))
+}
+
+export function getQuizTotalMinutes(quiz, questions = quiz?.questions || []) {
+  return questions.reduce((sum, q) => sum + getQuestionMinutes(quiz, q), 0)
 }
 
 export const defaultQuiz = createEmptyQuiz()

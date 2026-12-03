@@ -4,7 +4,7 @@ import { Icon } from './Icons'
 import { Brand, Button } from './Shared'
 
 export function AuthView({ hasAdmin, onAuthenticated }) {
-  const [mode, setMode] = useState(hasAdmin ? 'login' : 'setup')
+  const [mode, setMode] = useState(hasAdmin ? 'login' : 'signup')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -13,22 +13,27 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const isSetup = mode === 'setup'
+  const isSignUp = mode === 'signup'
+
+  const switchMode = nextMode => {
+    setMode(nextMode)
+    setError('')
+  }
 
   const handleSubmit = async event => {
     event.preventDefault()
     if (busy) return
     setError('')
 
-    if (isSetup && password !== confirmPassword) {
+    if (isSignUp && password !== confirmPassword) {
       setError('Passwords do not match.')
       return
     }
 
     setBusy(true)
     try {
-      const response = isSetup
-        ? await api.authSetup({ name, email, password })
+      const response = isSignUp
+        ? await api.authRegister({ name, email, password })
         : await api.authLogin({ email, password })
       setAuthToken(response.token)
       onAuthenticated(response.user)
@@ -44,14 +49,30 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
       <div className="card auth-card">
         <div className="auth-header">
           <Brand />
-          <span className="session-tag" style={{ marginTop: 18 }}>
-            <Icon name="lock" size={12} />
-            {isSetup ? 'Initial Admin Setup' : 'Admin Portal'}
-          </span>
-          <h1>{isSetup ? 'Create your admin account' : 'Sign in to Quizora'}</h1>
+          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!isSignUp}
+              className={`auth-tab ${!isSignUp ? 'active' : ''}`}
+              onClick={() => switchMode('login')}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isSignUp}
+              className={`auth-tab ${isSignUp ? 'active' : ''}`}
+              onClick={() => switchMode('signup')}
+            >
+              Sign up
+            </button>
+          </div>
+          <h1>{isSignUp ? 'Create an admin account' : 'Welcome back'}</h1>
           <p>
-            {isSetup
-              ? 'Set up the administrator account to manage study materials, AI quiz generation, live sessions, and student results.'
+            {isSignUp
+              ? 'Sign up to build AI-powered quizzes from study materials, run live sessions, and review analytics.'
               : 'Sign in with your administrator credentials to access your assessments and analytics.'}
           </p>
         </div>
@@ -64,7 +85,7 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
         )}
 
         <form className="join-form" onSubmit={handleSubmit}>
-          {isSetup && (
+          {isSignUp && (
             <label className="field">
               <span className="field-label">Full name</span>
               <input
@@ -79,7 +100,7 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
           )}
 
           <label className="field">
-            <span className="field-label">Admin email</span>
+            <span className="field-label">Email address</span>
             <input
               className="input"
               type="email"
@@ -99,8 +120,8 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                placeholder={isSetup ? 'At least 6 characters' : 'Enter your password'}
-                autoComplete={isSetup ? 'new-password' : 'current-password'}
+                placeholder={isSignUp ? 'At least 6 characters' : 'Enter your password'}
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
                 required
               />
               <button
@@ -113,7 +134,7 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
             </div>
           </label>
 
-          {isSetup && (
+          {isSignUp && (
             <label className="field">
               <span className="field-label">Confirm password</span>
               <input
@@ -132,33 +153,34 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
             {busy ? (
               <>
                 <span className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />
-                {isSetup ? 'Creating account…' : 'Signing in…'}
+                {isSignUp ? 'Creating account…' : 'Signing in…'}
               </>
             ) : (
               <>
-                {isSetup ? 'Create admin account' : 'Sign in to workspace'}
+                {isSignUp ? 'Create account' : 'Sign in to workspace'}
                 <Icon name="arrowRight" size={16} />
               </>
             )}
           </Button>
         </form>
 
-        {!hasAdmin && mode !== 'setup' && (
-          <div className="auth-footer-switch">
-            No admin account yet?{' '}
-            <button type="button" onClick={() => { setError(''); setMode('setup') }}>
-              Set up now
-            </button>
-          </div>
-        )}
-        {hasAdmin && mode === 'setup' && (
-          <div className="auth-footer-switch">
-            Already configured?{' '}
-            <button type="button" onClick={() => { setError(''); setMode('login') }}>
-              Sign in
-            </button>
-          </div>
-        )}
+        <div className="auth-footer-switch">
+          {isSignUp ? (
+            <>
+              Already have an account?{' '}
+              <button type="button" onClick={() => switchMode('login')}>
+                Sign in
+              </button>
+            </>
+          ) : (
+            <>
+              Don&apos;t have an account?{' '}
+              <button type="button" onClick={() => switchMode('signup')}>
+                Sign up
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
+import { getQuizTotalMinutes } from '../lib/storage'
+import { exportResultsToExcel } from '../lib/exportExcel'
 import { Icon } from './Icons'
 import { Button, CopyButton } from './Shared'
 
@@ -73,7 +75,7 @@ export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSes
             <span>·</span>
             <span>{total} questions</span>
             <span>·</span>
-            <span>{quiz.minutesPerQuestion || 1} min / question</span>
+            <span>{quiz.minutesPerQuestion || 1}m MCQ / {quiz.writtenMinutesPerQuestion ?? 3}m Concept</span>
           </div>
         </div>
         <div className="dashboard-actions">
@@ -207,6 +209,7 @@ export function QuestionBank({ quiz, edit, startCreate }) {
                 </span>
                 <span className="topic-tag">{question.topic}</span>
                 {question.bloom && <span className="meta-pill">{question.bloom}</span>}
+                {question.difficulty && <span className="meta-pill">{question.difficulty}</span>}
                 {question.marks && <span className="meta-pill">{question.marks} pts</span>}
               </div>
               <b>{question.prompt}</b>
@@ -234,7 +237,7 @@ export function QuestionBank({ quiz, edit, startCreate }) {
 export function Live({ quiz, attemptsCount = 0, preview, goReview, endSession, reopenSession, goResults }) {
   const url = `${window.location.origin}/join/${quiz.id}`
   const questions = quiz.questions || []
-  const totalMinutes = questions.length * (quiz.minutesPerQuestion || 1)
+  const totalMinutes = getQuizTotalMinutes(quiz, questions)
   const title = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Live Assessment')
 
   return (
@@ -300,7 +303,7 @@ export function Live({ quiz, attemptsCount = 0, preview, goReview, endSession, r
               <div className="poster-meta">
                 <span>{questions.length} questions</span>
                 <span>{totalMinutes} min total</span>
-                <span>{quiz.minutesPerQuestion || 1} min / question</span>
+                <span>{quiz.minutesPerQuestion || 1}m MCQ · {quiz.writtenMinutesPerQuestion ?? 3}m Concept</span>
                 <span>{attemptsCount} submitted</span>
               </div>
             </div>
@@ -376,10 +379,22 @@ export function Results({ attempts, quiz }) {
 
   return (
     <>
-      <div className="page-head">
-        <p className="eyebrow">Results & Analytics</p>
-        <h1>Student performance</h1>
-        <p>Multiple-choice answers are auto-scored. Written responses are evaluated by AI for conceptual similarity.</p>
+      <div className="page-head split">
+        <div>
+          <p className="eyebrow">Results & Analytics</p>
+          <h1>Student performance</h1>
+          <p>Multiple-choice answers are auto-scored. Written responses are evaluated by AI for conceptual similarity.</p>
+        </div>
+        <div className="header-actions">
+          <Button
+            className="secondary"
+            disabled={!attempts.length}
+            onClick={() => exportResultsToExcel({ quiz, attempts })}
+          >
+            <Icon name="download" size={15} />
+            Export Excel (.xlsx)
+          </Button>
+        </div>
       </div>
 
       <div className="stats-grid">

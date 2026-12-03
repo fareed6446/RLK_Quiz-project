@@ -53,9 +53,14 @@ export const api = {
   health: () => request('/health', { skipAuth: true }),
   authStatus: () => request('/auth/status'),
   authSetup: payload => request('/auth/setup', { method: 'POST', body: JSON.stringify(payload) }),
+  authRegister: payload => request('/auth/register', { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
   authLogin: payload => request('/auth/login', { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
   authMe: () => request('/auth/me'),
   authLogout: () => request('/auth/logout', { method: 'POST' }),
+
+  getSettings: () => request('/settings'),
+  updateAiSettings: payload => request('/settings/ai', { method: 'PUT', body: JSON.stringify(payload) }),
+  testAiSettings: payload => request('/settings/test-ai', { method: 'POST', body: JSON.stringify(payload || {}) }),
 
   analyzeDocument: (fileName, text) =>
     request('/analyze-document', { method: 'POST', body: JSON.stringify({ fileName, text }) }),
@@ -63,6 +68,7 @@ export const api = {
     request('/generate-quiz', { method: 'POST', body: JSON.stringify(payload) }),
 
   getQuiz: id => request(`/quizzes/${id}`),
+  getJob: id => request(`/jobs/${id}`),
   getStudentQuiz: id => request(`/quizzes/${id}?mode=student`, { skipAuth: true }),
   saveQuiz: quiz => request(`/quizzes/${quiz.id}`, { method: 'PUT', body: JSON.stringify(quiz) }),
   endQuiz: id => request(`/quizzes/${id}/end`, { method: 'POST' }),
@@ -73,9 +79,10 @@ export const api = {
     request(`/quizzes/${quizId}/attempts/${attemptId}`, { method: 'PUT', body: JSON.stringify(patch) }),
   gradeAnswers: (questions, answers) =>
     request('/grade-answers', { method: 'POST', body: JSON.stringify({ questions, answers }), skipAuth: true }),
-  uploadMaterial: (id, file, extractedText = '') => {
+  uploadMaterial: (id, file, extractedText = '', topics = null) => {
     const body = new FormData()
     if (extractedText) body.append('extractedText', extractedText.slice(0, 90000))
+    if (topics?.length) body.append('topics', JSON.stringify(topics))
     body.append('material', file)
     return request(`/quizzes/${id}/material`, { method: 'POST', body })
   },

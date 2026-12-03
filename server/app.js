@@ -9,10 +9,12 @@ import {
   getDocument,
   getJob,
   getQuiz,
+  getSettings,
   listAttempts,
   listDocuments,
   listQuizzes,
   saveQuiz,
+  saveSettings,
   updateAttempt,
 } from './store.js'
 import { createAuthService } from './auth.js'
@@ -30,9 +32,10 @@ function sanitizeQuizForStudent(quiz) {
 
 function parseUpload(request, uploadDirectory) {
   return new Promise((resolve, reject) => {
-    const parser = Busboy({ headers: request.headers, limits: { fileSize: 30 * 1024 * 1024, fieldSize: 256 * 1024 } })
+    const parser = Busboy({ headers: request.headers, limits: { fileSize: 30 * 1024 * 1024, fieldSize: 512 * 1024 } })
     let file
     let extractedText = ''
+    let clientTopics = null
     let streamError
     let pending = 0
     let parserClosed = false
@@ -43,7 +46,7 @@ function parseUpload(request, uploadDirectory) {
         if (file?.path) unlink(file.path).catch(() => {})
         reject(streamError)
       } else if (file) {
-        resolve({ file, extractedText })
+        resolve({ file, extractedText, clientTopics })
       } else {
         reject(new Error('No study material was uploaded.'))
       }
@@ -51,6 +54,13 @@ function parseUpload(request, uploadDirectory) {
 
     parser.on('field', (fieldName, value) => {
       if (fieldName === 'extractedText') extractedText = String(value || '')
+      if (fieldName === 'topics') {
+        try {
+          clientTopics = JSON.parse(value)
+        } catch {
+          clientTopics = null
+        }
+      }
     })
 
     parser.on('file', (fieldName, stream, info) => {
@@ -85,10 +95,29 @@ export async function createApiApp(env = process.env) {
   await mkdir(uploadDirectory, { recursive: true })
 
   const authService = createAuthService(env.SECRET_KEY)
-  const geminiService = createGeminiService(
-    env.GEMINI_API_KEY || env.GOOGLE_API_KEY,
-    env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
-  )
+  const envDefaultKey = env.GEMINI_API_KEY || env.GOOGLE_API_KEY || ''
+  const envDefaultModel = env.GEMINI_MODEL || 'gemini-3.1-flash-lite'
+
+  function maskKey(key) {
+    const k = String(key || '').trim()
+    if (!k) return ''
+    if (k.length <= 10) return '••••••••'
+    return `${k.slice(0, 6)}••••••${k.slice(-4)}`
+  }
+
+  async function getActiveGemini() {
+    const stored = await getSettings()
+    const apiKey = String(stored.geminiApiKey || envDefaultKey || '').trim()
+    const model = String(stored.geminiModel || envDefaultModel).trim() || envDefaultModel
+    return {
+      service: createGeminiService(apiKey, model),
+      apiKey,
+      model,
+      source: stored.geminiApiKey ? 'custom' : envDefaultKey ? 'env' : 'none',
+      hasEnvFallback: Boolean(envDefaultKey),
+      updatedAt: stored.updatedAt || null,
+    }
+  }
 
   async function requireAdmin(request, response, next) {
     const user = await authService.authenticateHeaders(request.headers)
@@ -105,9 +134,10 @@ export async function createApiApp(env = process.env) {
     request.headers['content-type']?.startsWith('application/json') ? jsonParser(request, response, next) : next(),
   )
 
-  app.get('/api/health', (_, response) =>
-    response.json({ ok: true, service: 'quizora-api', aiConfigured: geminiService.configured }),
-  )
+  app.get('/api/health', async (_, response) => {
+    const active = await getActiveGemini()
+    response.json({ ok: true, service: 'quizora-api', aiConfigured: active.service.configured, model: active.model })
+  })
 
   // ── Admin Authentication ─────────────────────────────────────────────────
   app.get('/api/auth/status', async (request, response) => {
@@ -116,7 +146,16 @@ export async function createApiApp(env = process.env) {
 
   app.post('/api/auth/setup', async (request, response) => {
     try {
-      const result = await authService.setup(request.body || {}, request.headers)
+      const result = await authService.setup(request.body || {})
+      response.status(201).json(result)
+    } catch (error) {
+      response.status(error.status || 400).json({ message: error.message })
+    }
+  })
+
+  app.post('/api/auth/register', async (request, response) => {
+    try {
+      const result = await authService.setup(request.body || {})
       response.status(201).json(result)
     } catch (error) {
       response.status(error.status || 400).json({ message: error.message })
@@ -140,6 +179,76 @@ export async function createApiApp(env = process.env) {
     response.json({ ok: true })
   })
 
+  // ── Admin Settings ───────────────────────────────────────────────────────
+  app.get('/api/settings', requireAdmin, async (_, response) => {
+    const active = await getActiveGemini()
+    response.json({
+      ai: {
+        configured: active.service.configured,
+        source: active.source,
+        maskedKey: maskKey(active.apiKey),
+        model: active.model,
+        envDefaultModel,
+        hasEnvFallback: active.hasEnvFallback,
+        updatedAt: active.updatedAt,
+      },
+    })
+  })
+
+  app.put('/api/settings/ai', requireAdmin, async (request, response) => {
+    const { apiKey, model, clearKey } = request.body || {}
+    const patch = {}
+    if (clearKey) {
+      patch.geminiApiKey = ''
+    } else if (typeof apiKey === 'string' && apiKey.trim()) {
+      patch.geminiApiKey = apiKey.trim()
+    }
+    if (typeof model === 'string') {
+      patch.geminiModel = model.trim()
+    }
+    await saveSettings(patch)
+    const active = await getActiveGemini()
+    response.json({
+      ai: {
+        configured: active.service.configured,
+        source: active.source,
+        maskedKey: maskKey(active.apiKey),
+        model: active.model,
+        envDefaultModel,
+        hasEnvFallback: active.hasEnvFallback,
+        updatedAt: active.updatedAt,
+      },
+    })
+  })
+
+  app.post('/api/settings/test-ai', requireAdmin, async (request, response) => {
+    const active = await getActiveGemini()
+    const keyToTest = String(request.body?.apiKey || '').trim() || active.apiKey
+    const modelToTest = String(request.body?.model || '').trim() || active.model
+    if (!keyToTest) {
+      return response.status(400).json({ ok: false, message: 'No API key provided or configured.' })
+    }
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelToTest}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keyToTest },
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }] }),
+        },
+      )
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        const msg = body?.error?.message || `Gemini returned HTTP ${res.status}`
+        return response.status(200).json({ ok: false, status: res.status, message: msg })
+      }
+      response.json({ ok: true, model: modelToTest, message: `Connected to ${modelToTest} successfully.` })
+    } catch (error) {
+      response.status(200).json({ ok: false, message: error.message || 'Could not reach Gemini API.' })
+    }
+  })
+
   // ── Protected Admin Routes ───────────────────────────────────────────────
   app.use('/uploads', requireAdmin, express.static(uploadDirectory))
 
@@ -156,9 +265,10 @@ export async function createApiApp(env = process.env) {
   })
 
   app.post('/api/analyze-document', requireAdmin, async (request, response) => {
+    const { service: geminiService } = await getActiveGemini()
     if (!geminiService.configured) {
       return response.status(503).json({
-        message: 'Gemini is not configured. Add GEMINI_API_KEY to .env and restart the server.',
+        message: 'Gemini is not configured. Add an API key in Admin Settings and try again.',
       })
     }
     try {
@@ -171,13 +281,14 @@ export async function createApiApp(env = process.env) {
   })
 
   app.post('/api/generate-quiz', requireAdmin, async (request, response) => {
+    const { service: geminiService } = await getActiveGemini()
     if (!geminiService.configured) {
       return response.status(503).json({
-        message: 'Gemini is not configured. Add GEMINI_API_KEY to .env and restart the server.',
+        message: 'Gemini is not configured. Add an API key in Admin Settings and try again.',
       })
     }
     try {
-      const { documentId, title, topics, text, questionPlan, level } = request.body || {}
+      const { documentId, title, topics, text, questionPlan, level, levelMix, mcqMarks, writtenMarks } = request.body || {}
       const questions = await runQuestionPipeline({
         documentId,
         title,
@@ -185,6 +296,9 @@ export async function createApiApp(env = process.env) {
         text,
         questionPlan,
         level,
+        levelMix,
+        mcqMarks,
+        writtenMarks,
         geminiService,
       })
       response.json({ questions })
@@ -194,6 +308,7 @@ export async function createApiApp(env = process.env) {
   })
 
   app.post('/api/grade-answers', async (request, response) => {
+    const { service: geminiService } = await getActiveGemini()
     try {
       const { questions = [], answers = {} } = request.body || {}
       const evaluation = await evaluateQuizAttempt({ questions, answers, geminiService })
@@ -233,8 +348,9 @@ export async function createApiApp(env = process.env) {
   )
 
   app.post('/api/quizzes/:quizId/material', requireAdmin, async (request, response) => {
-    const { file, extractedText } = await parseUpload(request, uploadDirectory)
-    const result = await createDocumentJob({ file, geminiService, clientText: extractedText })
+    const { service: geminiService } = await getActiveGemini()
+    const { file, extractedText, clientTopics } = await parseUpload(request, uploadDirectory)
+    const result = await createDocumentJob({ file, geminiService, clientText: extractedText, clientTopics })
     response.status(202).json({ quizId: request.params.quizId, ...result })
   })
 
@@ -250,6 +366,7 @@ export async function createApiApp(env = process.env) {
     }
     if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting attempts.' })
 
+    const { service: geminiService } = await getActiveGemini()
     const attempt = request.body
     const evaluation = await evaluateQuizAttempt({
       questions: quiz.questions || [],

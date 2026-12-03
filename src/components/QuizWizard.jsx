@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  analyzeDocument,
+  analyzeDocuments,
   buildQuizQuestions,
   generateQuizQuestionsFromSource,
   getStoredSourceText,
@@ -65,28 +65,28 @@ export function Upload({ quiz, setQuiz, go }) {
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
 
-  const load = async file => {
-    if (!file || busy) return
+  const load = async inputFiles => {
+    const fileList = Array.from(inputFiles || []).filter(Boolean)
+    if (!fileList.length || busy) return
     setBusy(true)
     setError('')
-    setProgress('Reading your document…')
+    setProgress(fileList.length > 1 ? `Reading ${fileList.length} documents…` : 'Reading your document…')
     try {
-      const data = await analyzeDocument(file, setProgress)
+      const data = await analyzeDocuments(fileList, setProgress)
       setStoredSourceText(quiz.id, data.sourceText)
-      setProgress('Registering document with backend pipeline…')
-      const pipeline = await api.uploadMaterial(quiz.id, file, data.sourceText).catch(() => null)
-      const fallbackTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
+      setProgress('Saving material to workspace…')
+      const pipeline = await api.uploadMaterial(quiz.id, fileList[0], data.sourceText, data.topics).catch(() => null)
+      const fallbackTitle = fileList[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
       setQuiz(q => ({
         ...q,
         title: q.title?.trim() ? q.title : fallbackTitle,
-        materialName: file.name,
+        materialName: data.materialName || fileList[0].name,
         materialType: data.type,
         materialPages: data.pages,
+        materialFiles: data.files || [],
         topics: data.topics,
         analysisSource: data.ai ? 'Gemini' : 'Document extraction',
-        analysisNotice:
-          data.notice ||
-          (pipeline?.job ? `Pipeline job ${pipeline.job.id} queued for server processing.` : ''),
+        analysisNotice: data.notice || '',
         generationNotice: '',
         documentId: pipeline?.document?.id || '',
         jobId: pipeline?.job?.id || '',
@@ -96,7 +96,7 @@ export function Upload({ quiz, setQuiz, go }) {
       }))
       go(2)
     } catch (e) {
-      setError(e.message || 'Could not process this file.')
+      setError(e.message || 'Could not process the selected file(s).')
     } finally {
       setBusy(false)
       setProgress('')
@@ -106,8 +106,8 @@ export function Upload({ quiz, setQuiz, go }) {
   const handleDrop = event => {
     event.preventDefault()
     setDragging(false)
-    const file = event.dataTransfer?.files?.[0]
-    if (file) load(file)
+    const files = Array.from(event.dataTransfer?.files || [])
+    if (files.length) load(files)
   }
 
   return (
@@ -115,7 +115,7 @@ export function Upload({ quiz, setQuiz, go }) {
       <div className="page-head">
         <p className="eyebrow">Step 1 · New Assessment</p>
         <h1>Build a quiz from your study material</h1>
-        <p>Give your assessment a title and upload a PDF, DOCX, TXT, or Markdown file to extract key concepts automatically.</p>
+        <p>Give your assessment a title and upload PDF, Word, PowerPoint, or text files to extract key concepts automatically.</p>
       </div>
       <Stepper step={1} />
 
@@ -142,27 +142,29 @@ export function Upload({ quiz, setQuiz, go }) {
           <input
             disabled={busy}
             type="file"
-            accept=".pdf,.docx,.txt,.md"
-            onChange={e => load(e.target.files[0])}
+            multiple
+            accept=".pdf,.docx,.doc,.pptx,.txt,.md,.rtf,.csv,.html,.htm"
+            onChange={e => load(e.target.files)}
           />
           <div className="upload-badge">
             {busy ? <span className="spinner" /> : <Icon name="upload" size={24} />}
           </div>
-          <h3>{busy ? progress : 'Drop your study material here'}</h3>
+          <h3>{busy ? progress : 'Drop your study materials here'}</h3>
           <p>
             {busy
               ? 'Keep this tab open while Quizora extracts textbook text and builds your topic map.'
-              : 'Drag and drop a file from your computer, or click to browse. Scanned PDFs are processed with OCR.'}
+              : 'Select or drag one or multiple PDF, Word, PowerPoint (.pptx), TXT, Markdown, RTF, CSV, or HTML files at once.'}
           </p>
           {!busy && (
             <div className="format-pills">
               <span className="format-pill">PDF</span>
-              <span className="format-pill">DOCX</span>
-              <span className="format-pill">TXT</span>
-              <span className="format-pill">MD</span>
+              <span className="format-pill">WORD</span>
+              <span className="format-pill">PPTX</span>
+              <span className="format-pill">TXT / MD</span>
+              <span className="format-pill">MULTI-FILE</span>
             </div>
           )}
-          <span className="button primary">{busy ? 'Analyzing material…' : 'Choose file'}</span>
+          <span className="button primary">{busy ? 'Analyzing material…' : 'Choose files'}</span>
           {error && <div className="upload-error">{error}</div>}
         </label>
 
@@ -198,6 +200,7 @@ export function Upload({ quiz, setQuiz, go }) {
 }
 
 export function Topics({ quiz, setQuiz, go }) {
+  const [job, setJob] = useState(null)
   const topics = quiz.topics || []
   const included = topics.filter(topic => topic.selected)
   const selectedSubtopics = included.reduce(
@@ -205,6 +208,32 @@ export function Topics({ quiz, setQuiz, go }) {
     0,
   )
   const allSelected = topics.length > 0 && included.length === topics.length
+
+  useEffect(() => {
+    if (!quiz.jobId) return undefined
+    let active = true
+    let timer = null
+
+    const poll = async () => {
+      try {
+        const latest = await api.getJob(quiz.jobId)
+        if (!active) return
+        setJob(latest)
+        const terminal = latest.stage === 'completed' || latest.stage === 'failed' || latest.stage === 'needs_review'
+        if (!terminal) {
+          timer = window.setTimeout(poll, 1500)
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }
+
+    poll()
+    return () => {
+      active = false
+      if (timer) window.clearTimeout(timer)
+    }
+  }, [quiz.jobId])
 
   const update = (topicIndex, fn) =>
     setQuiz(q => ({
@@ -232,7 +261,10 @@ export function Topics({ quiz, setQuiz, go }) {
           <h1>Choose what to assess</h1>
           <p>Include or exclude detected topics and fine-tune individual subtopics for this assessment.</p>
         </div>
-        <div className="file-chip">
+        <div
+          className="file-chip"
+          title={(quiz.materialFiles || []).map(f => f.name).join(', ') || quiz.materialName || ''}
+        >
           <Icon name="file" size={16} />
           <span className="file-chip-name">{quiz.materialName || 'No material uploaded'}</span>
           <span className="file-chip-meta">
@@ -243,10 +275,27 @@ export function Topics({ quiz, setQuiz, go }) {
 
       <Stepper step={2} onNavigate={go} />
 
-      {quiz.analysisNotice && (
+      {quiz.analysisNotice && !quiz.analysisNotice.startsWith('Pipeline job ') && (
         <div className="notice-banner warning">
           <Icon name="alert" size={17} />
           <span>{quiz.analysisNotice}</span>
+        </div>
+      )}
+
+      {job && (
+        <div
+          className={`notice-banner ${
+            job.stage === 'completed' ? 'success' : job.stage === 'failed' ? 'error' : 'warning'
+          }`}
+        >
+          <Icon name={job.stage === 'completed' ? 'check' : 'alert'} size={17} />
+          <span>
+            {job.stage === 'completed'
+              ? `Document pipeline completed (100%).`
+              : job.stage === 'failed'
+                ? `Pipeline error: ${job.error || 'Processing failed.'}`
+                : `Pipeline ${job.stage.replace(/_/g, ' ')} (${job.progress ?? 0}%)${job.message ? ` — ${job.message}` : ''}`}
+          </span>
         </div>
       )}
 
@@ -361,18 +410,50 @@ export function Plan({ quiz, setQuiz, go }) {
   )
 
   const level = quiz.level || 'advanced'
+  const mix = quiz.levelMix || { easy: 30, medium: 30, hard: 40 }
+  const mixSum = Number(mix.easy || 0) + Number(mix.medium || 0) + Number(mix.hard || 0)
   const updateCount = (id, field, value) =>
     setPlan(p => ({ ...p, [id]: { ...p[id], [field]: Math.max(0, value) } }))
 
+  const updateMix = (key, rawValue) => {
+    const clamped = Math.max(0, Math.min(100, Number(rawValue) || 0))
+    setQuiz(q => ({
+      ...q,
+      levelMix: { ...(q.levelMix || { easy: 30, medium: 30, hard: 40 }), [key]: clamped },
+    }))
+  }
+
+  const normalizeMix = () => {
+    const safeSum = Math.max(1, mixSum)
+    const hard = Math.round((Number(mix.hard || 0) / safeSum) * 100)
+    const medium = Math.round((Number(mix.medium || 0) / safeSum) * 100)
+    const easy = Math.max(0, 100 - hard - medium)
+    const balanced = { easy, medium, hard }
+    setQuiz(q => ({ ...q, levelMix: balanced }))
+    return balanced
+  }
+
+  const mcqMinutesPerQ = Math.max(1, Number(quiz.minutesPerQuestion || 1))
+  const writtenMinutesPerQ = Math.max(1, Number(quiz.writtenMinutesPerQuestion ?? 3))
+  const mcqMarksPerQ = Math.max(1, Number(quiz.mcqMarks ?? 1))
+  const writtenMarksPerQ = Math.max(1, Number(quiz.writtenMarks ?? 3))
   const totalMcq = Object.values(plan).reduce((sum, item) => sum + item.mcq, 0)
   const totalWritten = Object.values(plan).reduce((sum, item) => sum + item.written, 0)
   const totalQuestions = totalMcq + totalWritten
-  const totalMinutes = totalQuestions * (quiz.minutesPerQuestion || 1)
+  const totalMinutes = totalMcq * mcqMinutesPerQ + totalWritten * writtenMinutesPerQ
+  const totalPlannedMarks = totalMcq * mcqMarksPerQ + totalWritten * writtenMarksPerQ
 
   const next = async () => {
     if (generating) return
     setGenerating(true)
-    const configured = { ...quiz, questionPlan: plan, mcqCount: totalMcq, writtenCount: totalWritten }
+    const effectiveMix = level === 'mixed' && mixSum !== 100 ? normalizeMix() : mix
+    const configured = {
+      ...quiz,
+      levelMix: effectiveMix,
+      questionPlan: plan,
+      mcqCount: totalMcq,
+      writtenCount: totalWritten,
+    }
     const sourceText = getStoredSourceText(quiz.id)
     try {
       const result = await generateQuizQuestionsFromSource(configured, sourceText)
@@ -407,18 +488,107 @@ export function Plan({ quiz, setQuiz, go }) {
                 className={`segment-btn ${level === 'advanced' ? 'active' : ''}`}
                 onClick={() => setQuiz(q => ({ ...q, level: 'advanced' }))}
               >
-                <b>Advanced (Exam level)</b>
-                <span>Application, reasoning, calculations & conceptual explanations</span>
+                <b>Advanced</b>
+                <span>Exam-level analysis &amp; application</span>
+              </button>
+              <button
+                type="button"
+                className={`segment-btn ${level === 'mixed' ? 'active' : ''}`}
+                onClick={() => setQuiz(q => ({ ...q, level: 'mixed' }))}
+              >
+                <b>Mixed (%)</b>
+                <span>Custom Basic, Mid &amp; Advanced split</span>
               </button>
               <button
                 type="button"
                 className={`segment-btn ${level === 'standard' ? 'active' : ''}`}
                 onClick={() => setQuiz(q => ({ ...q, level: 'standard' }))}
               >
-                <b>Standard (Core recall)</b>
-                <span>Definitions, key terms, units & direct comprehension checks</span>
+                <b>Standard</b>
+                <span>Core recall, definitions &amp; units</span>
               </button>
             </div>
+
+            {level === 'mixed' && (
+              <div className="mix-panel">
+                <div className="mix-panel-head">
+                  <span>Difficulty distribution</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className={`mix-total ${mixSum === 100 ? 'ok' : 'warn'}`}>
+                      Total: {mixSum}%
+                    </span>
+                    {mixSum !== 100 && (
+                      <Button className="ghost sm" onClick={normalizeMix}>
+                        Balance to 100%
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mix-sliders">
+                  <label className="mix-row">
+                    <span>Basic (Easy)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={mix.easy}
+                      onChange={e => updateMix('easy', e.target.value)}
+                    />
+                    <b>{mix.easy}%</b>
+                  </label>
+                  <label className="mix-row">
+                    <span>Mid-level (Medium)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={mix.medium}
+                      onChange={e => updateMix('medium', e.target.value)}
+                    />
+                    <b>{mix.medium}%</b>
+                  </label>
+                  <label className="mix-row">
+                    <span>Advanced (Hard)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={mix.hard}
+                      onChange={e => updateMix('hard', e.target.value)}
+                    />
+                    <b>{mix.hard}%</b>
+                  </label>
+                </div>
+
+                <div className="mix-presets">
+                  <button
+                    type="button"
+                    className="mix-preset-btn"
+                    onClick={() => setQuiz(q => ({ ...q, levelMix: { easy: 30, medium: 30, hard: 40 } }))}
+                  >
+                    40% Adv · 30% Mid · 30% Basic
+                  </button>
+                  <button
+                    type="button"
+                    className="mix-preset-btn"
+                    onClick={() => setQuiz(q => ({ ...q, levelMix: { easy: 20, medium: 30, hard: 50 } }))}
+                  >
+                    50% Adv · 30% Mid · 20% Basic
+                  </button>
+                  <button
+                    type="button"
+                    className="mix-preset-btn"
+                    onClick={() => setQuiz(q => ({ ...q, levelMix: { easy: 34, medium: 33, hard: 33 } }))}
+                  >
+                    Balanced (34 / 33 / 33)
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="card card-padded">
@@ -463,16 +633,56 @@ export function Plan({ quiz, setQuiz, go }) {
             )}
           </section>
 
-          <section className="card card-padded inline-setting">
-            <div>
-              <h2>Time allowance per question</h2>
-              <p>Students get {quiz.minutesPerQuestion || 1} minute(s) per item before auto-advancing.</p>
+          <section className="card card-padded">
+            <p className="card-label" style={{ marginBottom: 12 }}>Marks per question</p>
+            <div className="topic-plan-row" style={{ borderTop: 0, paddingTop: 0 }}>
+              <div className="topic-plan-info">
+                <b>Multiple choice (MCQ)</b>
+                <span>{mcqMarksPerQ} mark{mcqMarksPerQ === 1 ? '' : 's'} awarded per correct MCQ</span>
+              </div>
+              <NumberStepper
+                min={1}
+                value={mcqMarksPerQ}
+                setValue={value => setQuiz(q => ({ ...q, mcqMarks: Math.max(1, value) }))}
+              />
             </div>
-            <NumberStepper
-              min={1}
-              value={quiz.minutesPerQuestion || 1}
-              setValue={value => setQuiz(q => ({ ...q, minutesPerQuestion: Math.max(1, value) }))}
-            />
+            <div className="topic-plan-row" style={{ paddingBottom: 0 }}>
+              <div className="topic-plan-info">
+                <b>Concept / Written answer</b>
+                <span>{writtenMarksPerQ} mark{writtenMarksPerQ === 1 ? '' : 's'} max (scaled by AI % similarity)</span>
+              </div>
+              <NumberStepper
+                min={1}
+                value={writtenMarksPerQ}
+                setValue={value => setQuiz(q => ({ ...q, writtenMarks: Math.max(1, value) }))}
+              />
+            </div>
+          </section>
+
+          <section className="card card-padded">
+            <p className="card-label" style={{ marginBottom: 12 }}>Time allowance per question</p>
+            <div className="topic-plan-row" style={{ borderTop: 0, paddingTop: 0 }}>
+              <div className="topic-plan-info">
+                <b>Multiple choice (MCQ)</b>
+                <span>{mcqMinutesPerQ} minute{mcqMinutesPerQ === 1 ? '' : 's'} per MCQ before auto-advancing</span>
+              </div>
+              <NumberStepper
+                min={1}
+                value={mcqMinutesPerQ}
+                setValue={value => setQuiz(q => ({ ...q, minutesPerQuestion: Math.max(1, value) }))}
+              />
+            </div>
+            <div className="topic-plan-row" style={{ paddingBottom: 0 }}>
+              <div className="topic-plan-info">
+                <b>Concept / Written answer</b>
+                <span>{writtenMinutesPerQ} minute{writtenMinutesPerQ === 1 ? '' : 's'} per written question</span>
+              </div>
+              <NumberStepper
+                min={1}
+                value={writtenMinutesPerQ}
+                setValue={value => setQuiz(q => ({ ...q, writtenMinutesPerQuestion: Math.max(1, value) }))}
+              />
+            </div>
           </section>
         </div>
 
@@ -491,16 +701,22 @@ export function Plan({ quiz, setQuiz, go }) {
             </div>
             <div className="blueprint-breakdown">
               <div className="breakdown-line">
-                <span>Multiple choice</span>
+                <span>Multiple choice ({mcqMinutesPerQ}m · {mcqMarksPerQ} pts)</span>
                 <b>{totalMcq}</b>
               </div>
               <div className="breakdown-line">
-                <span>AI concept questions</span>
+                <span>Concept Qs ({writtenMinutesPerQ}m · {writtenMarksPerQ} pts)</span>
                 <b>{totalWritten}</b>
               </div>
               <div className="breakdown-line">
+                <span>Total marks</span>
+                <b>{totalPlannedMarks} pts</b>
+              </div>
+              <div className="breakdown-line">
                 <span>Difficulty profile</span>
-                <b style={{ textTransform: 'capitalize' }}>{level}</b>
+                <b style={{ textTransform: 'capitalize' }}>
+                  {level === 'mixed' ? `Mixed (${mix.easy}/${mix.medium}/${mix.hard}%)` : level}
+                </b>
               </div>
             </div>
           </div>
@@ -539,7 +755,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
           type: 'mcq',
           topic: defaultTopic,
           bloom: 'Apply',
-          marks: 2,
+          marks: Math.max(1, Number(quiz.mcqMarks ?? 1)),
           prompt: 'Enter your multiple-choice question prompt here…',
           options: ['Option A', 'Option B', 'Option C', 'Option D'],
           correct: 'Option A',
@@ -550,7 +766,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
           type: 'written',
           topic: defaultTopic,
           bloom: 'Understand',
-          marks: 3,
+          marks: Math.max(1, Number(quiz.writtenMarks ?? 3)),
           prompt: 'Enter your concept / short-answer question here…',
           referenceAnswer: 'Enter the expected book / correct answer here for AI similarity grading…',
           keyConcepts: [],
@@ -576,6 +792,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
     showLive?.()
   }
 
+  const totalMarks = questions.reduce((sum, q) => sum + Math.max(1, Number(q.marks) || 1), 0)
   const joinUrl = `${window.location.origin}/join/${quiz.id}`
 
   return (
@@ -623,8 +840,9 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
       <div className="review-layout">
         <div>
           <div className="review-toolbar">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span className="count-pill">{questions.length} questions ready</span>
+              <span className="meta-pill">{totalMarks} total marks</span>
               {quiz.questionSource && <span className="meta-pill">Source: {quiz.questionSource}</span>}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -650,7 +868,22 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
                     </span>
                     <span className="topic-tag">{item.topic}</span>
                     {item.bloom && <span className="meta-pill">{item.bloom}</span>}
-                    {item.marks && <span className="meta-pill">{item.marks} marks</span>}
+                    {item.difficulty && <span className="meta-pill">{item.difficulty}</span>}
+                    <label className="marks-inline">
+                      <span>Marks</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={item.marks ?? (item.type === 'written' ? 3 : 1)}
+                        onChange={e =>
+                          updateQuestion(item.id, current => ({
+                            ...current,
+                            marks: Math.max(1, Number(e.target.value) || 1),
+                          }))
+                        }
+                      />
+                    </label>
                   </div>
                   <Button
                     className="danger-ghost"

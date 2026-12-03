@@ -1,10 +1,18 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { randomBytes, randomUUID } from 'node:crypto'
 import path from 'node:path'
 
 const dataDirectory = path.resolve('server/data')
 const databasePath = path.join(dataDirectory, 'quizora.json')
-const initial = { quizzes: [], attempts: [], documents: [], jobs: [], admins: [], authSecret: '' }
+const initial = {
+  quizzes: [],
+  attempts: [],
+  documents: [],
+  jobs: [],
+  admins: [],
+  authSecret: '',
+  settings: { geminiApiKey: '', geminiModel: '' },
+}
 
 let writeChain = Promise.resolve()
 
@@ -19,9 +27,30 @@ async function readDatabase() {
 
 async function writeDatabase(data) {
   await mkdir(dataDirectory, { recursive: true })
+  const payload = JSON.stringify(data, null, 2)
   const temporary = `${databasePath}.${randomUUID()}.tmp`
-  await writeFile(temporary, JSON.stringify(data, null, 2), 'utf8')
-  await rename(temporary, databasePath)
+  try {
+    await writeFile(temporary, payload, 'utf8')
+    const delays = [25, 50, 100, 150]
+    for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+      try {
+        await rename(temporary, databasePath)
+        return
+      } catch (error) {
+        const retryable = error?.code === 'EPERM' || error?.code === 'EBUSY' || error?.code === 'EACCES'
+        if (!retryable || attempt === delays.length) {
+          if (retryable) {
+            await writeFile(databasePath, payload, 'utf8')
+            return
+          }
+          throw error
+        }
+        await new Promise(resolve => setTimeout(resolve, delays[attempt]))
+      }
+    }
+  } finally {
+    await unlink(temporary).catch(() => {})
+  }
 }
 
 function serializedUpdate(fn) {
@@ -154,5 +183,21 @@ export function getOrCreateAuthSecret() {
       data.authSecret = randomBytes(32).toString('hex')
     }
     return data.authSecret
+  })
+}
+
+export async function getSettings() {
+  return (await readDatabase()).settings || { geminiApiKey: '', geminiModel: '' }
+}
+
+export function saveSettings(patch) {
+  return serializedUpdate(data => {
+    const current = data.settings || { geminiApiKey: '', geminiModel: '' }
+    data.settings = {
+      ...current,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    }
+    return data.settings
   })
 }

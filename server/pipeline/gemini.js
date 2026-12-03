@@ -104,6 +104,25 @@ async function callGeminiJson({ apiKey, model, prompt, schema, temperature = 0.2
 export function createGeminiService(apiKey, model = 'gemini-3.1-flash-lite') {
   return {
     configured: Boolean(apiKey),
+    model,
+
+    async testConnection() {
+      if (!apiKey) throw new Error('No Gemini API key is configured.')
+      const schema = {
+        type: 'object',
+        properties: { ok: { type: 'boolean' } },
+        required: ['ok'],
+      }
+      await callGeminiJson({
+        apiKey,
+        model,
+        prompt: 'Respond with {"ok": true}.',
+        schema,
+        temperature: 0,
+        timeoutMs: 15000,
+      })
+      return { ok: true, model }
+    },
 
     async extractTopics(text, fileName = 'Study Material') {
       if (!apiKey) return []
@@ -124,7 +143,7 @@ export function createGeminiService(apiKey, model = 'gemini-3.1-flash-lite') {
         },
         required: ['topics'],
       }
-      const prompt = `Analyze this study material named "${fileName}". Extract 3 to 8 concise educational topics, each with 2 to 5 specific subtopics. Use only concepts that actually appear in the text.\n\nSOURCE TEXT:\n${String(text || '').slice(0, 90000)}`
+      const prompt = `Analyze this study material named "${fileName}". Extract 3 to 8 concise educational topics, each with 2 to 5 specific subtopics. Use only concepts that actually appear in the text.\n\nSOURCE TEXT:\n${String(text || '').slice(0, 45000)}`
       const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.15 })
       if (!Array.isArray(parsed.topics) || !parsed.topics.length) {
         throw new Error('Gemini did not return any topics.')
@@ -142,7 +161,7 @@ export function createGeminiService(apiKey, model = 'gemini-3.1-flash-lite') {
       }))
     },
 
-    async generateQuiz({ title, topics, text, questionPlan = {}, level = 'advanced' }) {
+    async generateQuiz({ title, topics, text, questionPlan = {}, level = 'advanced', levelMix = { easy: 30, medium: 30, hard: 40 }, mcqMarks, writtenMarks }) {
       if (!apiKey) throw new Error('Gemini API key is not configured.')
       const selectedTopics = (topics || []).filter(t => t.selected)
       if (!selectedTopics.length) throw new Error('Select at least one topic before generating questions.')
@@ -159,10 +178,23 @@ export function createGeminiService(apiKey, model = 'gemini-3.1-flash-lite') {
       }, 0)
       if (totalExpected === 0) throw new Error('Set at least 1 question in the question plan.')
 
+      const mixTotal = Math.max(
+        1,
+        Number(levelMix?.easy || 0) + Number(levelMix?.medium || 0) + Number(levelMix?.hard || 0),
+      )
+      const easyPct = Math.round((Number(levelMix?.easy || 0) / mixTotal) * 100)
+      const mediumPct = Math.round((Number(levelMix?.medium || 0) / mixTotal) * 100)
+      const hardPct = Math.max(0, 100 - easyPct - mediumPct)
+      const hardCount = Math.round((hardPct / 100) * totalExpected)
+      const mediumCount = Math.round((mediumPct / 100) * totalExpected)
+      const easyCount = Math.max(0, totalExpected - hardCount - mediumCount)
+
       const rigor =
         level === 'standard'
-          ? 'Focus on clear conceptual understanding, definitions, units, and direct comprehension.'
-          : 'Focus on rigorous exam-level reasoning, real-world application, calculations/laws where present, and conceptual analysis (Bloom Understand, Apply, Analyze, Evaluate).'
+          ? 'Difficulty profile — STANDARD: Focus on clear conceptual understanding, definitions, units, and direct recall/comprehension (Bloom Remember & Understand).'
+          : level === 'mixed'
+            ? `Difficulty profile — MIXED (${easyPct}% Basic, ${mediumPct}% Mid-level, ${hardPct}% Advanced): Across the ${totalExpected} total questions, generate approximately ${easyCount} Basic/Easy questions (Bloom Remember/Understand: definitions, units, direct facts), ${mediumCount} Mid-level/Medium questions (Bloom Apply: standard calculations and practical examples), and ${hardCount} Advanced/Hard questions (Bloom Analyze/Evaluate: multi-step reasoning, comparisons, and deeper analysis).`
+            : 'Difficulty profile — ADVANCED: Focus on rigorous exam-level reasoning, real-world application, calculations/laws where present, and conceptual analysis (Bloom Apply, Analyze, Evaluate).'
 
       const schema = {
         type: 'object',
@@ -212,7 +244,7 @@ Rules for EVERY Written Concept Question ("type": "written"):
 Do not duplicate questions. Base everything strictly on the SOURCE TEXT below.
 
 SOURCE TEXT:
-${String(text || '').slice(0, 80000)}`
+${String(text || '').slice(0, 40000)}`
 
       const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.25, timeoutMs: 60000 })
       if (!Array.isArray(parsed.questions) || !parsed.questions.length) {
@@ -230,7 +262,7 @@ ${String(text || '').slice(0, 80000)}`
             topic: q.topic || selectedTopics[0]?.title || 'General',
             bloom: q.bloom || 'Understand',
             difficulty: meta.difficulty,
-            marks: Math.max(3, meta.marks + 1),
+            marks: Math.max(1, Number(writtenMarks ?? Math.max(3, meta.marks + 1))),
             prompt: q.prompt,
             referenceAnswer,
             keyConcepts,
@@ -255,7 +287,7 @@ ${String(text || '').slice(0, 80000)}`
           topic: q.topic || selectedTopics[0]?.title || 'General',
           bloom: q.bloom || 'Understand',
           difficulty: meta.difficulty,
-          marks: meta.marks,
+          marks: Math.max(1, Number(mcqMarks ?? meta.marks)),
           prompt: q.prompt,
           options,
           correct: matchedCorrect,

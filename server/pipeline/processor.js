@@ -58,7 +58,7 @@ export function verifyQuestions(rawQuestions = []) {
   return { questions: verified, verifiedCount: verified.length, removedCount }
 }
 
-export async function processDocument({ documentId, geminiService, clientText = '' }) {
+export async function processDocument({ documentId, geminiService, clientText = '', clientTopics = null }) {
   const document = await getDocument(documentId)
   if (!document) throw new Error('Document not found.')
   const update = async (stage, extra = {}) =>
@@ -66,6 +66,20 @@ export async function processDocument({ documentId, geminiService, clientText = 
 
   try {
     await update('validating')
+
+    if (Array.isArray(clientTopics) && clientTopics.length > 0) {
+      const text = String(clientText || '').trim()
+      const extraction = {
+        format: document.originalName.split('.').pop()?.toUpperCase() || 'PDF',
+        textLength: text.length,
+        needsOcr: false,
+      }
+      const analysis = { topics: clientTopics, source: 'gemini', needsReview: false }
+      await saveDocument({ ...document, extraction, analysis, topics: clientTopics, status: 'completed' })
+      await update('completed', { message: 'Document pipeline completed.' })
+      return analysis
+    }
+
     await update('extracting')
     const extraction = await extractDocument(document.storagePath, document.originalName)
 
@@ -111,7 +125,7 @@ export async function processDocument({ documentId, geminiService, clientText = 
   }
 }
 
-export async function runQuestionPipeline({ documentId, title, topics, text, questionPlan, level, geminiService }) {
+export async function runQuestionPipeline({ documentId, title, topics, text, questionPlan, level, levelMix, mcqMarks, writtenMarks, geminiService }) {
   const doc = documentId ? await getDocument(documentId) : null
   const update = async (stage, extra = {}) => {
     if (!doc?.jobId) return
@@ -119,7 +133,7 @@ export async function runQuestionPipeline({ documentId, title, topics, text, que
   }
 
   await update('generating_questions')
-  const generated = await geminiService.generateQuiz({ title, topics, text, questionPlan, level })
+  const generated = await geminiService.generateQuiz({ title, topics, text, questionPlan, level, levelMix, mcqMarks, writtenMarks })
   await update('verifying_questions')
   const { questions, removedCount } = verifyQuestions(generated)
 
@@ -132,7 +146,7 @@ export async function runQuestionPipeline({ documentId, title, topics, text, que
   return questions
 }
 
-export async function createDocumentJob({ file, geminiService, clientText = '' }) {
+export async function createDocumentJob({ file, geminiService, clientText = '', clientTopics = null }) {
   const documentId = randomUUID()
   const jobId = randomUUID()
   const document = {
@@ -147,6 +161,6 @@ export async function createDocumentJob({ file, geminiService, clientText = '' }
   }
   await saveDocument(document)
   const job = await saveJob({ id: jobId, documentId, stage: 'queued', progress: 2 })
-  processDocument({ documentId, geminiService, clientText }).catch(() => {})
+  processDocument({ documentId, geminiService, clientText, clientTopics }).catch(() => {})
   return { document, job }
 }
