@@ -46,7 +46,16 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
 
   return (
     <div className="auth-shell">
-      <div className="card auth-card">
+      <div className="auth-frame">
+        <aside className="auth-aside">
+          <span className="brand-crest auth-crest">
+            <img src="/rlmc-logo.png" alt="" />
+          </span>
+          <span>Ne Plus Ultra</span>
+          <h2>Rashid Latif Medical College</h2>
+          <p>Faculty assessments, live sessions, and graded results in one workspace.</p>
+        </aside>
+        <div className="auth-card">
         <div className="auth-header">
           <Brand />
           <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
@@ -72,8 +81,8 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
           <h1>{isSignUp ? 'Create an admin account' : 'Welcome back'}</h1>
           <p>
             {isSignUp
-              ? 'Sign up to build AI-powered quizzes from study materials, run live sessions, and review analytics.'
-              : 'Sign in with your administrator credentials to access your assessments and analytics.'}
+              ? 'Create an RLMC faculty account to build quizzes from study materials, run live sessions, and review results.'
+              : 'Sign in with your RLMC faculty credentials to manage assessments.'}
           </p>
         </div>
 
@@ -106,7 +115,7 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
-              placeholder="admin@school.edu"
+              placeholder="name@rlmc.edu.pk"
               autoComplete="email"
               required
             />
@@ -180,6 +189,7 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
               </button>
             </>
           )}
+        </div>
         </div>
       </div>
     </div>

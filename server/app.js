@@ -96,7 +96,7 @@ export async function createApiApp(env = process.env) {
 
   const authService = createAuthService(env.SECRET_KEY)
   const envDefaultKey = env.GEMINI_API_KEY || env.GOOGLE_API_KEY || ''
-  const envDefaultModel = env.GEMINI_MODEL || 'gemini-3.1-flash-lite'
+  const envDefaultModel = env.GEMINI_MODEL || 'gemini-3.8-flash'
 
   function maskKey(key) {
     const k = String(key || '').trim()

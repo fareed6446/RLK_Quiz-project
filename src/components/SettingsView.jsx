@@ -4,9 +4,10 @@ import { Icon } from './Icons'
 import { Button } from './Shared'
 
 const MODEL_PRESETS = [
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.5-flash',
   'gemini-3.1-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.5-pro',
 ]
 
 export function SettingsView({ adminUser, onLogout }) {
@@ -14,7 +15,7 @@ export function SettingsView({ adminUser, onLogout }) {
   const [aiStatus, setAiStatus] = useState(null)
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
-  const [model, setModel] = useState('gemini-3.1-flash-lite')
+  const [model, setModel] = useState('gemini-3.8-flash')
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [notice, setNotice] = useState(null)

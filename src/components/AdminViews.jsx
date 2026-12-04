@@ -21,7 +21,7 @@ export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSes
         <div>
           <p className="eyebrow">Dashboard</p>
           <h1>Assessment overview</h1>
-          <p>Create AI-assisted quizzes from study materials, launch live sessions, and review graded results.</p>
+          <p>Build RLMC assessments from study materials, launch live sessions, and review graded results.</p>
         </div>
         <div className="header-actions">
           <Button className="secondary" onClick={preview} disabled={!questions.length}>
@@ -315,7 +315,7 @@ export function Live({ quiz, attemptsCount = 0, preview, goReview, endSession, r
 
           <section className="card qr-card">
             <div className="qr-frame">
-              <QRCodeSVG value={url} size={184} level="M" marginSize={0} fgColor="#0f172a" />
+              <QRCodeSVG value={url} size={184} level="M" marginSize={0} fgColor="#7a1424" />
             </div>
             <h3>Scan to join quiz</h3>
             <div className="join-link">{url}</div>

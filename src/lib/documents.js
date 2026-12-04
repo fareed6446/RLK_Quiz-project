@@ -147,42 +147,70 @@ export async function extractDocumentText(file, onProgress) {
   throw new Error('Supported formats: PDF, Word (.docx/.doc), PowerPoint (.pptx), TXT, Markdown (.md), RTF, CSV, and HTML.')
 }
 
-function titleCase(value) {
-  return value.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase())
+function isOutlineHeading(line) {
+  const words = line.split(/\s+/).filter(Boolean)
+  if (words.length < 2 || words.length > 14 || line.length > 110) return false
+  const letters = line.replace(/[^A-Za-z]/g, '')
+  const upper = letters.length > 3 && letters === letters.toUpperCase()
+  return upper || /^(chapter|unit|lesson|topic|module|section|\d+[.)])\s/i.test(line)
+}
+
+function cleanOutlineTitle(line) {
+  return compact(line.replace(/^[\s\-*•\d.)]+/, '').replace(/[:：]\s*$/, ''))
 }
 
 export function buildLocalOutline(text, fileName) {
   const lines = text.split(/\r?\n/).map(compact).filter(Boolean)
-  const headings = lines.filter(line => {
-    const words = line.split(' ').length
-    const letters = line.replace(/[^A-Za-z]/g, '')
-    const upper = letters && letters === letters.toUpperCase()
-    return words >= 2 && words <= 12 && line.length < 110 && (upper || /^(chapter|unit|lesson|topic|module|section|\d+[.)])\s/i.test(line))
-  })
-  const unique = [...new Set(headings.map(line => line.replace(/^\d+[.)]\s*/, '')))].slice(0, 8)
-  const words = text.match(/[A-Za-z][A-Za-z-]{3,}/g) || []
-  const frequent = Object.entries(
-    words.reduce((all, word) => {
-      const key = word.toLowerCase()
-      if (!['this', 'that', 'with', 'from', 'into', 'their', 'there', 'which', 'about', 'have', 'will', 'your', 'these', 'those'].includes(key)) {
-        all[key] = (all[key] || 0) + 1
-      }
-      return all
-    }, {}),
-  )
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 12)
-    .map(([word]) => titleCase(word))
-  const source = unique.length ? unique : frequent.length ? frequent.slice(0, 5) : [fileName.replace(/\.[^.]+$/, '')]
-  return source.map((heading, index) => ({
+  const sections = []
+  let current = null
+
+  for (const line of lines) {
+    if (isOutlineHeading(line)) {
+      current = { title: cleanOutlineTitle(line), subtopics: [] }
+      sections.push(current)
+      continue
+    }
+    if (!current) continue
+    const title = cleanOutlineTitle(line)
+    const words = title.split(/\s+/).filter(Boolean)
+    const bullet = /^[-*•]|\d+[.)]\s/.test(line)
+    if ((bullet || (words.length >= 2 && words.length <= 10 && title.length < 90)) && current.subtopics.length < 6) {
+      current.subtopics.push(title)
+    }
+  }
+
+  const unique = []
+  const seen = new Set()
+  for (const section of sections) {
+    const key = section.title.toLowerCase()
+    if (!section.title || seen.has(key)) continue
+    seen.add(key)
+    unique.push({
+      title: section.title,
+      subtopics: [...new Set(section.subtopics.map(item => item.toLowerCase()))]
+        .map(name => section.subtopics.find(item => item.toLowerCase() === name))
+        .filter(item => item && item.toLowerCase() !== section.title.toLowerCase())
+        .slice(0, 6),
+    })
+    if (unique.length >= 12) break
+  }
+
+  const outline = unique.length
+    ? unique
+    : [{
+        title: fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ') || 'Document outline',
+        subtopics: [],
+      }]
+
+  return outline.map((section, index) => ({
     id: `topic-${index}`,
-    title: heading,
+    title: section.title,
     selected: true,
-    subtopics: (
-      frequent.filter(word => !heading.toLowerCase().includes(word.toLowerCase())).slice(index * 2, index * 2 + 3).length
-        ? frequent.filter(word => !heading.toLowerCase().includes(word.toLowerCase())).slice(index * 2, index * 2 + 3)
-        : ['Key terms', 'Core concepts']
-    ).map((title, subIndex) => ({ id: `topic-${index}-sub-${subIndex}`, title, selected: true })),
+    subtopics: section.subtopics.map((title, subIndex) => ({
+      id: `topic-${index}-sub-${subIndex}`,
+      title,
+      selected: true,
+    })),
   }))
 }
 
@@ -238,7 +266,7 @@ export async function analyzeDocuments(inputFiles, onProgress) {
       : `${extractedDocs.length} files (${[...new Set(extractedDocs.map(d => d.type))].join(', ')})`
 
   const localTopics = normalizeTopics(buildLocalOutline(combinedText, primaryName))
-  onProgress?.('Identifying topics & concepts across your material with AI…')
+  onProgress?.('Extracting topics and subtopics from your files…')
   try {
     const data = await api.analyzeDocument(primaryName, combinedText.slice(0, 80000))
     const topics = normalizeTopics(data.topics || [])
@@ -263,7 +291,7 @@ export async function analyzeDocuments(inputFiles, onProgress) {
       files: extractedDocs.map(d => ({ name: d.file.name, type: d.type, pages: d.pages })),
       topics: localTopics,
       ai: false,
-      notice: error.message || 'Gemini is unavailable, so Quizora created a document-based outline locally.',
+      notice: error.message || 'Gemini is unavailable, so a document-based outline was created locally.',
     }
   }
 }
@@ -348,11 +376,8 @@ const MCQ_EASY = [buildBelongs, buildTopicMatch]
 const MCQ_MEDIUM = [buildTrueFalse, buildTopicMatch]
 const MCQ_HARD = [buildOddOneOut, buildBelongs]
 
-function resolveDifficultyOrder(quiz, totalItems) {
-  const mode = quiz.level || 'advanced'
-  if (mode === 'standard') return Array(totalItems).fill('Easy')
-  if (mode !== 'mixed') return Array(totalItems).fill('Hard')
-  const mix = quiz.levelMix || { easy: 30, medium: 30, hard: 40 }
+function resolveDifficultyOrder(_quiz, totalItems) {
+  const mix = { easy: 30, medium: 30, hard: 40 }
   const sum = Math.max(1, Number(mix.easy || 0) + Number(mix.medium || 0) + Number(mix.hard || 0))
   const hardCount = Math.round((Number(mix.hard || 0) / sum) * totalItems)
   const medCount = Math.round((Number(mix.medium || 0) / sum) * totalItems)
@@ -479,11 +504,11 @@ export function buildQuizQuestions(quiz) {
 
 export async function generateQuizQuestionsFromSource(quiz, sourceText) {
   const topics = normalizeTopics(quiz.topics || []).filter(t => t.selected)
-  if (!sourceText || !sourceText.trim()) {
+  if (!topics.length) {
     return {
-      questions: buildQuizQuestions(quiz),
+      questions: [],
       ai: false,
-      notice: 'Source document text was not cached in this session; generated outline-based fallback questions. Re-upload the PDF to generate textbook-grounded AI questions.',
+      notice: 'Select at least one topic before generating questions.',
     }
   }
 
@@ -494,8 +519,8 @@ export async function generateQuizQuestionsFromSource(quiz, sourceText) {
       topics,
       text: sourceText.slice(0, 80000),
       questionPlan: quiz.questionPlan || {},
-      level: quiz.level || 'advanced',
-      levelMix: quiz.levelMix || { easy: 30, medium: 30, hard: 40 },
+      level: 'mixed',
+      levelMix: { easy: 30, medium: 30, hard: 40 },
       mcqMarks: quiz.mcqMarks ?? 1,
       writtenMarks: quiz.writtenMarks ?? 3,
     })
@@ -506,7 +531,7 @@ export async function generateQuizQuestionsFromSource(quiz, sourceText) {
     return {
       questions: data.questions,
       ai: true,
-      notice: '',
+      notice: 'Questions use the selected topics plus outside subject knowledge collected for those topics.',
     }
   } catch (error) {
     return {

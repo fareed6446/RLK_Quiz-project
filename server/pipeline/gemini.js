@@ -72,8 +72,8 @@ function localConceptGrade(question, studentAnswer) {
   }
 }
 
-async function callGeminiJson({ apiKey, model, prompt, schema, temperature = 0.2, timeoutMs = 45000 }) {
-  const response = await fetch(
+async function fetchGeminiModel({ apiKey, model, prompt, schema, temperature, timeoutMs }) {
+  return fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     {
       method: 'POST',
@@ -89,19 +89,51 @@ async function callGeminiJson({ apiKey, model, prompt, schema, temperature = 0.2
       }),
     },
   )
-
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '')
-    throw new Error(`Gemini request failed (${response.status})${errText ? `: ${errText.slice(0, 140)}` : ''}`)
-  }
-
-  const data = await response.json()
-  const generated = data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('')
-  if (!generated) throw new Error('Gemini returned an empty response.')
-  return JSON.parse(generated)
 }
 
-export function createGeminiService(apiKey, model = 'gemini-3.1-flash-lite') {
+async function callGeminiJson({ apiKey, model, prompt, schema, temperature = 0.2, timeoutMs = 45000 }) {
+  const candidates = [...new Set([model, 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-flash-latest'])]
+  let lastError = null
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const candidateModel = candidates[i]
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const response = await fetchGeminiModel({
+        apiKey,
+        model: candidateModel,
+        prompt,
+        schema,
+        temperature,
+        timeoutMs,
+      })
+      if (response.ok) {
+        const data = await response.json()
+        const generated = data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('')
+        if (!generated) throw new Error('Gemini returned an empty response.')
+        return JSON.parse(generated)
+      }
+      const errText = await response.text().catch(() => '')
+      lastError = new Error(
+        `Gemini request failed (${response.status})${errText ? `: ${errText.slice(0, 140)}` : ''}`,
+      )
+      if (response.status === 503 || response.status === 429) {
+        if (attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, 900))
+          continue
+        }
+        break // try next fallback model
+      }
+      if (response.status === 404 && i < candidates.length - 1) {
+        break // try next fallback model
+      }
+      throw lastError
+    }
+  }
+
+  throw lastError || new Error('Gemini request failed.')
+}
+
+export function createGeminiService(apiKey, model = 'gemini-3.8-flash') {
   return {
     configured: Boolean(apiKey),
     model,
@@ -143,28 +175,108 @@ export function createGeminiService(apiKey, model = 'gemini-3.1-flash-lite') {
         },
         required: ['topics'],
       }
-      const prompt = `Analyze this study material named "${fileName}". Extract 3 to 8 concise educational topics, each with 2 to 5 specific subtopics. Use only concepts that actually appear in the text.\n\nSOURCE TEXT:\n${String(text || '').slice(0, 45000)}`
-      const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.15 })
+      const prompt = `Extract ONLY a topic and subtopic outline from the study material named "${fileName}".
+
+This step does not create questions, summaries, explanations, or learning objectives.
+
+Rules:
+- Use only chapters, sections, headings, and concepts that actually appear in the SOURCE TEXT.
+- Do not invent topics, and do not add placeholders such as "Key terms", "Core concepts", or "Overview".
+- A topic is a major chapter, unit, lesson, or section.
+- A subtopic is a specific heading or concept that belongs under that topic in the text.
+- Keep each title short (2 to 8 words) and close to the source wording.
+- Return every distinct major topic, up to 12.
+- Give each topic 1 to 6 subtopics taken from that same section.
+
+SOURCE TEXT:
+${String(text || '').slice(0, 45000)}`
+      const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.1 })
       if (!Array.isArray(parsed.topics) || !parsed.topics.length) {
         throw new Error('Gemini did not return any topics.')
       }
-      return parsed.topics.map((topic, index) => ({
-        id: `topic-${index}`,
-        title: topic.title,
-        selected: true,
-        sourceElementIds: [],
-        subtopics: (topic.subtopics || []).map((title, subIndex) => ({
-          id: `topic-${index}-sub-${subIndex}`,
-          title,
+      return parsed.topics
+        .map(topic => ({
+          title: String(topic.title || '').replace(/\s+/g, ' ').trim(),
+          subtopics: [...new Set((topic.subtopics || []).map(item => String(item || '').replace(/\s+/g, ' ').trim()).filter(Boolean))],
+        }))
+        .filter(topic => topic.title)
+        .slice(0, 12)
+        .map((topic, index) => ({
+          id: `topic-${index}`,
+          title: topic.title,
           selected: true,
-        })),
-      }))
+          sourceElementIds: [],
+          subtopics: topic.subtopics
+            .filter(title => title.toLowerCase() !== topic.title.toLowerCase())
+            .slice(0, 6)
+            .map((title, subIndex) => ({
+              id: `topic-${index}-sub-${subIndex}`,
+              title,
+              selected: true,
+            })),
+        }))
+    },
+
+    async collectExternalKnowledge(topics = []) {
+      if (!apiKey) return ''
+      const selected = (topics || []).filter(topic => topic.selected !== false && topic.title)
+      if (!selected.length) return ''
+
+      const outline = selected.map(topic => {
+        const subs = (topic.subtopics || []).filter(sub => sub.selected !== false).map(sub => sub.title).filter(Boolean)
+        return subs.length ? `- ${topic.title}: ${subs.join('; ')}` : `- ${topic.title}`
+      }).join('\n')
+
+      const schema = {
+        type: 'object',
+        properties: {
+          briefings: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                topic: { type: 'string' },
+                briefing: { type: 'string' },
+              },
+              required: ['topic', 'briefing'],
+            },
+          },
+        },
+        required: ['briefings'],
+      }
+
+      const prompt = `Collect accurate outside reference knowledge for a teacher who will quiz students on the topics below.
+
+The topic names came from an uploaded file. Do not limit yourself to that file. Use standard school and university subject knowledge from outside the upload: definitions, formulas, units, laws, distinctions, and one concrete example for each topic.
+
+Rules:
+- Stay on the named topic and its subtopics. Do not drift into unrelated subjects.
+- Write 4 to 7 sentences per topic.
+- Include specific facts a correct answer would need, not vague summaries.
+- Do not write quiz questions.
+- If a name is ambiguous, use the most common curriculum meaning.
+
+TOPICS:
+${outline}`
+
+      const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.2, timeoutMs: 45000 })
+      const briefings = Array.isArray(parsed.briefings) ? parsed.briefings : []
+      return briefings
+        .map(item => {
+          const topic = String(item.topic || '').trim()
+          const briefing = String(item.briefing || '').replace(/\s+/g, ' ').trim()
+          return topic && briefing ? `- ${topic}: ${briefing}` : ''
+        })
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, 12000)
     },
 
     async generateQuiz({ title, topics, text, questionPlan = {}, level = 'advanced', levelMix = { easy: 30, medium: 30, hard: 40 }, mcqMarks, writtenMarks }) {
       if (!apiKey) throw new Error('Gemini API key is not configured.')
       const selectedTopics = (topics || []).filter(t => t.selected)
       if (!selectedTopics.length) throw new Error('Select at least one topic before generating questions.')
+      const externalKnowledge = await this.collectExternalKnowledge(selectedTopics).catch(() => '')
 
       const planLines = selectedTopics.map(t => {
         const subs = (t.subtopics || []).filter(s => s.selected).map(s => s.title)
@@ -221,7 +333,9 @@ export function createGeminiService(apiKey, model = 'gemini-3.1-flash-lite') {
         required: ['questions'],
       }
 
-      const prompt = `You are an expert subject educator creating a professional assessment titled "${title || 'Assessment'}" strictly from the provided study material.
+      const prompt = `You are an expert subject educator creating a professional assessment titled "${title || 'Assessment'}".
+
+The uploaded file only decided WHICH topics to test. Write the questions from both the file excerpt and the outside subject knowledge collected below. Use the outside knowledge for definitions, formulas, examples, and applications whenever the file only names a topic.
 
 ${rigor}
 
@@ -229,22 +343,25 @@ Required distribution:
 ${planLines.join('\n')}
 
 Rules for EVERY MCQ ("type": "mcq"):
-1. Must test real facts, formulas, definitions, laws, or problem-solving from the SOURCE TEXT — never generic meta-questions about topic names.
+1. Test a real fact, formula, definition, law, or problem from the selected topic. Use the OUTSIDE SUBJECT KNOWLEDGE, and the file excerpt when it adds detail. Never ask a meta-question about the topic name itself.
 2. Provide exactly 4 plausible, distinct options in "options", similar in length and style. Never use "All of the above" or "None of the above".
 3. "correct" MUST match one of the 4 strings in "options" verbatim.
-4. Provide a concise 1-2 sentence "explanation" grounded in the material.
+4. Provide a concise 1-2 sentence "explanation" that states the outside fact the answer depends on.
 5. Set "referenceAnswer" to "" and "keyConcepts" to [].
 
 Rules for EVERY Written Concept Question ("type": "written"):
-1. Ask a clear conceptual or short-explanation question grounded in the SOURCE TEXT (students will answer in their own words).
-2. Provide "referenceAnswer": the complete, accurate textbook/model answer (2-4 sentences) derived directly from the SOURCE TEXT.
+1. Ask a clear conceptual or short-explanation question about the selected topic. Students will answer in their own words.
+2. Provide "referenceAnswer": a complete, accurate model answer (2-4 sentences) drawn from the outside subject knowledge and the file excerpt.
 3. Provide "keyConcepts": 2 to 4 essential concepts or facts that a student answer should include to earn 100% similarity.
 4. Set "options" to [] and "correct" to "".
 
-Do not duplicate questions. Base everything strictly on the SOURCE TEXT below.
+Do not duplicate questions. Stay inside the selected topics and subtopics.
 
-SOURCE TEXT:
-${String(text || '').slice(0, 40000)}`
+OUTSIDE SUBJECT KNOWLEDGE:
+${externalKnowledge || 'No outside briefing was collected. Use accurate standard curriculum knowledge for the selected topics.'}
+
+UPLOADED FILE EXCERPT:
+${String(text || '').slice(0, 24000)}`
 
       const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.25, timeoutMs: 60000 })
       if (!Array.isArray(parsed.questions) || !parsed.questions.length) {

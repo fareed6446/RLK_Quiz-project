@@ -10,6 +10,7 @@ import {
 import { api } from '../lib/api'
 import { Icon } from './Icons'
 import { Button, CopyButton, NumberStepper } from './Shared'
+import { UploadButtonV2 } from './UploadButtonV2'
 
 const STEP_LABELS = ['Material', 'Topics', 'Question plan', 'Review & launch']
 
@@ -59,24 +60,120 @@ function Footer({ back, next, label, disabled = false }) {
   )
 }
 
+function estimateUploadProgress(message = '') {
+  const msg = String(message).toLowerCase()
+  const countMatch = msg.match(/(\d+)\s+of\s+(\d+)/)
+  if (msg.includes('ocr') && countMatch) {
+    const [, done, total] = countMatch
+    return 35 + Math.round((Number(done) / Math.max(1, Number(total))) * 48)
+  }
+  if (countMatch) {
+    const [, done, total] = countMatch
+    return 12 + Math.round((Number(done) / Math.max(1, Number(total))) * 22)
+  }
+  if (msg.includes('identifying topics')) return 88
+  if (msg.includes('saving material')) return 96
+  if (msg.includes('running ocr')) return 34
+  return 18
+}
+
+function ProcessingScreen({ mode = 'upload', progress = 0, message = '', fileName = '', fileExt = 'PDF', totalQuestions = 0 }) {
+  const isGenerating = mode === 'generating'
+  const percent = Math.max(0, Math.min(100, Math.round(progress)))
+  const stages = isGenerating
+    ? ['Reviewing the selected topics', 'Collecting subject knowledge', 'Writing balanced questions']
+    : ['Reading your study material', 'Extracting topics and subtopics', 'Preparing your outline']
+  const activeStage = isGenerating ? 1 : percent < 35 ? 0 : percent < 88 ? 1 : 2
+
+  return (
+    <section className={`processing-page ${isGenerating ? 'is-generating' : ''}`} aria-live="polite">
+      <div className="processing-glow processing-glow-one" />
+      <div className="processing-glow processing-glow-two" />
+      <div className="processing-hero">
+        <div className="processing-orbit" aria-hidden="true">
+          <span className="processing-orbit-ring ring-one" />
+          <span className="processing-orbit-ring ring-two" />
+          <span className="processing-orbit-dot dot-one" />
+          <span className="processing-orbit-dot dot-two" />
+          <div className="processing-file-icon"><Icon name={isGenerating ? 'sparkles' : 'file'} size={30} /></div>
+        </div>
+        <p className="processing-kicker"><span className="processing-live-dot" /> RLMC assessment workspace</p>
+        <h2>{isGenerating ? 'Building your assessment' : 'Preparing your study material'}</h2>
+        <p className="processing-description">
+          {isGenerating
+            ? `We’re using your blueprint to write ${totalQuestions} clear, balanced question${totalQuestions === 1 ? '' : 's'}.`
+            : 'We’re reading your files and turning the content into a clean topic outline.'}
+        </p>
+
+        <div className="processing-progress-wrap">
+          <div className="processing-progress-meta">
+            <span>{message || (isGenerating ? 'Collecting topic knowledge and writing questions…' : 'Reading your document…')}</span>
+            {!isGenerating && <b>{percent}%</b>}
+          </div>
+          <div className="processing-progress-track">
+            <span className={isGenerating ? 'indeterminate' : ''} style={isGenerating ? undefined : { width: `${percent}%` }} />
+          </div>
+        </div>
+
+        {!isGenerating && fileName && (
+          <div className="processing-file-chip"><Icon name="file" size={16} /><span>{fileName}</span><b>{fileExt}</b></div>
+        )}
+
+        <div className="processing-steps">
+          {stages.map((stage, index) => (
+            <div className={`processing-step ${index < activeStage ? 'done' : ''} ${index === activeStage ? 'active' : ''}`} key={stage}>
+              <span className="processing-step-icon">{index < activeStage ? <Icon name="check" size={14} /> : index + 1}</span>
+              <span>{stage}</span>
+            </div>
+          ))}
+        </div>
+        <p className="processing-note"><Icon name="clock" size={15} /> This may take a moment. Keep this tab open while RLMC works.</p>
+      </div>
+    </section>
+  )
+}
+
 export function Upload({ quiz, setQuiz, go }) {
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [animStage, setAnimStage] = useState('idle') // idle | dragging | uploading | completing | uploaded
+  const [activeFileName, setActiveFileName] = useState('')
+  const [activeFileExt, setActiveFileExt] = useState('PDF')
+  const [progressPct, setProgressPct] = useState(0)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
+
+  const handleProgress = msg => {
+    setProgress(msg)
+    setProgressPct(prev => Math.max(prev, estimateUploadProgress(msg)))
+  }
 
   const load = async inputFiles => {
     const fileList = Array.from(inputFiles || []).filter(Boolean)
     if (!fileList.length || busy) return
     setBusy(true)
     setError('')
+    const first = fileList[0]
+    const ext = (first.name.split('.').pop() || 'FILE').toUpperCase()
+    setActiveFileName(fileList.length > 1 ? `${first.name} (+${fileList.length - 1})` : first.name)
+    setActiveFileExt(ext)
+    setAnimStage('uploading')
+    setProgressPct(12)
     setProgress(fileList.length > 1 ? `Reading ${fileList.length} documents…` : 'Reading your document…')
+
     try {
-      const data = await analyzeDocuments(fileList, setProgress)
+      const data = await analyzeDocuments(fileList, handleProgress)
       setStoredSourceText(quiz.id, data.sourceText)
-      setProgress('Saving material to workspace…')
-      const pipeline = await api.uploadMaterial(quiz.id, fileList[0], data.sourceText, data.topics).catch(() => null)
-      const fallbackTitle = fileList[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
+      handleProgress('Saving material to workspace…')
+      const pipeline = await api.uploadMaterial(quiz.id, first, data.sourceText, data.topics).catch(() => null)
+      const fallbackTitle = first.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
+
+      setProgressPct(100)
+      setAnimStage('completing')
+      await new Promise(resolve => window.setTimeout(resolve, 360))
+      setAnimStage('uploaded')
+      await new Promise(resolve => window.setTimeout(resolve, 700))
+
       setQuiz(q => ({
         ...q,
         title: q.title?.trim() ? q.title : fallbackTitle,
@@ -97,6 +194,8 @@ export function Upload({ quiz, setQuiz, go }) {
       go(2)
     } catch (e) {
       setError(e.message || 'Could not process the selected file(s).')
+      setAnimStage('idle')
+      setProgressPct(0)
     } finally {
       setBusy(false)
       setProgress('')
@@ -108,6 +207,7 @@ export function Upload({ quiz, setQuiz, go }) {
     setDragging(false)
     const files = Array.from(event.dataTransfer?.files || [])
     if (files.length) load(files)
+    else setAnimStage('idle')
   }
 
   return (
@@ -115,7 +215,7 @@ export function Upload({ quiz, setQuiz, go }) {
       <div className="page-head">
         <p className="eyebrow">Step 1 · New Assessment</p>
         <h1>Build a quiz from your study material</h1>
-        <p>Give your assessment a title and upload PDF, Word, PowerPoint, or text files to extract key concepts automatically.</p>
+        <p>Upload your files. This step only reads the material and extracts its topics and subtopics.</p>
       </div>
       <Stepper step={1} />
 
@@ -132,11 +232,22 @@ export function Upload({ quiz, setQuiz, go }) {
         <span className="title-bar-hint">Auto-filled from filename if left blank</span>
       </div>
 
-      <div className="upload-grid">
+      {busy ? (
+        <ProcessingScreen progress={progressPct} message={progress} fileName={activeFileName} fileExt={activeFileExt} />
+      ) : <div className="upload-grid">
         <label
           className={`dropzone ${busy ? 'loading' : ''} ${dragging ? 'dragging' : ''}`}
-          onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true) }}
-          onDragLeave={() => setDragging(false)}
+          onDragOver={e => {
+            e.preventDefault()
+            if (!busy) {
+              setDragging(true)
+              setAnimStage('dragging')
+            }
+          }}
+          onDragLeave={() => {
+            setDragging(false)
+            if (!busy) setAnimStage('idle')
+          }}
           onDrop={handleDrop}
         >
           <input
@@ -146,17 +257,28 @@ export function Upload({ quiz, setQuiz, go }) {
             accept=".pdf,.docx,.doc,.pptx,.txt,.md,.rtf,.csv,.html,.htm"
             onChange={e => load(e.target.files)}
           />
-          <div className="upload-badge">
-            {busy ? <span className="spinner" /> : <Icon name="upload" size={24} />}
-          </div>
-          <h3>{busy ? progress : 'Drop your study materials here'}</h3>
+          <UploadButtonV2
+            stage={animStage}
+            progress={progressPct}
+            fileName={activeFileName}
+            fileExt={activeFileExt}
+          />
+          {busy && (
+            <span className="ub2-stage-tag">
+              <span className="status-dot" />
+              Processing material
+            </span>
+          )}
+          <h3 style={{ marginTop: busy ? 4 : 6 }}>
+            {busy ? progress : 'Drop your study materials here'}
+          </h3>
           <p>
             {busy
-              ? 'Keep this tab open while Quizora extracts textbook text and builds your topic map.'
+              ? 'Keep this tab open while topics and subtopics are extracted from your files.'
               : 'Select or drag one or multiple PDF, Word, PowerPoint (.pptx), TXT, Markdown, RTF, CSV, or HTML files at once.'}
           </p>
           {!busy && (
-            <div className="format-pills">
+            <div className="format-pills" style={{ marginBottom: 0 }}>
               <span className="format-pill">PDF</span>
               <span className="format-pill">WORD</span>
               <span className="format-pill">PPTX</span>
@@ -164,37 +286,36 @@ export function Upload({ quiz, setQuiz, go }) {
               <span className="format-pill">MULTI-FILE</span>
             </div>
           )}
-          <span className="button primary">{busy ? 'Analyzing material…' : 'Choose files'}</span>
           {error && <div className="upload-error">{error}</div>}
         </label>
 
         <aside className="card card-padded">
-          <p className="card-label">How Quizora works</p>
+          <p className="card-label">How RLMC assessments work</p>
           <div className="workflow-steps">
             <div className="workflow-item">
               <span className="workflow-num">01</span>
               <div>
-                <b>Extract text & OCR</b>
-                <small>Reads native PDF/DOCX text and runs OCR on scanned chapters.</small>
+                <b>Read the uploaded files</b>
+                <small>Extracts text from PDF, Word, PowerPoint, and text files. Scanned pages are read with OCR.</small>
               </div>
             </div>
             <div className="workflow-item">
               <span className="workflow-num">02</span>
               <div>
-                <b>AI question generation</b>
-                <small>Builds textbook-grounded MCQs and short-answer concept checks with model answers.</small>
+                <b>Topics and subtopics only</b>
+                <small>This upload step stops after the outline. No questions are created yet.</small>
               </div>
             </div>
             <div className="workflow-item">
               <span className="workflow-num">03</span>
               <div>
-                <b>Concept similarity grading</b>
-                <small>AI compares student answers against the book answer and scores % conceptual match.</small>
+                <b>Review the outline</b>
+                <small>Keep or remove topics and subtopics before you plan any questions.</small>
               </div>
             </div>
           </div>
         </aside>
-      </div>
+      </div>}
     </>
   )
 }
@@ -258,8 +379,8 @@ export function Topics({ quiz, setQuiz, go }) {
       <div className="page-head split">
         <div>
           <p className="eyebrow">Step 2 · {quiz.analysisSource || 'Document'} Topic Map</p>
-          <h1>Choose what to assess</h1>
-          <p>Include or exclude detected topics and fine-tune individual subtopics for this assessment.</p>
+          <h1>Topics and subtopics from your files</h1>
+          <p>These are the only items extracted from the upload. Include or exclude topics and subtopics before planning questions.</p>
         </div>
         <div
           className="file-chip"
@@ -303,7 +424,7 @@ export function Topics({ quiz, setQuiz, go }) {
         <section className="card topic-list">
           <div className="list-header">
             <div className="list-header-title">
-              <b>Detected concepts</b>
+              <b>Extracted topics</b>
               <span className="count-pill">{included.length} / {topics.length} topics</span>
             </div>
             {topics.length > 0 && (
@@ -368,7 +489,7 @@ export function Topics({ quiz, setQuiz, go }) {
           <div className="card card-padded">
             <p className="card-label">Selection Summary</p>
             <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
-              Only checked topics and subtopics will be used to generate questions from your uploaded study material.
+              Checked topics and subtopics set the quiz scope. Question generation then adds outside subject knowledge about those topics.
             </p>
             <div className="summary-stat-grid">
               <div className="summary-stat">
@@ -409,29 +530,8 @@ export function Plan({ quiz, setQuiz, go }) {
     ),
   )
 
-  const level = quiz.level || 'advanced'
-  const mix = quiz.levelMix || { easy: 30, medium: 30, hard: 40 }
-  const mixSum = Number(mix.easy || 0) + Number(mix.medium || 0) + Number(mix.hard || 0)
   const updateCount = (id, field, value) =>
     setPlan(p => ({ ...p, [id]: { ...p[id], [field]: Math.max(0, value) } }))
-
-  const updateMix = (key, rawValue) => {
-    const clamped = Math.max(0, Math.min(100, Number(rawValue) || 0))
-    setQuiz(q => ({
-      ...q,
-      levelMix: { ...(q.levelMix || { easy: 30, medium: 30, hard: 40 }), [key]: clamped },
-    }))
-  }
-
-  const normalizeMix = () => {
-    const safeSum = Math.max(1, mixSum)
-    const hard = Math.round((Number(mix.hard || 0) / safeSum) * 100)
-    const medium = Math.round((Number(mix.medium || 0) / safeSum) * 100)
-    const easy = Math.max(0, 100 - hard - medium)
-    const balanced = { easy, medium, hard }
-    setQuiz(q => ({ ...q, levelMix: balanced }))
-    return balanced
-  }
 
   const mcqMinutesPerQ = Math.max(1, Number(quiz.minutesPerQuestion || 1))
   const writtenMinutesPerQ = Math.max(1, Number(quiz.writtenMinutesPerQuestion ?? 3))
@@ -446,10 +546,10 @@ export function Plan({ quiz, setQuiz, go }) {
   const next = async () => {
     if (generating) return
     setGenerating(true)
-    const effectiveMix = level === 'mixed' && mixSum !== 100 ? normalizeMix() : mix
     const configured = {
       ...quiz,
-      levelMix: effectiveMix,
+      level: 'mixed',
+      levelMix: { easy: 30, medium: 30, hard: 40 },
       questionPlan: plan,
       mcqCount: totalMcq,
       writtenCount: totalWritten,
@@ -469,128 +569,21 @@ export function Plan({ quiz, setQuiz, go }) {
     }
   }
 
+  if (generating) {
+    return <ProcessingScreen mode="generating" totalQuestions={totalQuestions} />
+  }
+
   return (
     <>
       <div className="page-head">
         <p className="eyebrow">Step 3 · Question Blueprint</p>
         <h1>Configure question mix & timing</h1>
-        <p>Choose how many MCQs and AI-checked short concept questions to generate per topic from your material.</p>
+        <p>Set the mix for the topics you selected. RLMC will collect outside subject knowledge about them and use it to write the quiz.</p>
       </div>
       <Stepper step={3} onNavigate={go} />
 
       <div className="plan-grid">
         <div className="plan-section-stack">
-          <section className="card card-padded">
-            <p className="card-label">Cognitive rigor</p>
-            <div className="segmented">
-              <button
-                type="button"
-                className={`segment-btn ${level === 'advanced' ? 'active' : ''}`}
-                onClick={() => setQuiz(q => ({ ...q, level: 'advanced' }))}
-              >
-                <b>Advanced</b>
-                <span>Exam-level analysis &amp; application</span>
-              </button>
-              <button
-                type="button"
-                className={`segment-btn ${level === 'mixed' ? 'active' : ''}`}
-                onClick={() => setQuiz(q => ({ ...q, level: 'mixed' }))}
-              >
-                <b>Mixed (%)</b>
-                <span>Custom Basic, Mid &amp; Advanced split</span>
-              </button>
-              <button
-                type="button"
-                className={`segment-btn ${level === 'standard' ? 'active' : ''}`}
-                onClick={() => setQuiz(q => ({ ...q, level: 'standard' }))}
-              >
-                <b>Standard</b>
-                <span>Core recall, definitions &amp; units</span>
-              </button>
-            </div>
-
-            {level === 'mixed' && (
-              <div className="mix-panel">
-                <div className="mix-panel-head">
-                  <span>Difficulty distribution</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className={`mix-total ${mixSum === 100 ? 'ok' : 'warn'}`}>
-                      Total: {mixSum}%
-                    </span>
-                    {mixSum !== 100 && (
-                      <Button className="ghost sm" onClick={normalizeMix}>
-                        Balance to 100%
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mix-sliders">
-                  <label className="mix-row">
-                    <span>Basic (Easy)</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={mix.easy}
-                      onChange={e => updateMix('easy', e.target.value)}
-                    />
-                    <b>{mix.easy}%</b>
-                  </label>
-                  <label className="mix-row">
-                    <span>Mid-level (Medium)</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={mix.medium}
-                      onChange={e => updateMix('medium', e.target.value)}
-                    />
-                    <b>{mix.medium}%</b>
-                  </label>
-                  <label className="mix-row">
-                    <span>Advanced (Hard)</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={mix.hard}
-                      onChange={e => updateMix('hard', e.target.value)}
-                    />
-                    <b>{mix.hard}%</b>
-                  </label>
-                </div>
-
-                <div className="mix-presets">
-                  <button
-                    type="button"
-                    className="mix-preset-btn"
-                    onClick={() => setQuiz(q => ({ ...q, levelMix: { easy: 30, medium: 30, hard: 40 } }))}
-                  >
-                    40% Adv · 30% Mid · 30% Basic
-                  </button>
-                  <button
-                    type="button"
-                    className="mix-preset-btn"
-                    onClick={() => setQuiz(q => ({ ...q, levelMix: { easy: 20, medium: 30, hard: 50 } }))}
-                  >
-                    50% Adv · 30% Mid · 20% Basic
-                  </button>
-                  <button
-                    type="button"
-                    className="mix-preset-btn"
-                    onClick={() => setQuiz(q => ({ ...q, levelMix: { easy: 34, medium: 33, hard: 33 } }))}
-                  >
-                    Balanced (34 / 33 / 33)
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-
           <section className="card card-padded">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <p className="card-label" style={{ margin: 0 }}>Topic distribution</p>
@@ -714,9 +707,7 @@ export function Plan({ quiz, setQuiz, go }) {
               </div>
               <div className="breakdown-line">
                 <span>Difficulty profile</span>
-                <b style={{ textTransform: 'capitalize' }}>
-                  {level === 'mixed' ? `Mixed (${mix.easy}/${mix.medium}/${mix.hard}%)` : level}
-                </b>
+                <b>Mixed (30% basic / 30% mid / 40% advanced)</b>
               </div>
             </div>
           </div>
@@ -726,7 +717,7 @@ export function Plan({ quiz, setQuiz, go }) {
       <Footer
         back={() => go(2)}
         next={next}
-        label={generating ? 'Generating questions from PDF…' : `Generate ${totalQuestions} questions`}
+        label={generating ? 'Collecting topic knowledge and writing questions…' : `Generate ${totalQuestions} questions`}
         disabled={!totalQuestions || generating}
       />
     </>
@@ -970,7 +961,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
 
         <aside className="card live-card">
           <div className="qr-frame">
-            <QRCodeSVG value={joinUrl} size={128} level="M" marginSize={0} fgColor="#0f172a" />
+            <QRCodeSVG value={joinUrl} size={128} level="M" marginSize={0} fgColor="#7a1424" />
           </div>
           <h3>{quiz.status === 'live' ? 'Session is live' : 'Ready to launch'}</h3>
           <p>

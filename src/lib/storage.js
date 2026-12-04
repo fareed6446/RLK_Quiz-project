@@ -11,7 +11,7 @@ export function createEmptyQuiz() {
   writtenMinutesPerQuestion: 3,
   mcqMarks: 1,
   writtenMarks: 3,
-  level: 'advanced',
+  level: 'mixed',
   levelMix: { easy: 30, medium: 30, hard: 40 },
   status: 'draft',
   topics: [],

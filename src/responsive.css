@@ -25,6 +25,28 @@
   }
 }
 
+@media (max-width: 800px) {
+  .auth-frame {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-aside {
+    min-height: 0;
+    padding: 22px 22px 18px;
+    gap: 6px;
+  }
+
+  .auth-crest {
+    width: 48px;
+    height: 40px;
+    margin-bottom: 8px;
+  }
+
+  .auth-aside h2 {
+    font-size: 22px;
+  }
+}
+
 @media (max-width: 900px) {
   .dashboard {
     grid-template-columns: 1fr;

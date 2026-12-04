@@ -4,8 +4,13 @@ import { Icon } from './Icons'
 export function Brand() {
   return (
     <div className="brand">
-      <span className="brand-mark">Q</span>
-      <span>Quizora</span>
+      <span className="brand-crest">
+        <img src="/rlmc-logo.png" alt="Rashid Latif Medical College crest" />
+      </span>
+      <span className="brand-copy">
+        <span>RLMC</span>
+        <small>Rashid Latif Medical College</small>
+      </span>
     </div>
   )
 }
