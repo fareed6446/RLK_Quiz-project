@@ -183,8 +183,30 @@ dist/
 | `GEMINI_API_KEY` | Gemini API key used by the backend |
 | `GEMINI_MODEL` | Gemini model identifier |
 | `VITE_API_URL` | API base URL when using a separately hosted backend |
+| `SMTP_HOST` | SMTP server hostname used to email student results |
+| `SMTP_PORT` | SMTP server port, usually `587` or `465` |
+| `SMTP_SECURE` | Set to `true` for SSL/TLS SMTP connections, usually with port `465` |
+| `SMTP_USER` | SMTP account username |
+| `SMTP_PASS` | SMTP account password or app password |
+| `MAIL_FROM` | Optional sender address; defaults to `SMTP_USER` |
 
 The Gemini API key must remain server-side and should never be exposed in frontend code.
+
+## 🐳 Docker
+
+Copy `.env.docker.example` to `.env` and fill in the Gemini, SMTP, and secret values. Then start the production container:
+
+```bash
+docker compose up -d --build
+```
+
+The combined frontend/API service is available at `http://localhost:3001`. Quiz data and uploaded files persist through the Compose bind mounts at `server/data` and `server/uploads`.
+
+To expose the container through ngrok, set `NGROK_AUTHTOKEN` in `.env` and run:
+
+```bash
+docker compose --profile tunnel up -d
+```
 
 ---
 

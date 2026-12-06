@@ -189,7 +189,7 @@ Rules:
 - Give each topic 1 to 6 subtopics taken from that same section.
 
 SOURCE TEXT:
-${String(text || '').slice(0, 45000)}`
+${String(text || '')}`
       const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.1 })
       if (!Array.isArray(parsed.topics) || !parsed.topics.length) {
         throw new Error('Gemini did not return any topics.')
@@ -360,8 +360,8 @@ Do not duplicate questions. Stay inside the selected topics and subtopics.
 OUTSIDE SUBJECT KNOWLEDGE:
 ${externalKnowledge || 'No outside briefing was collected. Use accurate standard curriculum knowledge for the selected topics.'}
 
-UPLOADED FILE EXCERPT:
-${String(text || '').slice(0, 24000)}`
+UPLOADED FILE SOURCE:
+${String(text || '')}`
 
       const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.25, timeoutMs: 60000 })
       if (!Array.isArray(parsed.questions) || !parsed.questions.length) {

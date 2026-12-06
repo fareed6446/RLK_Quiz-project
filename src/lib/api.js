@@ -59,6 +59,8 @@ export const api = {
   authLogout: () => request('/auth/logout', { method: 'POST' }),
 
   getSettings: () => request('/settings'),
+  getStudents: () => request('/students'),
+  saveStudent: student => request('/students', { method: 'POST', body: JSON.stringify(student) }),
   updateAiSettings: payload => request('/settings/ai', { method: 'PUT', body: JSON.stringify(payload) }),
   testAiSettings: payload => request('/settings/test-ai', { method: 'POST', body: JSON.stringify(payload || {}) }),
 
@@ -68,22 +70,33 @@ export const api = {
     request('/generate-quiz', { method: 'POST', body: JSON.stringify(payload) }),
 
   getQuiz: id => request(`/quizzes/${id}`),
+  getDocument: id => request(`/documents/${id}`),
   getJob: id => request(`/jobs/${id}`),
   getStudentQuiz: id => request(`/quizzes/${id}?mode=student`, { skipAuth: true }),
+  lookupStudent: (quizId, rollNumber) =>
+    request(`/quizzes/${quizId}/student-lookup?rollNumber=${encodeURIComponent(rollNumber)}`, { skipAuth: true }),
+  requestStudentCode: (quizId, rollNumber) =>
+    request(`/quizzes/${quizId}/student-verification/request`, { method: 'POST', body: JSON.stringify({ rollNumber }), skipAuth: true }),
+  verifyStudentCode: (quizId, payload) =>
+    request(`/quizzes/${quizId}/student-verification/verify`, { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
   saveQuiz: quiz => request(`/quizzes/${quiz.id}`, { method: 'PUT', body: JSON.stringify(quiz) }),
   endQuiz: id => request(`/quizzes/${id}/end`, { method: 'POST' }),
   getAttempts: id => request(`/quizzes/${id}/attempts`),
+  claimAttempt: (id, attempt) =>
+    request(`/quizzes/${id}/attempts/claim`, { method: 'POST', body: JSON.stringify(attempt), skipAuth: true }),
   addAttempt: (id, attempt) =>
     request(`/quizzes/${id}/attempts`, { method: 'POST', body: JSON.stringify(attempt), skipAuth: true }),
   updateAttempt: (quizId, attemptId, patch) =>
     request(`/quizzes/${quizId}/attempts/${attemptId}`, { method: 'PUT', body: JSON.stringify(patch) }),
   gradeAnswers: (questions, answers) =>
     request('/grade-answers', { method: 'POST', body: JSON.stringify({ questions, answers }), skipAuth: true }),
-  uploadMaterial: (id, file, extractedText = '', topics = null) => {
+  uploadMaterial: (id, files, extractedText = '', topics = null) => {
     const body = new FormData()
-    if (extractedText) body.append('extractedText', extractedText.slice(0, 90000))
+    if (extractedText) body.append('extractedText', extractedText)
     if (topics?.length) body.append('topics', JSON.stringify(topics))
-    body.append('material', file)
+    for (const file of Array.isArray(files) ? files : [files]) {
+      if (file) body.append('material', file)
+    }
     return request(`/quizzes/${id}/material`, { method: 'POST', body })
   },
 }

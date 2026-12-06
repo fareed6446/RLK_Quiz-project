@@ -1,6 +1,1052 @@
 {
   "quizzes": [
     {
+      "id": "0F7112E6",
+      "title": "9th Physics Chapter 1",
+      "materialName": "9th Physics Chapter 1.pdf",
+      "mcqCount": 33,
+      "writtenCount": 11,
+      "minutesPerQuestion": 1,
+      "writtenMinutesPerQuestion": 3,
+      "mcqMarks": 1,
+      "writtenMarks": 3,
+      "level": "mixed",
+      "levelMix": {
+        "easy": 30,
+        "medium": 30,
+        "hard": 40
+      },
+      "status": "live",
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical and Non-Physical Quantities",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Non-physical quantities",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Base and Derived Physical Quantities",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Base quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Derived physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Measurement process",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "International System of Units",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "SI base units",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Derived units",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "SI prefixes",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Scientific Notation",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Representing large and small numbers",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Powers of ten",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-4",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-4-sub-0",
+              "title": "Metre rule",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-1",
+              "title": "Measuring tape",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-2",
+              "title": "Vernier Callipers",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-3",
+              "title": "Screw gauge",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-5",
+          "title": "Mass Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-5-sub-0",
+              "title": "Physical balance",
+              "selected": true
+            },
+            {
+              "id": "topic-5-sub-1",
+              "title": "Mass versus weight",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-6",
+          "title": "Time Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-6-sub-0",
+              "title": "Mechanical stopwatch",
+              "selected": true
+            },
+            {
+              "id": "topic-6-sub-1",
+              "title": "Digital stopwatch",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-7",
+          "title": "Volume Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-7-sub-0",
+              "title": "Measuring cylinder",
+              "selected": true
+            },
+            {
+              "id": "topic-7-sub-1",
+              "title": "Displacement can",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-8",
+          "title": "Errors in Measurements",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-8-sub-0",
+              "title": "Human errors",
+              "selected": true
+            },
+            {
+              "id": "topic-8-sub-1",
+              "title": "Systematic errors",
+              "selected": true
+            },
+            {
+              "id": "topic-8-sub-2",
+              "title": "Random errors",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-9",
+          "title": "Uncertainty in a Measurement",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-9-sub-0",
+              "title": "Limits of accuracy",
+              "selected": true
+            },
+            {
+              "id": "topic-9-sub-1",
+              "title": "Significant figures",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-10",
+          "title": "Precision and Accuracy",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-10-sub-0",
+              "title": "Distinction between precision and accuracy",
+              "selected": true
+            },
+            {
+              "id": "topic-10-sub-1",
+              "title": "Rounding off numbers",
+              "selected": true
+            }
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "id": "ai-mcq-1",
+          "type": "mcq",
+          "topic": "Physical and Non-Physical Quantities",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which of the following is considered a physical quantity?",
+          "options": [
+            "Happiness",
+            "Beauty",
+            "Temperature",
+            "Wisdom"
+          ],
+          "correct": "Temperature",
+          "explanation": "Physical quantities are measurable properties of matter or energy, such as temperature, while abstract concepts like happiness or beauty cannot be measured objectively."
+        },
+        {
+          "id": "ai-mcq-2",
+          "type": "mcq",
+          "topic": "Physical and Non-Physical Quantities",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What are the two essential components that define a physical quantity?",
+          "options": [
+            "Magnitude and direction",
+            "Magnitude and unit",
+            "Unit and instrument",
+            "Instrument and observation"
+          ],
+          "correct": "Magnitude and unit",
+          "explanation": "A physical quantity is expressed as a value consisting of a numerical magnitude and a standard unit of measurement."
+        },
+        {
+          "id": "ai-mcq-3",
+          "type": "mcq",
+          "topic": "Physical and Non-Physical Quantities",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Why are emotions like 'fear' or 'love' classified as non-physical quantities?",
+          "options": [
+            "They are too complex for physics",
+            "They lack a standard unit of measurement",
+            "They are only experienced by humans",
+            "They change too rapidly to measure"
+          ],
+          "correct": "They lack a standard unit of measurement",
+          "explanation": "Non-physical quantities are subjective interpretations that cannot be quantified using instruments or standard units."
+        },
+        {
+          "id": "ai-written-4",
+          "type": "written",
+          "topic": "Physical and Non-Physical Quantities",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 3,
+          "prompt": "Explain the difference between physical and non-physical quantities with examples.",
+          "referenceAnswer": "Physical quantities are measurable properties of matter or energy that can be expressed with a magnitude and a unit, such as length or time. Non-physical quantities are abstract concepts or subjective experiences, such as beauty or wisdom, which cannot be measured using standard instruments.",
+          "keyConcepts": [
+            "Measurability",
+            "Magnitude and unit",
+            "Subjectivity"
+          ],
+          "guidanceHint": "Expected answer: Physical quantities are measurable properties of matter or energy that can be expressed with a magnitude and a unit, such as length or time. Non-physical quantities are abstract concepts or subjective experiences, such as beauty or wisdom, which cannot be measured using standard instruments.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-5",
+          "type": "mcq",
+          "topic": "Base and Derived Physical Quantities",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which of the following is a base quantity?",
+          "options": [
+            "Speed",
+            "Density",
+            "Mass",
+            "Force"
+          ],
+          "correct": "Mass",
+          "explanation": "Mass is one of the seven fundamental base quantities, whereas speed, density, and force are derived from base quantities."
+        },
+        {
+          "id": "ai-mcq-6",
+          "type": "mcq",
+          "topic": "Base and Derived Physical Quantities",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "How is a derived quantity defined?",
+          "options": [
+            "It is measured directly with a ruler",
+            "It is a fundamental property of matter",
+            "It is formed by combining base quantities",
+            "It is independent of any other quantity"
+          ],
+          "correct": "It is formed by combining base quantities",
+          "explanation": "Derived quantities are defined through mathematical operations like multiplication or division of base quantities."
+        },
+        {
+          "id": "ai-mcq-7",
+          "type": "mcq",
+          "topic": "Base and Derived Physical Quantities",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "Which of the following is a derived quantity?",
+          "options": [
+            "Time",
+            "Length",
+            "Electric current",
+            "Pressure"
+          ],
+          "correct": "Pressure",
+          "explanation": "Pressure is a derived quantity calculated as force per unit area, both of which are derived from base quantities."
+        },
+        {
+          "id": "ai-written-8",
+          "type": "written",
+          "topic": "Base and Derived Physical Quantities",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3,
+          "prompt": "Why is the measurement process considered a comparison?",
+          "referenceAnswer": "Measurement is the process of comparing an unknown quantity to a widely accepted standard quantity called a unit. This ensures that results are consistent and reproducible regardless of who performs the measurement.",
+          "keyConcepts": [
+            "Comparison",
+            "Standard unit",
+            "Consistency"
+          ],
+          "guidanceHint": "Expected answer: Measurement is the process of comparing an unknown quantity to a widely accepted standard quantity called a unit. This ensures that results are consistent and reproducible regardless of who performs the measurement.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-9",
+          "type": "mcq",
+          "topic": "International System of Units",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the SI unit for electric current?",
+          "options": [
+            "Volt",
+            "Ampere",
+            "Coulomb",
+            "Watt"
+          ],
+          "correct": "Ampere",
+          "explanation": "The Ampere is the SI base unit for electric current."
+        },
+        {
+          "id": "ai-mcq-10",
+          "type": "mcq",
+          "topic": "International System of Units",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which SI prefix represents 10 to the power of 3?",
+          "options": [
+            "Milli",
+            "Centi",
+            "Kilo",
+            "Mega"
+          ],
+          "correct": "Kilo",
+          "explanation": "The prefix 'kilo' denotes a factor of 1000, or 10³."
+        },
+        {
+          "id": "ai-mcq-11",
+          "type": "mcq",
+          "topic": "International System of Units",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "Which of the following is a derived SI unit?",
+          "options": [
+            "Metre",
+            "Kilogram",
+            "Second",
+            "Newton"
+          ],
+          "correct": "Newton",
+          "explanation": "The Newton is a derived unit (kg·m/s²) formed from base SI units."
+        },
+        {
+          "id": "ai-written-12",
+          "type": "written",
+          "topic": "International System of Units",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 3,
+          "prompt": "Why are SI prefixes used in scientific measurements?",
+          "referenceAnswer": "SI prefixes are used to represent multiples and submultiples of units, making very large or very small numbers easier to read and write. For example, using 'millimetre' instead of 0.001 metres simplifies communication.",
+          "keyConcepts": [
+            "Multiples and submultiples",
+            "Convenience",
+            "Powers of ten"
+          ],
+          "guidanceHint": "Expected answer: SI prefixes are used to represent multiples and submultiples of units, making very large or very small numbers easier to read and write. For example, using 'millimetre' instead of 0.001 metres simplifies communication.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-13",
+          "type": "mcq",
+          "topic": "Scientific Notation",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the correct format for scientific notation?",
+          "options": [
+            "a × 10ⁿ where 1 ≤ a < 10",
+            "a × 10ⁿ where 0 < a < 1",
+            "a × 10ⁿ where a > 10",
+            "a × 10ⁿ where a is any integer"
+          ],
+          "correct": "a × 10ⁿ where 1 ≤ a < 10",
+          "explanation": "Scientific notation requires the coefficient 'a' to be at least 1 but less than 10."
+        },
+        {
+          "id": "ai-mcq-14",
+          "type": "mcq",
+          "topic": "Scientific Notation",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "Express 0.0005 in scientific notation.",
+          "options": [
+            "5 × 10⁻³",
+            "5 × 10⁻⁴",
+            "0.5 × 10⁻³",
+            "50 × 10⁻⁵"
+          ],
+          "correct": "5 × 10⁻⁴",
+          "explanation": "Moving the decimal point 4 places to the right results in 5 × 10⁻⁴."
+        },
+        {
+          "id": "ai-mcq-15",
+          "type": "mcq",
+          "topic": "Scientific Notation",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "Why is scientific notation preferred for very large numbers?",
+          "options": [
+            "It makes numbers look smaller",
+            "It simplifies calculations and reduces errors",
+            "It changes the value of the number",
+            "It is required for all physics problems"
+          ],
+          "correct": "It simplifies calculations and reduces errors",
+          "explanation": "Scientific notation uses powers of ten to handle extreme scales efficiently, minimizing errors during arithmetic operations."
+        },
+        {
+          "id": "ai-written-16",
+          "type": "written",
+          "topic": "Scientific Notation",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 3,
+          "prompt": "Convert the number 300,000,000 into scientific notation and explain the rule for the exponent.",
+          "referenceAnswer": "The number is written as 3.0 × 10⁸. The exponent is positive because the decimal point was moved to the left, and it represents the number of places the decimal was shifted to maintain a coefficient between 1 and 10.",
+          "keyConcepts": [
+            "Coefficient rule",
+            "Decimal shift",
+            "Positive exponent"
+          ],
+          "guidanceHint": "Expected answer: The number is written as 3.0 × 10⁸. The exponent is positive because the decimal point was moved to the left, and it represents the number of places the decimal was shifted to maintain a coefficient between 1 and 10.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-17",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the least count of a standard metre rule?",
+          "options": [
+            "0.1 mm",
+            "1 mm",
+            "0.01 mm",
+            "1 cm"
+          ],
+          "correct": "1 mm",
+          "explanation": "The smallest division on a standard metre rule is 1 mm, which defines its least count."
+        },
+        {
+          "id": "ai-mcq-18",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which instrument is most suitable for measuring the thickness of a thin wire?",
+          "options": [
+            "Metre rule",
+            "Measuring tape",
+            "Vernier Callipers",
+            "Screw gauge"
+          ],
+          "correct": "Screw gauge",
+          "explanation": "A screw gauge is designed for high-precision measurements of very small thicknesses, such as wire diameter."
+        },
+        {
+          "id": "ai-mcq-19",
+          "type": "mcq",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "What is parallax error in the context of using a metre rule?",
+          "options": [
+            "Error due to the ruler being bent",
+            "Error due to viewing the scale from an angle",
+            "Error due to the ruler being too short",
+            "Error due to incorrect zeroing"
+          ],
+          "correct": "Error due to viewing the scale from an angle",
+          "explanation": "Parallax error occurs when the observer's eye is not directly above the reading point, causing an inaccurate measurement."
+        },
+        {
+          "id": "ai-written-20",
+          "type": "written",
+          "topic": "Length Measuring Instruments",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 3,
+          "prompt": "Describe the function of the vernier scale in Vernier Callipers.",
+          "referenceAnswer": "The vernier scale allows for measurements more precise than the main scale by providing a sliding scale that divides the smallest main scale division into smaller increments, typically allowing for 0.1 mm precision.",
+          "keyConcepts": [
+            "Sliding scale",
+            "Increased precision",
+            "Fractional measurement"
+          ],
+          "guidanceHint": "Expected answer: The vernier scale allows for measurements more precise than the main scale by providing a sliding scale that divides the smallest main scale division into smaller increments, typically allowing for 0.1 mm precision.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-21",
+          "type": "mcq",
+          "topic": "Mass Measuring Instruments",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the physical definition of mass?",
+          "options": [
+            "The force of gravity on an object",
+            "The amount of matter in an object",
+            "The weight of an object in a vacuum",
+            "The density of an object"
+          ],
+          "correct": "The amount of matter in an object",
+          "explanation": "Mass is a measure of the quantity of matter in a body and is constant regardless of location."
+        },
+        {
+          "id": "ai-mcq-22",
+          "type": "mcq",
+          "topic": "Mass Measuring Instruments",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "How does weight differ from mass?",
+          "options": [
+            "Weight is constant, mass changes",
+            "Weight is a force, mass is matter",
+            "Weight is measured in kg, mass in Newtons",
+            "They are identical in physics"
+          ],
+          "correct": "Weight is a force, mass is matter",
+          "explanation": "Weight is the gravitational force acting on an object (W=mg), while mass is the amount of matter."
+        },
+        {
+          "id": "ai-mcq-23",
+          "type": "mcq",
+          "topic": "Mass Measuring Instruments",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "What is the principle behind a physical balance?",
+          "options": [
+            "Electromagnetic force",
+            "Principle of levers",
+            "Spring compression",
+            "Displacement of fluid"
+          ],
+          "correct": "Principle of levers",
+          "explanation": "A physical balance compares an unknown mass to known standard masses using a beam balanced on a fulcrum."
+        },
+        {
+          "id": "ai-written-24",
+          "type": "written",
+          "topic": "Mass Measuring Instruments",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3,
+          "prompt": "Why does an object's weight change on the Moon while its mass remains constant?",
+          "referenceAnswer": "Mass is an intrinsic property representing the amount of matter, which does not change with location. Weight is the force of gravity acting on that mass; since the Moon's gravity is weaker than Earth's, the weight decreases.",
+          "keyConcepts": [
+            "Intrinsic property",
+            "Gravitational force",
+            "Constant mass"
+          ],
+          "guidanceHint": "Expected answer: Mass is an intrinsic property representing the amount of matter, which does not change with location. Weight is the force of gravity acting on that mass; since the Moon's gravity is weaker than Earth's, the weight decreases.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-25",
+          "type": "mcq",
+          "topic": "Time Measuring Instruments",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the typical least count of a mechanical stopwatch?",
+          "options": [
+            "0.01 s",
+            "0.1 s",
+            "1 s",
+            "0.5 s"
+          ],
+          "correct": "0.1 s",
+          "explanation": "Mechanical stopwatches typically have a least count of 0.1 seconds."
+        },
+        {
+          "id": "ai-mcq-26",
+          "type": "mcq",
+          "topic": "Time Measuring Instruments",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the primary advantage of a digital stopwatch over a mechanical one?",
+          "options": [
+            "It is cheaper",
+            "It is more precise",
+            "It does not require batteries",
+            "It is easier to hold"
+          ],
+          "correct": "It is more precise",
+          "explanation": "Digital stopwatches use electronic oscillators to achieve higher precision, often up to 0.01 seconds."
+        },
+        {
+          "id": "ai-mcq-27",
+          "type": "mcq",
+          "topic": "Time Measuring Instruments",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "Which instrument is best for measuring the period of a pendulum?",
+          "options": [
+            "Metre rule",
+            "Digital stopwatch",
+            "Physical balance",
+            "Measuring cylinder"
+          ],
+          "correct": "Digital stopwatch",
+          "explanation": "A digital stopwatch provides the necessary precision to time rapid, repeating intervals like pendulum oscillations."
+        },
+        {
+          "id": "ai-written-28",
+          "type": "written",
+          "topic": "Time Measuring Instruments",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3,
+          "prompt": "How does reaction time affect the accuracy of using a manual stopwatch?",
+          "referenceAnswer": "Human reaction time introduces a delay between observing an event and pressing the button to start or stop the watch. This creates a random error that limits the accuracy of the measurement.",
+          "keyConcepts": [
+            "Reaction time",
+            "Human error",
+            "Measurement accuracy"
+          ],
+          "guidanceHint": "Expected answer: Human reaction time introduces a delay between observing an event and pressing the button to start or stop the watch. This creates a random error that limits the accuracy of the measurement.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-29",
+          "type": "mcq",
+          "topic": "Volume Measuring Instruments",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the purpose of a displacement can?",
+          "options": [
+            "To measure the mass of a liquid",
+            "To measure the volume of an irregular solid",
+            "To measure the density of a gas",
+            "To measure the temperature of water"
+          ],
+          "correct": "To measure the volume of an irregular solid",
+          "explanation": "A displacement can measures the volume of an irregular solid by collecting the water it displaces."
+        },
+        {
+          "id": "ai-mcq-30",
+          "type": "mcq",
+          "topic": "Volume Measuring Instruments",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "How should a reading be taken on a measuring cylinder to avoid error?",
+          "options": [
+            "From above the liquid surface",
+            "From below the cylinder",
+            "With the eye level with the meniscus",
+            "At an angle to the scale"
+          ],
+          "correct": "With the eye level with the meniscus",
+          "explanation": "To avoid parallax error, the eye must be at the same level as the meniscus of the liquid."
+        },
+        {
+          "id": "ai-mcq-31",
+          "type": "mcq",
+          "topic": "Volume Measuring Instruments",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "If a stone is submerged in a displacement can, what is the volume of the displaced water equal to?",
+          "options": [
+            "The mass of the stone",
+            "The density of the stone",
+            "The volume of the stone",
+            "The surface area of the stone"
+          ],
+          "correct": "The volume of the stone",
+          "explanation": "According to Archimedes' principle, the volume of the displaced water is equal to the volume of the submerged object."
+        },
+        {
+          "id": "ai-written-32",
+          "type": "written",
+          "topic": "Volume Measuring Instruments",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3,
+          "prompt": "Explain the difference between reading a concave and a convex meniscus.",
+          "referenceAnswer": "For a concave meniscus (like water), the reading is taken at the bottom edge. For a convex meniscus (like mercury), the reading is taken at the top edge to ensure accuracy.",
+          "keyConcepts": [
+            "Concave meniscus",
+            "Convex meniscus",
+            "Reading point"
+          ],
+          "guidanceHint": "Expected answer: For a concave meniscus (like water), the reading is taken at the bottom edge. For a convex meniscus (like mercury), the reading is taken at the top edge to ensure accuracy.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-33",
+          "type": "mcq",
+          "topic": "Errors in Measurements",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is a systematic error?",
+          "options": [
+            "An error caused by the observer's mood",
+            "A consistent error due to faulty equipment",
+            "An unpredictable variation in data",
+            "An error caused by reading from an angle"
+          ],
+          "correct": "A consistent error due to faulty equipment",
+          "explanation": "Systematic errors are repeatable errors caused by flawed instruments or experimental design."
+        },
+        {
+          "id": "ai-mcq-34",
+          "type": "mcq",
+          "topic": "Errors in Measurements",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "Which of the following is an example of a human error?",
+          "options": [
+            "Zero-error on a balance",
+            "Parallax error",
+            "Fluctuating room temperature",
+            "Instrument calibration drift"
+          ],
+          "correct": "Parallax error",
+          "explanation": "Parallax error is a human error caused by incorrect viewing of an instrument's scale."
+        },
+        {
+          "id": "ai-mcq-35",
+          "type": "mcq",
+          "topic": "Errors in Measurements",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 1,
+          "prompt": "How can random errors be minimized?",
+          "options": [
+            "By using a better instrument",
+            "By taking multiple readings and averaging them",
+            "By ignoring the outliers",
+            "By calibrating the instrument once"
+          ],
+          "correct": "By taking multiple readings and averaging them",
+          "explanation": "Random errors are unpredictable, so averaging multiple measurements helps cancel out the variations."
+        },
+        {
+          "id": "ai-written-36",
+          "type": "written",
+          "topic": "Errors in Measurements",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 3,
+          "prompt": "Distinguish between systematic and random errors.",
+          "referenceAnswer": "Systematic errors are consistent and repeatable, often due to faulty equipment like a zero-error. Random errors are unpredictable variations that occur due to environmental factors or observer limitations, which can be reduced by averaging.",
+          "keyConcepts": [
+            "Consistency",
+            "Predictability",
+            "Reduction methods"
+          ],
+          "guidanceHint": "Expected answer: Systematic errors are consistent and repeatable, often due to faulty equipment like a zero-error. Random errors are unpredictable variations that occur due to environmental factors or observer limitations, which can be reduced by averaging.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-37",
+          "type": "mcq",
+          "topic": "Uncertainty in a Measurement",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What do significant figures represent in a measurement?",
+          "options": [
+            "The total number of digits",
+            "The precision of the measurement",
+            "The cost of the instrument",
+            "The number of times a test was run"
+          ],
+          "correct": "The precision of the measurement",
+          "explanation": "Significant figures include all certain digits plus one estimated digit, indicating the precision of the measurement."
+        },
+        {
+          "id": "ai-mcq-38",
+          "type": "mcq",
+          "topic": "Uncertainty in a Measurement",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What does the uncertainty of an instrument typically correspond to?",
+          "options": [
+            "The total range of the scale",
+            "The smallest division on the scale",
+            "The average of all measurements",
+            "The number of digits in the reading"
+          ],
+          "correct": "The smallest division on the scale",
+          "explanation": "The uncertainty is often related to the smallest division on the instrument's scale, representing the limit of accuracy."
+        },
+        {
+          "id": "ai-mcq-39",
+          "type": "mcq",
+          "topic": "Uncertainty in a Measurement",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "If a ruler has 1 mm markings, what is the uncertainty of a measurement of 12.4 cm?",
+          "options": [
+            "± 0.1 cm",
+            "± 1 cm",
+            "± 0.01 cm",
+            "± 0.5 cm"
+          ],
+          "correct": "± 0.1 cm",
+          "explanation": "Since 1 mm equals 0.1 cm, the uncertainty is ± 0.1 cm."
+        },
+        {
+          "id": "ai-written-40",
+          "type": "written",
+          "topic": "Uncertainty in a Measurement",
+          "bloom": "Analyze",
+          "difficulty": "Hard",
+          "marks": 3,
+          "prompt": "Why is it important to consider significant figures in calculations?",
+          "referenceAnswer": "Significant figures ensure that the final result of a calculation is not more precise than the least precise measurement used. This prevents false claims of accuracy in scientific reporting.",
+          "keyConcepts": [
+            "Precision",
+            "Least precise measurement",
+            "Scientific reporting"
+          ],
+          "guidanceHint": "Expected answer: Significant figures ensure that the final result of a calculation is not more precise than the least precise measurement used. This prevents false claims of accuracy in scientific reporting.",
+          "correct": null
+        },
+        {
+          "id": "ai-mcq-41",
+          "type": "mcq",
+          "topic": "Precision and Accuracy",
+          "bloom": "Remember",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What is the difference between precision and accuracy?",
+          "options": [
+            "They mean the same thing",
+            "Accuracy is closeness to true value; precision is consistency",
+            "Precision is closeness to true value; accuracy is consistency",
+            "Accuracy is about speed; precision is about cost"
+          ],
+          "correct": "Accuracy is closeness to true value; precision is consistency",
+          "explanation": "Accuracy measures how close a value is to the true value, while precision measures the consistency of multiple readings."
+        },
+        {
+          "id": "ai-mcq-42",
+          "type": "mcq",
+          "topic": "Precision and Accuracy",
+          "bloom": "Understand",
+          "difficulty": "Easy",
+          "marks": 1,
+          "prompt": "What does it mean if a measurement is precise but not accurate?",
+          "options": [
+            "The instrument is broken",
+            "The readings are consistent but far from the true value",
+            "The readings are scattered but close to the true value",
+            "The observer made a mistake"
+          ],
+          "correct": "The readings are consistent but far from the true value",
+          "explanation": "High precision means the results are repeatable, but a systematic error can keep them away from the true value."
+        },
+        {
+          "id": "ai-mcq-43",
+          "type": "mcq",
+          "topic": "Precision and Accuracy",
+          "bloom": "Apply",
+          "difficulty": "Medium",
+          "marks": 1,
+          "prompt": "If a calculation yields 12.3456 and the data is precise to two decimal places, how should it be rounded?",
+          "options": [
+            "12.3",
+            "12.34",
+            "12.35",
+            "12.4"
+          ],
+          "correct": "12.35",
+          "explanation": "Rounding to two decimal places based on the precision of the data gives 12.35."
+        },
+        {
+          "id": "ai-written-44",
+          "type": "written",
+          "topic": "Precision and Accuracy",
+          "bloom": "Evaluate",
+          "difficulty": "Hard",
+          "marks": 3,
+          "prompt": "How can you achieve both high precision and high accuracy in an experiment?",
+          "referenceAnswer": "High precision is achieved by minimizing random errors through repeated measurements, while high accuracy is achieved by minimizing systematic errors through proper calibration and experimental design.",
+          "keyConcepts": [
+            "Random error reduction",
+            "Systematic error reduction",
+            "Calibration"
+          ],
+          "guidanceHint": "Expected answer: High precision is achieved by minimizing random errors through repeated measurements, while high accuracy is achieved by minimizing systematic errors through proper calibration and experimental design.",
+          "correct": null
+        }
+      ],
+      "createdAt": "2026-12-06T09:44:02.949Z",
+      "materialType": "Scanned PDF (OCR)",
+      "materialPages": 27,
+      "materialFiles": [
+        {
+          "name": "9th Physics Chapter 1.pdf",
+          "type": "Scanned PDF (OCR)",
+          "pages": 27
+        }
+      ],
+      "analysisSource": "Gemini",
+      "analysisNotice": "",
+      "generationNotice": "Questions use the selected topics plus outside subject knowledge collected for those topics.",
+      "documentId": "3fd7d954-d350-40e3-aeac-1dab4dae8ed4",
+      "jobId": "0410cd94-2b2e-4cf2-86bb-b22d2034bddb",
+      "questionPlan": {
+        "topic-0": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-1": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-2": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-3": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-4": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-5": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-6": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-7": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-8": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-9": {
+          "mcq": 3,
+          "written": 1
+        },
+        "topic-10": {
+          "mcq": 3,
+          "written": 1
+        }
+      },
+      "updatedAt": "2026-12-06T10:19:30.628Z",
+      "questionSource": "Gemini AI",
+      "launchedAt": "2026-12-06T10:06:06.180Z"
+    },
+    {
       "id": "F524A244",
       "title": "9th Physics Chapter 1",
       "materialName": "9th Physics Chapter 1.pdf",
@@ -2448,6 +3494,216 @@
   ],
   "attempts": [
     {
+      "name": "Fareed",
+      "email": "fareedzubair123@gmail.com",
+      "startedAt": "2026-12-06T10:09:19.772Z",
+      "id": "26b82866-3a30-4335-8d5d-4e0bbe802fee",
+      "quizId": "0F7112E6",
+      "answers": {
+        "ai-mcq-1": "Temperature",
+        "ai-mcq-2": "Magnitude and direction",
+        "ai-mcq-3": "They lack a standard unit of measurement",
+        "ai-written-4": "Hssisusyhsuusuushhgeggggs",
+        "ai-mcq-5": "Mass",
+        "ai-mcq-6": "It is formed by combining base quantities",
+        "ai-mcq-7": "Electric current",
+        "ai-written-8": "Suusiisushshhhss",
+        "ai-mcq-9": "Volt",
+        "ai-mcq-10": "Centi",
+        "ai-mcq-11": "Second",
+        "ai-written-12": "Jssisisjshhshhsushheygs",
+        "ai-mcq-13": "a × 10ⁿ where a is any integer",
+        "ai-mcq-14": "0.5 × 10⁻³",
+        "ai-mcq-15": "It changes the value of the number",
+        "ai-written-16": "Jssissisjsuuhhs",
+        "ai-mcq-17": "1 cm",
+        "ai-mcq-18": "Vernier Callipers",
+        "ai-mcq-19": "Error due to incorrect zeroing",
+        "ai-written-20": "Usisiieuusuusuuueys",
+        "ai-mcq-21": "The weight of an object in a vacuum",
+        "ai-mcq-22": "Weight is measured in kg, mass in Newtons",
+        "ai-mcq-23": "Spring compression",
+        "ai-written-24": "Jsisisjjshjshhsuuus",
+        "ai-mcq-25": "0.1 s",
+        "ai-mcq-26": "It is more precise",
+        "ai-mcq-27": "Digital stopwatch",
+        "ai-written-28": "Jsisiisjshsuhsusyys",
+        "ai-mcq-29": "To measure the volume of an irregular solid",
+        "ai-mcq-30": "With the eye level with the meniscus",
+        "ai-mcq-31": "The volume of the stone",
+        "ai-written-32": "Jsiisjsjshsuhshhshhhge",
+        "ai-mcq-33": "A consistent error due to faulty equipment",
+        "ai-mcq-34": "Fluctuating room temperature",
+        "ai-mcq-35": "By ignoring the outliers",
+        "ai-written-36": "Jsiisjjsjjsusuuwhhshwhyye",
+        "ai-mcq-37": "The cost of the instrument",
+        "ai-mcq-38": "The average of all measurements",
+        "ai-mcq-39": "± 1 cm",
+        "ai-written-40": "Jsiisiisjjsjjsuuyw",
+        "ai-mcq-41": "Accuracy is closeness to true value; precision is consistency",
+        "ai-mcq-42": "The readings are scattered but close to the true value",
+        "ai-mcq-43": "12.35",
+        "ai-written-44": "Jsiisiisjjsuusuisuususuuwhyys"
+      },
+      "status": "submitted",
+      "completedAt": "2026-12-06T10:10:51.761Z",
+      "score": 20,
+      "earnedMarks": 13,
+      "totalMarks": 66,
+      "mcqCorrect": 13,
+      "mcqTotal": 33,
+      "writtenScore": 0,
+      "writtenGrading": [
+        {
+          "questionId": "ai-written-4",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Measurability",
+            "Magnitude and unit",
+            "Subjectivity"
+          ],
+          "referenceAnswer": "Physical quantities are measurable properties of matter or energy that can be expressed with a magnitude and a unit, such as length or time. Non-physical quantities are abstract concepts or subjective experiences, such as beauty or wisdom, which cannot be measured using standard instruments.",
+          "feedback": "The response is unintelligible and does not address the question regarding physical and non-physical quantities."
+        },
+        {
+          "questionId": "ai-written-8",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Comparison",
+            "Standard unit",
+            "Consistency"
+          ],
+          "referenceAnswer": "Measurement is the process of comparing an unknown quantity to a widely accepted standard quantity called a unit. This ensures that results are consistent and reproducible regardless of who performs the measurement.",
+          "feedback": "The response is unintelligible and fails to explain the measurement process."
+        },
+        {
+          "questionId": "ai-written-12",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Multiples and submultiples",
+            "Convenience",
+            "Powers of ten"
+          ],
+          "referenceAnswer": "SI prefixes are used to represent multiples and submultiples of units, making very large or very small numbers easier to read and write. For example, using 'millimetre' instead of 0.001 metres simplifies communication.",
+          "feedback": "The response is unintelligible and does not explain the purpose of SI prefixes."
+        },
+        {
+          "questionId": "ai-written-16",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Coefficient rule",
+            "Decimal shift",
+            "Positive exponent"
+          ],
+          "referenceAnswer": "The number is written as 3.0 × 10⁸. The exponent is positive because the decimal point was moved to the left, and it represents the number of places the decimal was shifted to maintain a coefficient between 1 and 10.",
+          "feedback": "The response is unintelligible and does not provide the scientific notation or the required explanation."
+        },
+        {
+          "questionId": "ai-written-20",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Sliding scale",
+            "Increased precision",
+            "Fractional measurement"
+          ],
+          "referenceAnswer": "The vernier scale allows for measurements more precise than the main scale by providing a sliding scale that divides the smallest main scale division into smaller increments, typically allowing for 0.1 mm precision.",
+          "feedback": "The response is unintelligible and does not describe the function of a vernier scale."
+        },
+        {
+          "questionId": "ai-written-24",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Intrinsic property",
+            "Gravitational force",
+            "Constant mass"
+          ],
+          "referenceAnswer": "Mass is an intrinsic property representing the amount of matter, which does not change with location. Weight is the force of gravity acting on that mass; since the Moon's gravity is weaker than Earth's, the weight decreases.",
+          "feedback": "The response is unintelligible and does not address the difference between mass and weight."
+        },
+        {
+          "questionId": "ai-written-28",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Reaction time",
+            "Human error",
+            "Measurement accuracy"
+          ],
+          "referenceAnswer": "Human reaction time introduces a delay between observing an event and pressing the button to start or stop the watch. This creates a random error that limits the accuracy of the measurement.",
+          "feedback": "The response is unintelligible and does not explain the impact of reaction time on measurements."
+        },
+        {
+          "questionId": "ai-written-32",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Concave meniscus",
+            "Convex meniscus",
+            "Reading point"
+          ],
+          "referenceAnswer": "For a concave meniscus (like water), the reading is taken at the bottom edge. For a convex meniscus (like mercury), the reading is taken at the top edge to ensure accuracy.",
+          "feedback": "The response is unintelligible and does not explain how to read a meniscus."
+        },
+        {
+          "questionId": "ai-written-36",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Consistency",
+            "Predictability",
+            "Reduction methods"
+          ],
+          "referenceAnswer": "Systematic errors are consistent and repeatable, often due to faulty equipment like a zero-error. Random errors are unpredictable variations that occur due to environmental factors or observer limitations, which can be reduced by averaging.",
+          "feedback": "The response is unintelligible and does not distinguish between systematic and random errors."
+        },
+        {
+          "questionId": "ai-written-40",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Precision",
+            "Least precise measurement",
+            "Scientific reporting"
+          ],
+          "referenceAnswer": "Significant figures ensure that the final result of a calculation is not more precise than the least precise measurement used. This prevents false claims of accuracy in scientific reporting.",
+          "feedback": "The response is unintelligible and does not explain the importance of significant figures."
+        },
+        {
+          "questionId": "ai-written-44",
+          "similarity": 0,
+          "matchedConcepts": [],
+          "missingConcepts": [
+            "Random error reduction",
+            "Systematic error reduction",
+            "Calibration"
+          ],
+          "referenceAnswer": "High precision is achieved by minimizing random errors through repeated measurements, while high accuracy is achieved by minimizing systematic errors through proper calibration and experimental design.",
+          "feedback": "The response is unintelligible and does not explain how to achieve precision and accuracy."
+        }
+      ],
+      "feedback": "MCQs: 13/33 correct · Written concept match: 0%",
+      "updatedAt": "2026-12-06T10:11:03.175Z"
+    },
+    {
+      "name": "Fareed",
+      "email": "fareedzubair125@gmail.com",
+      "startedAt": "2026-12-06T10:08:16.999Z",
+      "id": "f9c7369f-f55d-4369-a528-247a8ddceefc",
+      "quizId": "0F7112E6",
+      "answers": {},
+      "status": "terminated",
+      "completedAt": "2026-12-06T10:08:28.886Z",
+      "securityViolation": true,
+      "terminationReason": "The quiz ended because fullscreen mode was exited.",
+      "updatedAt": "2026-12-06T10:08:33.619Z"
+    },
+    {
       "id": "f2e3a23d-3351-4033-923b-76add3245f57",
       "name": "Isra Rauf",
       "email": "israrauf2@gmail.com",
@@ -2714,6 +3970,455 @@
     }
   ],
   "documents": [
+    {
+      "id": "3fd7d954-d350-40e3-aeac-1dab4dae8ed4",
+      "jobId": "0410cd94-2b2e-4cf2-86bb-b22d2034bddb",
+      "originalName": "9th Physics Chapter 1.pdf",
+      "mimeType": "application/pdf",
+      "size": 6633420,
+      "storagePath": "C:\\Users\\RAYZEEN-BEAST\\Desktop\\RLK_Quiz-project\\server\\uploads\\1796551489184-9th_Physics_Chapter_1.pdf",
+      "status": "completed",
+      "createdAt": "2026-12-06T10:05:06.944Z",
+      "updatedAt": "2026-12-06T10:05:50.763Z",
+      "extraction": {
+        "format": "PDF",
+        "textLength": 41944,
+        "needsOcr": false
+      },
+      "analysis": {
+        "topics": [
+          {
+            "id": "topic-0",
+            "title": "Physical and Non-Physical Quantities",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-0-sub-0",
+                "title": "Physical quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-0-sub-1",
+                "title": "Non-physical quantities",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-1",
+            "title": "Base and Derived Physical Quantities",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-1-sub-0",
+                "title": "Base quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-1",
+                "title": "Derived physical quantities",
+                "selected": true
+              },
+              {
+                "id": "topic-1-sub-2",
+                "title": "Measurement process",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-2",
+            "title": "International System of Units",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-2-sub-0",
+                "title": "SI base units",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-1",
+                "title": "Derived units",
+                "selected": true
+              },
+              {
+                "id": "topic-2-sub-2",
+                "title": "SI prefixes",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-3",
+            "title": "Scientific Notation",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-3-sub-0",
+                "title": "Representing large and small numbers",
+                "selected": true
+              },
+              {
+                "id": "topic-3-sub-1",
+                "title": "Powers of ten",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-4",
+            "title": "Length Measuring Instruments",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-4-sub-0",
+                "title": "Metre rule",
+                "selected": true
+              },
+              {
+                "id": "topic-4-sub-1",
+                "title": "Measuring tape",
+                "selected": true
+              },
+              {
+                "id": "topic-4-sub-2",
+                "title": "Vernier Callipers",
+                "selected": true
+              },
+              {
+                "id": "topic-4-sub-3",
+                "title": "Screw gauge",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-5",
+            "title": "Mass Measuring Instruments",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-5-sub-0",
+                "title": "Physical balance",
+                "selected": true
+              },
+              {
+                "id": "topic-5-sub-1",
+                "title": "Mass versus weight",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-6",
+            "title": "Time Measuring Instruments",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-6-sub-0",
+                "title": "Mechanical stopwatch",
+                "selected": true
+              },
+              {
+                "id": "topic-6-sub-1",
+                "title": "Digital stopwatch",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-7",
+            "title": "Volume Measuring Instruments",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-7-sub-0",
+                "title": "Measuring cylinder",
+                "selected": true
+              },
+              {
+                "id": "topic-7-sub-1",
+                "title": "Displacement can",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-8",
+            "title": "Errors in Measurements",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-8-sub-0",
+                "title": "Human errors",
+                "selected": true
+              },
+              {
+                "id": "topic-8-sub-1",
+                "title": "Systematic errors",
+                "selected": true
+              },
+              {
+                "id": "topic-8-sub-2",
+                "title": "Random errors",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-9",
+            "title": "Uncertainty in a Measurement",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-9-sub-0",
+                "title": "Limits of accuracy",
+                "selected": true
+              },
+              {
+                "id": "topic-9-sub-1",
+                "title": "Significant figures",
+                "selected": true
+              }
+            ]
+          },
+          {
+            "id": "topic-10",
+            "title": "Precision and Accuracy",
+            "selected": true,
+            "subtopics": [
+              {
+                "id": "topic-10-sub-0",
+                "title": "Distinction between precision and accuracy",
+                "selected": true
+              },
+              {
+                "id": "topic-10-sub-1",
+                "title": "Rounding off numbers",
+                "selected": true
+              }
+            ]
+          }
+        ],
+        "source": "gemini",
+        "needsReview": false
+      },
+      "topics": [
+        {
+          "id": "topic-0",
+          "title": "Physical and Non-Physical Quantities",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-0-sub-0",
+              "title": "Physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-0-sub-1",
+              "title": "Non-physical quantities",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-1",
+          "title": "Base and Derived Physical Quantities",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-1-sub-0",
+              "title": "Base quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-1",
+              "title": "Derived physical quantities",
+              "selected": true
+            },
+            {
+              "id": "topic-1-sub-2",
+              "title": "Measurement process",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-2",
+          "title": "International System of Units",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-2-sub-0",
+              "title": "SI base units",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-1",
+              "title": "Derived units",
+              "selected": true
+            },
+            {
+              "id": "topic-2-sub-2",
+              "title": "SI prefixes",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-3",
+          "title": "Scientific Notation",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-3-sub-0",
+              "title": "Representing large and small numbers",
+              "selected": true
+            },
+            {
+              "id": "topic-3-sub-1",
+              "title": "Powers of ten",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-4",
+          "title": "Length Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-4-sub-0",
+              "title": "Metre rule",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-1",
+              "title": "Measuring tape",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-2",
+              "title": "Vernier Callipers",
+              "selected": true
+            },
+            {
+              "id": "topic-4-sub-3",
+              "title": "Screw gauge",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-5",
+          "title": "Mass Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-5-sub-0",
+              "title": "Physical balance",
+              "selected": true
+            },
+            {
+              "id": "topic-5-sub-1",
+              "title": "Mass versus weight",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-6",
+          "title": "Time Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-6-sub-0",
+              "title": "Mechanical stopwatch",
+              "selected": true
+            },
+            {
+              "id": "topic-6-sub-1",
+              "title": "Digital stopwatch",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-7",
+          "title": "Volume Measuring Instruments",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-7-sub-0",
+              "title": "Measuring cylinder",
+              "selected": true
+            },
+            {
+              "id": "topic-7-sub-1",
+              "title": "Displacement can",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-8",
+          "title": "Errors in Measurements",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-8-sub-0",
+              "title": "Human errors",
+              "selected": true
+            },
+            {
+              "id": "topic-8-sub-1",
+              "title": "Systematic errors",
+              "selected": true
+            },
+            {
+              "id": "topic-8-sub-2",
+              "title": "Random errors",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-9",
+          "title": "Uncertainty in a Measurement",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-9-sub-0",
+              "title": "Limits of accuracy",
+              "selected": true
+            },
+            {
+              "id": "topic-9-sub-1",
+              "title": "Significant figures",
+              "selected": true
+            }
+          ]
+        },
+        {
+          "id": "topic-10",
+          "title": "Precision and Accuracy",
+          "selected": true,
+          "subtopics": [
+            {
+              "id": "topic-10-sub-0",
+              "title": "Distinction between precision and accuracy",
+              "selected": true
+            },
+            {
+              "id": "topic-10-sub-1",
+              "title": "Rounding off numbers",
+              "selected": true
+            }
+          ]
+        }
+      ],
+      "generatedCount": 44
+    },
     {
       "id": "c5f4c295-2954-4400-976a-9936cd2206b9",
       "jobId": "ed9d7525-8677-43d0-9a59-298794b2482e",
@@ -6511,6 +8216,14 @@
     }
   ],
   "jobs": [
+    {
+      "id": "0410cd94-2b2e-4cf2-86bb-b22d2034bddb",
+      "documentId": "3fd7d954-d350-40e3-aeac-1dab4dae8ed4",
+      "stage": "completed",
+      "progress": 100,
+      "updatedAt": "2026-12-06T10:05:50.771Z",
+      "message": "Generated and verified 44 questions."
+    },
     {
       "id": "ed9d7525-8677-43d0-9a59-298794b2482e",
       "documentId": "c5f4c295-2954-4400-976a-9936cd2206b9",

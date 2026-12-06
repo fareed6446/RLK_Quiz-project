@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildQuizQuestions } from '../lib/documents'
+import { api } from '../lib/api'
 import { getQuestionMinutes, getQuizTotalMinutes } from '../lib/storage'
 import { Icon } from './Icons'
 import { Brand, Button } from './Shared'
@@ -222,24 +223,99 @@ export function StudentResult({ result, name, questions, exit, publicMode }) {
   )
 }
 
-export function Student({ quiz, onComplete, exit, publicMode, loadError }) {
-  const questions = quiz.questions?.length ? quiz.questions : buildQuizQuestions(quiz)
+export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError }) {
+  const sourceQuestions = quiz.questions?.length ? quiz.questions : buildQuizQuestions(quiz)
+  const [orderedQuestions, setOrderedQuestions] = useState(sourceQuestions)
+  const questions = orderedQuestions
   const [joined, setJoined] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [rollNumber, setRollNumber] = useState('')
+  const [studentProfile, setStudentProfile] = useState(null)
+  const [verificationToken, setVerificationToken] = useState('')
+  const [verificationCode, setVerificationCode] = useState('')
+  const [verificationStage, setVerificationStage] = useState('roll')
+  const [verificationBusy, setVerificationBusy] = useState(false)
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState({})
   const [submitted, setSubmitted] = useState(false)
   const [result, setResult] = useState(null)
   const [submitError, setSubmitError] = useState('')
+  const [joinError, setJoinError] = useState('')
+  const [securityEnded, setSecurityEnded] = useState(false)
+  const [securityMessage, setSecurityMessage] = useState('')
   const [grading, setGrading] = useState(false)
   const current = questions[index]
   const [secondsLeft, setSecondsLeft] = useState(() => getQuestionMinutes(quiz, questions[0]) * 60)
 
   const answersRef = useRef(answers)
   const timeoutLockRef = useRef(false)
+  const attemptIdRef = useRef('')
+  const securityLockRef = useRef(false)
+  const fullscreenEnforcedRef = useRef(false)
   const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Live Quiz')
   const totalMinutes = getQuizTotalMinutes(quiz, questions)
+
+  const startClaimedQuiz = async token => {
+    const claimed = onStart
+      ? await onStart({ verificationToken: token, startedAt: new Date().toISOString() })
+      : { id: crypto.randomUUID() }
+    attemptIdRef.current = claimed.id
+    if (Array.isArray(claimed.questionOrder) && claimed.questionOrder.length) {
+      const byId = new Map(sourceQuestions.map(question => [question.id, question]))
+      setOrderedQuestions(claimed.questionOrder.map(id => byId.get(id)).filter(Boolean))
+    }
+    setJoined(true)
+    if (publicMode && document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+      try {
+        await document.documentElement.requestFullscreen()
+        fullscreenEnforcedRef.current = Boolean(document.fullscreenElement)
+      } catch {
+        fullscreenEnforcedRef.current = false
+      }
+    }
+  }
+
+  const lookupAndSendCode = async event => {
+    event.preventDefault()
+    if (!rollNumber.trim() || verificationBusy) return
+    setVerificationBusy(true)
+    setJoinError('')
+    try {
+      const lookup = await api.lookupStudent(quiz.id, rollNumber.trim())
+      setStudentProfile(lookup.student)
+      setName(lookup.student.name)
+      setEmail(lookup.student.email)
+      const delivery = await api.requestStudentCode(quiz.id, rollNumber.trim())
+      setVerificationToken(delivery.token)
+      setVerificationStage('code')
+    } catch (error) {
+      setJoinError(error.message || 'Could not verify this roll number.')
+    } finally {
+      setVerificationBusy(false)
+    }
+  }
+
+  const verifyAndStart = async event => {
+    event.preventDefault()
+    if (!verificationCode.trim() || verificationBusy) return
+    setVerificationBusy(true)
+    setJoinError('')
+    try {
+      const verified = await api.verifyStudentCode(quiz.id, {
+        token: verificationToken,
+        code: verificationCode.trim(),
+      })
+      setStudentProfile(verified.student)
+      setName(verified.student.name)
+      setEmail(verified.student.email)
+      await startClaimedQuiz(verified.verificationToken)
+    } catch (error) {
+      setJoinError(error.message || 'The verification code is invalid.')
+    } finally {
+      setVerificationBusy(false)
+    }
+  }
 
   const setAnswer = value => {
     setAnswers(items => {
@@ -254,7 +330,7 @@ export function Student({ quiz, onComplete, exit, publicMode, loadError }) {
     setGrading(true)
     setSubmitError('')
     const attempt = {
-      id: crypto.randomUUID(),
+      id: attemptIdRef.current || crypto.randomUUID(),
       name,
       email,
       completedAt: new Date().toISOString(),
@@ -270,6 +346,63 @@ export function Student({ quiz, onComplete, exit, publicMode, loadError }) {
     setSubmitted(true)
     setGrading(false)
   }, [email, grading, name, onComplete, submitted])
+
+  const terminateForSecurity = useCallback(reason => {
+    if (!publicMode || !joined || submitted || securityLockRef.current) return
+    securityLockRef.current = true
+    setSecurityMessage(reason)
+    setSecurityEnded(true)
+    void onComplete({
+      id: attemptIdRef.current || crypto.randomUUID(),
+      name,
+      email,
+      completedAt: new Date().toISOString(),
+      status: 'terminated',
+      securityViolation: true,
+      terminationReason: reason,
+      answers: answersRef.current,
+    })
+  }, [email, joined, name, onComplete, publicMode, submitted])
+
+  useEffect(() => {
+    if (!publicMode || !joined || submitted || securityEnded) return undefined
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        terminateForSecurity('The quiz ended because the quiz tab was hidden or another tab/window was opened.')
+      }
+    }
+    const handleBlur = () => {
+      if (document.visibilityState !== 'hidden') {
+        terminateForSecurity('The quiz ended because the quiz window lost focus.')
+      }
+    }
+    const handleFullscreenChange = () => {
+      if (fullscreenEnforcedRef.current && !document.fullscreenElement) {
+        terminateForSecurity('The quiz ended because fullscreen mode was exited.')
+      }
+    }
+    const handleKeyDown = event => {
+      const key = String(event.key || '').toLowerCase()
+      const browserShortcut = event.ctrlKey || event.metaKey || event.altKey
+      const restricted = key === 'escape' || key === 'f5' || key === 'f11' || (browserShortcut && ['l', 'r', 't', 'w', 'n'].includes(key))
+      if (restricted) {
+        event.preventDefault()
+        terminateForSecurity('The quiz ended because a browser navigation or window shortcut was used.')
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('blur', handleBlur)
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('blur', handleBlur)
+      document.removeEventListener('fullscreenchange', handleFullscreenChange)
+      window.removeEventListener('keydown', handleKeyDown, true)
+    }
+  }, [joined, publicMode, securityEnded, submitted, terminateForSecurity])
 
   useEffect(() => {
     timeoutLockRef.current = false
@@ -306,6 +439,22 @@ export function Student({ quiz, onComplete, exit, publicMode, loadError }) {
           </div>
           <h1>Evaluating your answers…</h1>
           <p>AI is comparing your conceptual responses with the textbook reference answers to compute your similarity score.</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (securityEnded) {
+    return (
+      <div className="student-wrap">
+        <div className="join-card" style={{ textAlign: 'center' }}>
+          <Brand />
+          <div className="empty-state-icon" style={{ margin: '26px auto 12px', background: 'var(--rose-soft)', color: 'var(--rose)' }}>
+            <Icon name="stop" size={22} />
+          </div>
+          <h1>Assessment ended</h1>
+          <p>{securityMessage}</p>
+          <p><strong>This attempt is locked and cannot be reopened.</strong> Contact your instructor if this happened by mistake.</p>
         </div>
       </div>
     )
@@ -371,49 +520,71 @@ export function Student({ quiz, onComplete, exit, publicMode, loadError }) {
           </div>
           <h1>{quizTitle}</h1>
           <p>Enter your name and school email to begin. Write conceptual answers in your own words — AI evaluates understanding.</p>
+          {joinError && (
+            <div className="notice-banner error" style={{ margin: '18px 0 0' }}>
+              <Icon name="alert" size={17} />
+              <span>{joinError}</span>
+            </div>
+          )}
 
           <div className="join-meta-pills">
             <span><Icon name="bank" size={14} /> {questions.length} questions</span>
             <span><Icon name="clock" size={14} /> {totalMinutes} min total</span>
           </div>
 
-          <form
-            className="join-form"
-            onSubmit={e => {
-              e.preventDefault()
-              if (name.trim() && email.trim() && questions.length) setJoined(true)
-            }}
-          >
-            <label className="field">
-              <span className="field-label">Full name</span>
-              <input
-                className="input"
-                value={name}
-                onChange={e => setName(e.target.value)}
-                placeholder="Enter your full name"
-                required
-              />
-            </label>
-            <label className="field">
-              <span className="field-label">School email</span>
-              <input
-                className="input"
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="you@school.edu"
-                required
-              />
-            </label>
-            <Button
-              type="submit"
-              className="primary lg full"
-              disabled={!name.trim() || !email.trim() || !questions.length}
+          {publicMode ? (
+            verificationStage === 'roll' ? (
+              <form className="join-form" onSubmit={lookupAndSendCode}>
+                <label className="field">
+                  <span className="field-label">Roll number</span>
+                  <input className="input" value={rollNumber} onChange={e => setRollNumber(e.target.value)} placeholder="Enter your roll number" required autoComplete="off" />
+                </label>
+                <Button type="submit" className="primary lg full" disabled={!rollNumber.trim() || verificationBusy || !questions.length}>
+                  {verificationBusy ? 'Checking student…' : 'Find my student record'}
+                  <Icon name="arrowRight" size={16} />
+                </Button>
+              </form>
+            ) : (
+              <form className="join-form" onSubmit={verifyAndStart}>
+                <div className="api-status-box">
+                  <div><span>Name</span><strong>{studentProfile?.name}</strong></div>
+                  <div><span>Email</span><strong>{studentProfile?.email}</strong></div>
+                  <div><span>Section</span><strong>{studentProfile?.section || '—'}</strong></div>
+                  <div><span>Department · Semester</span><strong>{studentProfile?.department} · {studentProfile?.semester}</strong></div>
+                </div>
+                <label className="field">
+                  <span className="field-label">Verification code sent to your email</span>
+                  <input className="input" value={verificationCode} onChange={e => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" inputMode="numeric" autoComplete="one-time-code" required />
+                </label>
+                <Button type="submit" className="primary lg full" disabled={verificationCode.length !== 6 || verificationBusy}>
+                  {verificationBusy ? 'Verifying…' : 'Verify & start assessment'}
+                  <Icon name="arrowRight" size={16} />
+                </Button>
+                <Button type="button" className="ghost full" onClick={() => { setVerificationStage('roll'); setVerificationCode(''); setJoinError('') }}>
+                  Use a different roll number
+                </Button>
+              </form>
+            )
+          ) : (
+            <form
+              className="join-form"
+              onSubmit={async e => {
+                e.preventDefault()
+                if (!name.trim() || !email.trim() || !questions.length) return
+                setJoinError('')
+                try {
+                  await startClaimedQuiz('')
+                } catch (error) {
+                  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+                  setJoinError(error.message || 'This quiz cannot be started.')
+                }
+              }}
             >
-              {questions.length ? 'Start assessment' : 'No questions available'}
-              <Icon name="arrowRight" size={16} />
-            </Button>
-          </form>
+              <label className="field"><span className="field-label">Full name</span><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Enter your full name" required /></label>
+              <label className="field"><span className="field-label">School email</span><input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@school.edu" required /></label>
+              <Button type="submit" className="primary lg full" disabled={!name.trim() || !email.trim() || !questions.length}>Start assessment <Icon name="arrowRight" size={16} /></Button>
+            </form>
+          )}
 
           <small className="join-footnote">By continuing, you confirm this submission represents your own work.</small>
         </div>

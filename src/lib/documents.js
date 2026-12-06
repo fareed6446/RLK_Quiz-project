@@ -517,7 +517,7 @@ export async function generateQuizQuestionsFromSource(quiz, sourceText) {
       documentId: quiz.documentId || '',
       title: quiz.title,
       topics,
-      text: sourceText.slice(0, 80000),
+      text: quiz.sourcePersisted ? '' : sourceText,
       questionPlan: quiz.questionPlan || {},
       level: 'mixed',
       levelMix: { easy: 30, medium: 30, hard: 40 },

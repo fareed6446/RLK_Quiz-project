@@ -1,0 +1,11 @@
+node_modules
+dist
+.git
+.idea
+.env
+.env.*
+server/uploads
+server/data/sources
+*.log
+tmp
+temp

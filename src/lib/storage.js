@@ -13,6 +13,7 @@ export function createEmptyQuiz() {
   writtenMarks: 3,
   level: 'mixed',
   levelMix: { easy: 30, medium: 30, hard: 40 },
+  audience: { department: '', session: '', semester: '' },
   status: 'draft',
   topics: [],
   questions: [],

@@ -165,7 +165,25 @@ export function Upload({ quiz, setQuiz, go }) {
       const data = await analyzeDocuments(fileList, handleProgress)
       setStoredSourceText(quiz.id, data.sourceText)
       handleProgress('Saving material to workspace…')
-      const pipeline = await api.uploadMaterial(quiz.id, first, data.sourceText, data.topics).catch(() => null)
+      const pipeline = await api.uploadMaterial(quiz.id, fileList, data.sourceText, data.topics).catch(() => null)
+      let serverDocument = null
+      if (pipeline?.job?.id) {
+        for (let attempt = 0; attempt < 90; attempt += 1) {
+          const job = await api.getJob(pipeline.job.id).catch(() => null)
+          if (!job) break
+          handleProgress(job.message || `Server pipeline: ${job.stage || 'processing'}…`)
+          if (job.stage === 'completed' || job.stage === 'needs_review' || job.stage === 'failed') {
+            serverDocument = pipeline.document?.id
+              ? await api.getDocument(pipeline.document.id).catch(() => null)
+              : null
+            break
+          }
+          await new Promise(resolve => window.setTimeout(resolve, 500))
+        }
+      }
+      const serverTopics = Array.isArray(serverDocument?.topics) && serverDocument.topics.length
+        ? serverDocument.topics
+        : data.topics
       const fallbackTitle = first.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
 
       setProgressPct(100)
@@ -181,12 +199,13 @@ export function Upload({ quiz, setQuiz, go }) {
         materialType: data.type,
         materialPages: data.pages,
         materialFiles: data.files || [],
-        topics: data.topics,
-        analysisSource: data.ai ? 'Gemini' : 'Document extraction',
-        analysisNotice: data.notice || '',
+        topics: serverTopics,
+        analysisSource: serverDocument?.analysis?.source === 'gemini' ? 'Gemini' : data.ai ? 'Gemini' : 'Document extraction',
+        analysisNotice: serverDocument?.analysis?.message || data.notice || '',
         generationNotice: '',
         documentId: pipeline?.document?.id || '',
         jobId: pipeline?.job?.id || '',
+        sourcePersisted: Boolean(serverDocument?.sourcePath || pipeline?.document?.sourcePath),
         questionPlan: {},
         questions: [],
         status: 'draft',
@@ -730,6 +749,11 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
   )
   const [notice, setNotice] = useState('')
   const [savedFlag, setSavedFlag] = useState(false)
+  const [directory, setDirectory] = useState([])
+
+  useEffect(() => {
+    api.getStudents().then(setDirectory).catch(() => setDirectory([]))
+  }, [])
 
   const updateQuestion = (id, fn) =>
     setQuestions(items => items.map(item => (item.id === id ? fn(item) : item)))
@@ -773,6 +797,11 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
   }
 
   const launch = () => {
+    const audience = quiz.audience || {}
+    if (!audience.department || !audience.session || !audience.semester) {
+      setNotice('Select a department, session, and semester before launching this quiz.')
+      return
+    }
     setQuiz(q => ({
       ...q,
       questions,
@@ -785,6 +814,12 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
 
   const totalMarks = questions.reduce((sum, q) => sum + Math.max(1, Number(q.marks) || 1), 0)
   const joinUrl = `${window.location.origin}/join/${quiz.id}`
+  const audience = quiz.audience || { department: '', session: '', semester: '' }
+  const optionsFor = field => [...new Set(directory.map(student => student[field]).filter(Boolean))].sort()
+  const setAudience = (field, value) => setQuiz(current => ({
+    ...current,
+    audience: { ...(current.audience || {}), [field]: value },
+  }))
 
   return (
     <>
@@ -805,7 +840,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
               End session
             </Button>
           )}
-          <Button onClick={launch} disabled={!questions.length}>
+          <Button onClick={launch} disabled={!questions.length || !audience.department || !audience.session || !audience.semester}>
             <Icon name="live" size={15} />
             {quiz.status === 'live' ? 'Update live session' : quiz.status === 'ended' ? 'Reopen live session' : 'Start live session'}
           </Button>
@@ -827,6 +862,27 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
           <span>{notice}</span>
         </div>
       )}
+
+      <section className="card card-padded" style={{ marginBottom: 22 }}>
+        <div className="settings-card-head">
+          <div>
+            <h2>Student audience</h2>
+            <p>Choose the department, academic session, and semester allowed to join this live quiz.</p>
+          </div>
+          <span className="count-pill">{directory.length} students in directory</span>
+        </div>
+        <div className="join-meta-pills" style={{ marginBottom: 0 }}>
+          {['department', 'session', 'semester'].map(field => (
+            <label className="field" key={field} style={{ flex: '1 1 220px' }}>
+              <span className="field-label">{field === 'department' ? 'Department' : field === 'session' ? 'Session' : 'Semester'}</span>
+              <input className="input" list={`audience-${field}`} value={audience[field] || ''} onChange={event => setAudience(field, event.target.value)} placeholder={`Select ${field}`} required />
+              <datalist id={`audience-${field}`}>
+                {optionsFor(field).map(option => <option key={option} value={option} />)}
+              </datalist>
+            </label>
+          ))}
+        </div>
+      </section>
 
       <div className="review-layout">
         <div>
@@ -982,7 +1038,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
         back={() => go(3)}
         next={launch}
         label={quiz.status === 'live' ? 'Open live dashboard' : 'Start live session'}
-        disabled={!questions.length}
+        disabled={!questions.length || !audience.department || !audience.session || !audience.semester}
       />
     </>
   )

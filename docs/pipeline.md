@@ -6,15 +6,18 @@ This project keeps the existing React/Vite + Node/Express architecture and imple
 
 ```text
 Teacher creates quiz
-  -> POST /api/quizzes/:quizId/material (multipart PDF/DOCX)
-  -> validate upload and persist Document + Job
-  -> extract native PDF text or DOCX paragraphs
+  -> POST /api/quizzes/:quizId/material (multipart multi-file upload)
+  -> validate every upload and persist Document + Job
+  -> persist the complete combined source text on the server
+  -> extract native PDF text or DOCX paragraphs when supported
+  -> use browser OCR text for scanned/unsupported files when supplied
   -> detect image-only PDF pages
-  -> OCR review gate when native text is unavailable
+  -> OCR review gate only when no readable source text is available
   -> classify document and detect chapters
   -> build topic/subtopic knowledge map
   -> teacher selects topics and question mix
-  -> generate/edit MCQ + written questions
+  -> collect related outside subject knowledge for selected topics
+  -> generate/edit MCQ + written questions from source plus outside knowledge
   -> verify/deduplicate questions
   -> launch quiz + QR join link
   -> student submits answers
@@ -33,8 +36,8 @@ Teacher creates quiz
 - `server/pipeline/extractor.js`: PDF.js native extraction and Mammoth DOCX extraction with page/element IDs.
 - `server/pipeline/analyzer.js`: local topic fallback with teacher-review flag.
 - `server/pipeline/gemini.js`: one server-side Gemini adapter for structured topic extraction. The API key never reaches the browser.
-- `server/pipeline/processor.js`: stage transitions, persistence, OCR gate, and failure handling.
-- `server/store.js`: development JSON persistence for documents and jobs; replace with PostgreSQL/Prisma for production.
+- `server/pipeline/processor.js`: stage transitions, server source persistence, OCR gate, and failure handling.
+- `server/store.js`: development JSON persistence for documents and jobs; source text is stored in `server/data/sources`; replace with PostgreSQL/Prisma/object storage for production.
 
 ## API contract
 

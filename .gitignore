@@ -9,6 +9,7 @@ build/
 # Environment variables
 .env
 .env.*
+!.env.docker.example
 
 # Executable files
 *.exe

@@ -25,6 +25,10 @@ export function SettingsView({ adminUser, onLogout }) {
   const [newAdminPassword, setNewAdminPassword] = useState('')
   const [addingAdmin, setAddingAdmin] = useState(false)
   const [adminNotice, setAdminNotice] = useState(null)
+  const [students, setStudents] = useState([])
+  const [studentCsv, setStudentCsv] = useState('')
+  const [studentNotice, setStudentNotice] = useState(null)
+  const [importingStudents, setImportingStudents] = useState(false)
 
   useEffect(() => {
     api
@@ -35,6 +39,7 @@ export function SettingsView({ adminUser, onLogout }) {
       })
       .catch(err => setNotice({ type: 'error', text: err.message || 'Could not load settings.' }))
       .finally(() => setLoading(false))
+    api.getStudents().then(setStudents).catch(() => {})
   }, [])
 
   const handleSaveAi = async event => {
@@ -116,6 +121,34 @@ export function SettingsView({ adminUser, onLogout }) {
       setAdminNotice({ type: 'error', text: err.message || 'Could not create admin account.' })
     } finally {
       setAddingAdmin(false)
+    }
+  }
+
+  const importStudents = async event => {
+    event.preventDefault()
+    if (importingStudents) return
+    const rows = studentCsv.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+    const dataRows = rows[0]?.toLowerCase().startsWith('rollnumber') ? rows.slice(1) : rows
+    const records = dataRows.map(row => {
+      const [rollNumber, name, email, section, department, session, semester] = row.split(',').map(value => value.trim())
+      return { rollNumber, name, email, section, department, session, semester }
+    }).filter(item => item.rollNumber && item.name && item.email)
+    if (!records.length) {
+      setStudentNotice({ type: 'error', text: 'Add at least one valid CSV row before importing.' })
+      return
+    }
+    setImportingStudents(true)
+    setStudentNotice(null)
+    try {
+      const saved = []
+      for (const record of records) saved.push(await api.saveStudent(record))
+      setStudents(current => [...saved, ...current.filter(item => !saved.some(next => next.id === item.id))])
+      setStudentCsv('')
+      setStudentNotice({ type: 'success', text: `${saved.length} student record${saved.length === 1 ? '' : 's'} imported.` })
+    } catch (error) {
+      setStudentNotice({ type: 'error', text: error.message || 'Could not import student records.' })
+    } finally {
+      setImportingStudents(false)
     }
   }
 
@@ -233,6 +266,32 @@ export function SettingsView({ adminUser, onLogout }) {
         </section>
 
         <div className="settings-side-stack">
+          <section className="card card-padded">
+            <p className="card-label">Student Directory</p>
+            {studentNotice && (
+              <div className={`notice-banner ${studentNotice.type}`} style={{ marginBottom: 14 }}>
+                <Icon name={studentNotice.type === 'success' ? 'check' : 'alert'} size={16} />
+                <span>{studentNotice.text}</span>
+              </div>
+            )}
+            <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5 }}>
+              {students.length} records. Import CSV columns in this order: <code>rollNumber,name,email,section,department,session,semester</code>
+            </p>
+            <form className="join-form" onSubmit={importStudents}>
+              <textarea
+                className="textarea"
+                rows={5}
+                value={studentCsv}
+                onChange={event => setStudentCsv(event.target.value)}
+                placeholder={'rollNumber,name,email,section,department,session,semester\nCS-001,Ali Khan,ali@example.com,A,Computer Science,2025-2029,2'}
+              />
+              <Button type="submit" className="secondary full" disabled={importingStudents}>
+                <Icon name="upload" size={15} />
+                {importingStudents ? 'Importing…' : 'Import students'}
+              </Button>
+            </form>
+          </section>
+
           <section className="card card-padded">
             <p className="card-label">Signed-in Administrator</p>
             <div className="admin-profile-row">

@@ -10,6 +10,8 @@ const initial = {
   documents: [],
   jobs: [],
   admins: [],
+  students: [],
+  verificationChallenges: [],
   authSecret: '',
   settings: { geminiApiKey: '', geminiModel: '' },
 }
@@ -95,6 +97,138 @@ export function addAttempt(quizId, attempt) {
     }
     data.attempts.unshift(saved)
     return saved
+  })
+}
+
+export function claimAttempt(quizId, attempt) {
+  return serializedUpdate(data => {
+    data.students = data.students || []
+    data.verificationChallenges = data.verificationChallenges || []
+    const token = String(attempt.verificationToken || '')
+    const challengeIndex = data.verificationChallenges.findIndex(item => item.token === token)
+    const challenge = challengeIndex >= 0 ? data.verificationChallenges[challengeIndex] : null
+    if (!challenge || challenge.quizId !== quizId || !challenge.verifiedAt || challenge.claimedAt || Date.now() > challenge.expiresAt) {
+      return { conflict: true, reason: 'Student verification is required before starting this quiz.' }
+    }
+    const student = data.students.find(item => item.id === challenge.studentId && item.active !== false)
+    if (!student) return { conflict: true, reason: 'Student record is no longer active.' }
+
+    const email = String(student.email || '').trim().toLowerCase()
+    const existing = data.attempts.find(item => item.quizId === quizId && (item.studentId === student.id || String(item.email || '').trim().toLowerCase() === email))
+    if (existing) return { conflict: true, attempt: existing }
+
+    const startedAt = attempt.startedAt || new Date().toISOString()
+    data.verificationChallenges[challengeIndex].claimedAt = Date.now()
+    const saved = {
+      ...student,
+      id: attempt.id || randomUUID(),
+      quizId,
+      studentId: student.id,
+      rollNumber: student.rollNumber,
+      email,
+      answers: attempt.answers || {},
+      questionOrder: Array.isArray(attempt.questionOrder) ? attempt.questionOrder : [],
+      status: 'in_progress',
+      startedAt,
+      completedAt: null,
+    }
+    data.attempts.unshift(saved)
+    return { conflict: false, attempt: saved }
+  })
+}
+
+export async function listStudents() {
+  return (await readDatabase()).students || []
+}
+
+export function saveStudent(input) {
+  return serializedUpdate(data => {
+    data.students = data.students || []
+    const cleanRoll = String(input.rollNumber || '').trim().toLowerCase()
+    const cleanEmail = String(input.email || '').trim().toLowerCase()
+    if (!cleanRoll || !cleanEmail || !input.name || !input.department || !input.session || !input.semester) {
+      throw new Error('Roll number, name, email, department, session, and semester are required.')
+    }
+    const duplicate = data.students.find(item => item.rollNumber === cleanRoll && item.id !== input.id)
+    if (duplicate) throw new Error('A student with this roll number already exists.')
+    const student = {
+      id: input.id || randomUUID(),
+      rollNumber: cleanRoll,
+      name: String(input.name).trim(),
+      email: cleanEmail,
+      section: String(input.section || '').trim(),
+      department: String(input.department).trim(),
+      session: String(input.session).trim(),
+      semester: String(input.semester).trim(),
+      active: input.active !== false,
+      updatedAt: new Date().toISOString(),
+    }
+    const index = data.students.findIndex(item => item.id === student.id)
+    if (index < 0) data.students.unshift({ ...student, createdAt: student.updatedAt })
+    else data.students[index] = { ...data.students[index], ...student }
+    return student
+  })
+}
+
+export function createVerificationChallenge(input) {
+  return serializedUpdate(data => {
+    const token = randomUUID()
+    const challenge = {
+      token,
+      quizId: input.quizId,
+      studentId: input.studentId,
+      codeHash: input.codeHash,
+      expiresAt: input.expiresAt,
+      attempts: 0,
+      createdAt: new Date().toISOString(),
+    }
+    data.verificationChallenges = (data.verificationChallenges || [])
+      .filter(item => item.expiresAt > Date.now() && !item.claimedAt)
+      .concat(challenge)
+    return challenge
+  })
+}
+
+export function verifyVerificationChallenge(token, codeHash) {
+  return serializedUpdate(data => {
+    data.verificationChallenges = data.verificationChallenges || []
+    const index = data.verificationChallenges.findIndex(item => item.token === token)
+    if (index < 0) return { ok: false, reason: 'Verification code expired or is invalid.' }
+    const challenge = data.verificationChallenges[index]
+    if (challenge.claimedAt || Date.now() > challenge.expiresAt || challenge.attempts >= 5) {
+      return { ok: false, reason: 'Verification code expired or is invalid.' }
+    }
+    challenge.attempts += 1
+    if (challenge.codeHash !== codeHash) return { ok: false, reason: 'Incorrect verification code.' }
+    challenge.verifiedAt = Date.now()
+    const student = data.students.find(item => item.id === challenge.studentId && item.active !== false)
+    return student ? { ok: true, student } : { ok: false, reason: 'Student record is no longer active.' }
+  })
+}
+
+export function completeAttempt(quizId, attemptId, patch) {
+  return serializedUpdate(data => {
+    const index = data.attempts.findIndex(item => item.quizId === quizId && item.id === attemptId)
+    if (index < 0) return null
+
+    const current = data.attempts[index]
+    if (current.status && current.status !== 'in_progress') {
+      return { conflict: true, attempt: current }
+    }
+
+    const status = patch.status === 'terminated' ? 'terminated' : 'submitted'
+    const saved = {
+      ...current,
+      ...patch,
+      id: current.id,
+      quizId,
+      email: current.email,
+      status,
+      completedAt: patch.completedAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+    data.attempts[index] = saved
+    return { conflict: false, attempt: saved }
   })
 }
 

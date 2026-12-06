@@ -1,39 +1,80 @@
 import cors from 'cors'
 import express from 'express'
 import Busboy from 'busboy'
+import { createHash, randomInt } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  addAttempt,
+  claimAttempt,
+  completeAttempt,
   getDocument,
   getJob,
   getQuiz,
   getSettings,
   listAttempts,
   listDocuments,
+  listStudents,
+  saveStudent,
+  createVerificationChallenge,
+  verifyVerificationChallenge,
   listQuizzes,
   saveQuiz,
   saveSettings,
   updateAttempt,
 } from './store.js'
 import { createAuthService } from './auth.js'
+import { sendAttemptResultEmail, sendStudentVerificationEmail } from './email.js'
 import { createGeminiService, evaluateQuizAttempt } from './pipeline/gemini.js'
 import { createDocumentJob, runQuestionPipeline } from './pipeline/processor.js'
 
 function sanitizeQuizForStudent(quiz) {
   return {
     ...quiz,
+    audience: quiz.audience || {},
     questions: (quiz.questions || []).map(
       ({ correct, explanation, referenceAnswer, keyConcepts, guidanceHint, ...rest }) => rest,
     ),
   }
 }
 
+function audienceMatches(quiz, student) {
+  const audience = quiz.audience || {}
+  return (!audience.department || audience.department === student.department)
+    && (!audience.session || audience.session === student.session)
+    && (!audience.semester || audience.semester === student.semester)
+}
+
+function publicStudent(student) {
+  return {
+    id: student.id,
+    rollNumber: student.rollNumber,
+    name: student.name,
+    email: student.email,
+    section: student.section || '',
+    department: student.department,
+    session: student.session,
+    semester: student.semester,
+  }
+}
+
+function hashVerificationCode(code) {
+  return createHash('sha256').update(String(code)).digest('hex')
+}
+
+function shuffledQuestionIds(questions = []) {
+  const ids = questions.map(question => question.id)
+  for (let index = ids.length - 1; index > 0; index -= 1) {
+    const swapIndex = randomInt(index + 1)
+    ;[ids[index], ids[swapIndex]] = [ids[swapIndex], ids[index]]
+  }
+  return ids
+}
+
 function parseUpload(request, uploadDirectory) {
   return new Promise((resolve, reject) => {
-    const parser = Busboy({ headers: request.headers, limits: { fileSize: 30 * 1024 * 1024, fieldSize: 512 * 1024 } })
-    let file
+    const parser = Busboy({ headers: request.headers, limits: { fileSize: 30 * 1024 * 1024, fieldSize: 50 * 1024 * 1024 } })
+    const files = []
     let extractedText = ''
     let clientTopics = null
     let streamError
@@ -45,8 +86,8 @@ function parseUpload(request, uploadDirectory) {
       if (streamError) {
         if (file?.path) unlink(file.path).catch(() => {})
         reject(streamError)
-      } else if (file) {
-        resolve({ file, extractedText, clientTopics })
+      } else if (files.length) {
+        resolve({ files, file: files[0], extractedText, clientTopics })
       } else {
         reject(new Error('No study material was uploaded.'))
       }
@@ -77,7 +118,8 @@ function parseUpload(request, uploadDirectory) {
       })
       stream.pipe(output)
       output.on('close', () => {
-        file = { path: destination, originalname: info.filename, mimetype: info.mimeType, size }
+        const file = { path: destination, originalname: info.filename, mimetype: info.mimeType, size }
+        files.push(file)
         pending -= 1
         finish()
       })
@@ -129,7 +171,7 @@ export async function createApiApp(env = process.env) {
   }
 
   app.use(cors({ origin: env.CLIENT_ORIGIN?.split(',') || true }))
-  const jsonParser = express.json({ limit: '8mb' })
+  const jsonParser = express.json({ limit: '50mb' })
   app.use((request, response, next) =>
     request.headers['content-type']?.startsWith('application/json') ? jsonParser(request, response, next) : next(),
   )
@@ -264,6 +306,16 @@ export async function createApiApp(env = process.env) {
     response.json(job)
   })
 
+  app.get('/api/students', requireAdmin, async (_, response) => response.json(await listStudents()))
+
+  app.post('/api/students', requireAdmin, async (request, response) => {
+    try {
+      response.status(201).json(await saveStudent(request.body || {}))
+    } catch (error) {
+      response.status(400).json({ message: error.message })
+    }
+  })
+
   app.post('/api/analyze-document', requireAdmin, async (request, response) => {
     const { service: geminiService } = await getActiveGemini()
     if (!geminiService.configured) {
@@ -349,14 +401,81 @@ export async function createApiApp(env = process.env) {
 
   app.post('/api/quizzes/:quizId/material', requireAdmin, async (request, response) => {
     const { service: geminiService } = await getActiveGemini()
-    const { file, extractedText, clientTopics } = await parseUpload(request, uploadDirectory)
-    const result = await createDocumentJob({ file, geminiService, clientText: extractedText, clientTopics })
+    const { file, files, extractedText, clientTopics } = await parseUpload(request, uploadDirectory)
+    const result = await createDocumentJob({ file, files, geminiService, clientText: extractedText, clientTopics })
     response.status(202).json({ quizId: request.params.quizId, ...result })
   })
 
   app.get('/api/quizzes/:quizId/attempts', requireAdmin, async (request, response) =>
     response.json(await listAttempts(request.params.quizId)),
   )
+
+  app.get('/api/quizzes/:quizId/student-lookup', async (request, response) => {
+    const quiz = await getQuiz(request.params.quizId)
+    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
+    if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting students.' })
+    const rollNumber = String(request.query.rollNumber || '').trim().toLowerCase()
+    const student = (await listStudents()).find(item => item.active !== false && item.rollNumber.toLowerCase() === rollNumber)
+    if (!student || !audienceMatches(quiz, student)) {
+      return response.status(404).json({ message: 'No eligible student was found for this roll number and quiz audience.' })
+    }
+    response.json({ student: publicStudent(student) })
+  })
+
+  app.post('/api/quizzes/:quizId/student-verification/request', async (request, response) => {
+    const quiz = await getQuiz(request.params.quizId)
+    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
+    if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting students.' })
+    const rollNumber = String(request.body?.rollNumber || '').trim().toLowerCase()
+    const student = (await listStudents()).find(item => item.active !== false && item.rollNumber.toLowerCase() === rollNumber)
+    if (!student || !audienceMatches(quiz, student)) {
+      return response.status(404).json({ message: 'No eligible student was found for this roll number and quiz audience.' })
+    }
+    const code = String(randomInt(100000, 1000000))
+    const challenge = await createVerificationChallenge({
+      quizId: quiz.id,
+      studentId: student.id,
+      codeHash: hashVerificationCode(code),
+      expiresAt: Date.now() + 10 * 60 * 1000,
+    })
+    try {
+      const delivery = await sendStudentVerificationEmail({ student, quiz, code, env })
+      if (!delivery.sent) return response.status(503).json({ message: 'Email verification is not configured on the server.' })
+    } catch (error) {
+      console.error(`Could not send student verification email to ${student.email}:`, error.message)
+      return response.status(502).json({ message: 'Could not send the verification email. Try again.' })
+    }
+    response.json({ token: challenge.token, student: publicStudent(student), expiresInSeconds: 600 })
+  })
+
+  app.post('/api/quizzes/:quizId/student-verification/verify', async (request, response) => {
+    const quiz = await getQuiz(request.params.quizId)
+    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
+    const result = await verifyVerificationChallenge(request.body?.token, hashVerificationCode(request.body?.code || ''))
+    if (!result.ok) return response.status(400).json({ message: result.reason })
+    if (!audienceMatches(quiz, result.student)) return response.status(403).json({ message: 'Student is not eligible for this quiz.' })
+    response.json({ verificationToken: request.body.token, student: publicStudent(result.student) })
+  })
+
+  app.post('/api/quizzes/:quizId/attempts/claim', async (request, response) => {
+    const quiz = await getQuiz(request.params.quizId)
+    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
+    if (quiz.status === 'ended') {
+      return response.status(409).json({ message: 'This quiz session has ended and is no longer accepting attempts.' })
+    }
+    if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting attempts.' })
+
+    const questionOrder = shuffledQuestionIds(quiz.questions || [])
+    const claimed = await claimAttempt(request.params.quizId, {
+      verificationToken: request.body?.verificationToken,
+      questionOrder,
+      startedAt: request.body?.startedAt,
+    })
+    if (claimed.conflict) {
+      return response.status(409).json({ message: claimed.reason || 'This student has already started or submitted this quiz and cannot open it again.' })
+    }
+    response.status(201).json({ ...claimed.attempt, questionOrder })
+  })
 
   app.post('/api/quizzes/:quizId/attempts', async (request, response) => {
     const quiz = await getQuiz(request.params.quizId)
@@ -366,14 +485,22 @@ export async function createApiApp(env = process.env) {
     }
     if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting attempts.' })
 
-    const { service: geminiService } = await getActiveGemini()
     const attempt = request.body
-    const evaluation = await evaluateQuizAttempt({
-      questions: quiz.questions || [],
-      answers: attempt.answers || {},
-      geminiService,
-    })
-    const saved = await addAttempt(request.params.quizId, { ...attempt, ...evaluation })
+    if (!attempt.id) return response.status(400).json({ message: 'A claimed attempt is required before submitting.' })
+
+    let evaluation = {}
+    if (attempt.status !== 'terminated') {
+      const { service: geminiService } = await getActiveGemini()
+      evaluation = await evaluateQuizAttempt({
+        questions: quiz.questions || [],
+        answers: attempt.answers || {},
+        geminiService,
+      })
+    }
+    const completed = await completeAttempt(request.params.quizId, attempt.id, { ...attempt, ...evaluation })
+    if (!completed) return response.status(404).json({ message: 'Quiz attempt was not found. Start the quiz again.' })
+    if (completed.conflict) return response.status(409).json({ message: 'This quiz attempt has already ended and cannot be submitted again.' })
+    const saved = completed.attempt
     const questionKey = (quiz.questions || []).map(q => ({
       id: q.id,
       correct: q.correct,
@@ -381,7 +508,13 @@ export async function createApiApp(env = process.env) {
       referenceAnswer: q.referenceAnswer,
       keyConcepts: q.keyConcepts,
     }))
-    response.status(201).json({ ...saved, questionKey })
+    let emailSent = false
+    try {
+      emailSent = (await sendAttemptResultEmail({ attempt: saved, quiz, env })).sent
+    } catch (error) {
+      console.error(`Could not email result to ${saved.email}:`, error.message)
+    }
+    response.status(201).json({ ...saved, questionKey, emailSent })
   })
 
   app.put('/api/quizzes/:quizId/attempts/:attemptId', requireAdmin, async (request, response) => {

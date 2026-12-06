@@ -297,6 +297,8 @@ export default function App() {
     }
   }
 
+  const startAttempt = attempt => api.claimAttempt(quiz.id, attempt)
+
   const endSession = () => {
     const endedAt = new Date().toISOString()
     setQuiz(q => ({ ...q, status: 'ended', endedAt }))
@@ -350,7 +352,7 @@ export default function App() {
         </div>
       </div>
     ) : (
-      <Student quiz={quiz} publicMode loadError={publicError} onComplete={saveAttempt} />
+      <Student quiz={quiz} publicMode loadError={publicError} onStart={startAttempt} onComplete={saveAttempt} />
     )
   }
 
