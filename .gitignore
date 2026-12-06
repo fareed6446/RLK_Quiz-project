@@ -1,6 +1,7 @@
 
 # Dependencies
 node_modules/
+.pnpm-store/
 
 # Build output
 dist/
@@ -16,6 +17,8 @@ build/
 
 # Uploaded PDFs and files
 server/uploads/
+server/data/*
+server/uploads/*
 
 # Logs
 logs/

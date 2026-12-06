@@ -84,7 +84,7 @@ function parseUpload(request, uploadDirectory) {
     const finish = () => {
       if (!parserClosed || pending > 0) return
       if (streamError) {
-        if (file?.path) unlink(file.path).catch(() => {})
+        files.forEach(item => unlink(item.path).catch(() => {}))
         reject(streamError)
       } else if (files.length) {
         resolve({ files, file: files[0], extractedText, clientTopics })
@@ -133,6 +133,8 @@ function parseUpload(request, uploadDirectory) {
 
 export async function createApiApp(env = process.env) {
   const app = express()
+  app.disable('x-powered-by')
+  app.set('trust proxy', 1)
   const uploadDirectory = path.resolve(env.STORAGE_PATH || 'server/uploads')
   await mkdir(uploadDirectory, { recursive: true })
 
@@ -170,7 +172,16 @@ export async function createApiApp(env = process.env) {
     next()
   }
 
-  app.use(cors({ origin: env.CLIENT_ORIGIN?.split(',') || true }))
+  const allowedOrigins = String(env.CLIENT_ORIGIN || '').split(',').map(origin => origin.trim()).filter(Boolean)
+  const corsOrigin = allowedOrigins.length ? allowedOrigins : env.NODE_ENV === 'production' ? false : true
+  app.use(cors({ origin: corsOrigin }))
+  app.use((_, response, next) => {
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+    response.setHeader('X-Frame-Options', 'SAMEORIGIN')
+    response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    next()
+  })
   const jsonParser = express.json({ limit: '50mb' })
   app.use((request, response, next) =>
     request.headers['content-type']?.startsWith('application/json') ? jsonParser(request, response, next) : next(),

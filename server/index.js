@@ -4,6 +4,10 @@ import path from 'node:path'
 import { createApiApp } from './app.js'
 
 const port = Number(process.env.PORT || 3001)
+if (process.env.NODE_ENV === 'production' && (!process.env.SECRET_KEY || process.env.SECRET_KEY === 'replace-for-production')) {
+  console.error('SECRET_KEY must be configured before starting Quizora in production.')
+  process.exit(1)
+}
 const app = await createApiApp(process.env)
 const distDirectory = path.resolve('dist')
 
@@ -16,4 +20,10 @@ app.use((request, response, next) => {
   return next()
 })
 
-app.listen(port, () => console.log(`Quizora API listening on http://localhost:${port}`))
+const server = app.listen(port, () => console.log(`Quizora API listening on http://localhost:${port}`))
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0))
+  })
+}

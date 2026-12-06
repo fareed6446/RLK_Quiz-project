@@ -10,7 +10,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3001
-      SECRET_KEY: ${SECRET_KEY:-replace-for-production}
+      SECRET_KEY: ${SECRET_KEY:-}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-}
+      STORAGE_PATH: /app/server/uploads
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
       SMTP_HOST: ${SMTP_HOST:-}
