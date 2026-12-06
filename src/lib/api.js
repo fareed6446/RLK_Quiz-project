@@ -52,8 +52,6 @@ async function request(path, options = {}) {
 export const api = {
   health: () => request('/health', { skipAuth: true }),
   authStatus: () => request('/auth/status'),
-  authSetup: payload => request('/auth/setup', { method: 'POST', body: JSON.stringify(payload) }),
-  authRegister: payload => request('/auth/register', { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
   authLogin: payload => request('/auth/login', { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
   authMe: () => request('/auth/me'),
   authLogout: () => request('/auth/logout', { method: 'POST' }),
@@ -61,6 +59,14 @@ export const api = {
   getSettings: () => request('/settings'),
   getStudents: () => request('/students'),
   saveStudent: student => request('/students', { method: 'POST', body: JSON.stringify(student) }),
+  importStudents: file =>
+    request(`/students/import?fileName=${encodeURIComponent(file.name)}`, {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    }),
+  setStudentActive: (studentId, active) =>
+    request(`/students/${encodeURIComponent(studentId)}`, { method: 'PATCH', body: JSON.stringify({ active }) }),
   updateAiSettings: payload => request('/settings/ai', { method: 'PUT', body: JSON.stringify(payload) }),
   testAiSettings: payload => request('/settings/test-ai', { method: 'POST', body: JSON.stringify(payload || {}) }),
 

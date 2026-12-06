@@ -12,6 +12,7 @@ import {
   getJob,
   getQuiz,
   getSettings,
+  importStudents,
   listAttempts,
   listDocuments,
   listStudents,
@@ -21,8 +22,10 @@ import {
   listQuizzes,
   saveQuiz,
   saveSettings,
+  setStudentActive,
   updateAttempt,
 } from './store.js'
+import { parseStudentFile } from './studentImport.js'
 import { createAuthService } from './auth.js'
 import { sendAttemptResultEmail, sendStudentVerificationEmail } from './email.js'
 import { createGeminiService, evaluateQuizAttempt } from './pipeline/gemini.js'
@@ -38,11 +41,49 @@ function sanitizeQuizForStudent(quiz) {
   }
 }
 
+// Ignores capital letters and extra spaces: "computer  science " matches "Computer Science".
+function sameText(a, b) {
+  const clean = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase()
+  return clean(a) === clean(b)
+}
+
 function audienceMatches(quiz, student) {
   const audience = quiz.audience || {}
-  return (!audience.department || audience.department === student.department)
-    && (!audience.session || audience.session === student.session)
-    && (!audience.semester || audience.semester === student.semester)
+  return (!audience.department || sameText(audience.department, student.department))
+    && (!audience.session || sameText(audience.session, student.session))
+    && (!audience.semester || sameText(audience.semester, student.semester))
+}
+
+// "ali.khan@gmail.com" -> "al***@gmail.com"
+function maskEmail(email) {
+  const [user = '', domain = ''] = String(email || '').split('@')
+  if (!domain) return '***'
+  return `${user.slice(0, Math.min(2, user.length))}***@${domain}`
+}
+
+// Shown before the student has proved they own the email (lookup / code request).
+function maskedStudent(student) {
+  return { ...publicStudent(student), email: maskEmail(student.email) }
+}
+
+// At most 3 code emails per roll number, and 20 per IP address, in 10 minutes.
+const CODE_WINDOW_MS = 10 * 60 * 1000
+const codeRequests = new Map()
+function allowCodeRequest(key, limit) {
+  const now = Date.now()
+  const recent = (codeRequests.get(key) || []).filter(time => now - time < CODE_WINDOW_MS)
+  if (recent.length >= limit) {
+    codeRequests.set(key, recent)
+    return Math.ceil((CODE_WINDOW_MS - (now - recent[0])) / 60000)
+  }
+  recent.push(now)
+  codeRequests.set(key, recent)
+  if (codeRequests.size > 5000) {
+    for (const [mapKey, times] of codeRequests) {
+      if (!times.some(time => now - time < CODE_WINDOW_MS)) codeRequests.delete(mapKey)
+    }
+  }
+  return 0
 }
 
 function publicStudent(student) {
@@ -197,23 +238,7 @@ export async function createApiApp(env = process.env) {
     response.json(await authService.getStatus(request.headers))
   })
 
-  app.post('/api/auth/setup', async (request, response) => {
-    try {
-      const result = await authService.setup(request.body || {})
-      response.status(201).json(result)
-    } catch (error) {
-      response.status(error.status || 400).json({ message: error.message })
-    }
-  })
-
-  app.post('/api/auth/register', async (request, response) => {
-    try {
-      const result = await authService.setup(request.body || {})
-      response.status(201).json(result)
-    } catch (error) {
-      response.status(error.status || 400).json({ message: error.message })
-    }
-  })
+  // Admin sign-up is disabled. Accounts are created on the server: node server/create-admin.js
 
   app.post('/api/auth/login', async (request, response) => {
     try {
@@ -327,6 +352,31 @@ export async function createApiApp(env = process.env) {
     }
   })
 
+  // Upload an Excel (.xlsx) or CSV file. Body = raw file bytes, ?fileName=students.xlsx
+  app.post(
+    '/api/students/import',
+    requireAdmin,
+    express.raw({ type: () => true, limit: '5mb' }),
+    async (request, response) => {
+      try {
+        const fileName = String(request.query.fileName || '')
+        if (!request.body?.length) return response.status(400).json({ message: 'Please choose a file to upload.' })
+        const { records, skipped } = parseStudentFile(request.body, fileName)
+        const result = await importStudents(records)
+        response.json({ ...result, skipped, students: await listStudents() })
+      } catch (error) {
+        response.status(400).json({ message: error.message })
+      }
+    },
+  )
+
+  app.patch('/api/students/:studentId', requireAdmin, async (request, response) => {
+    if (typeof request.body?.active !== 'boolean') return response.status(400).json({ message: 'active must be true or false.' })
+    const student = await setStudentActive(request.params.studentId, request.body.active)
+    if (!student) return response.status(404).json({ message: 'Student not found.' })
+    response.json(student)
+  })
+
   app.post('/api/analyze-document', requireAdmin, async (request, response) => {
     const { service: geminiService } = await getActiveGemini()
     if (!geminiService.configured) {
@@ -430,7 +480,7 @@ export async function createApiApp(env = process.env) {
     if (!student || !audienceMatches(quiz, student)) {
       return response.status(404).json({ message: 'No eligible student was found for this roll number and quiz audience.' })
     }
-    response.json({ student: publicStudent(student) })
+    response.json({ student: maskedStudent(student) })
   })
 
   app.post('/api/quizzes/:quizId/student-verification/request', async (request, response) => {
@@ -441,6 +491,10 @@ export async function createApiApp(env = process.env) {
     const student = (await listStudents()).find(item => item.active !== false && item.rollNumber.toLowerCase() === rollNumber)
     if (!student || !audienceMatches(quiz, student)) {
       return response.status(404).json({ message: 'No eligible student was found for this roll number and quiz audience.' })
+    }
+    const waitMinutes = allowCodeRequest(`roll:${rollNumber}`, 3) || allowCodeRequest(`ip:${request.ip}`, 20)
+    if (waitMinutes) {
+      return response.status(429).json({ message: `Too many code requests. Please wait ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'} and try again.` })
     }
     const code = String(randomInt(100000, 1000000))
     const challenge = await createVerificationChallenge({
@@ -456,7 +510,7 @@ export async function createApiApp(env = process.env) {
       console.error(`Could not send student verification email to ${student.email}:`, error.message)
       return response.status(502).json({ message: 'Could not send the verification email. Try again.' })
     }
-    response.json({ token: challenge.token, student: publicStudent(student), expiresInSeconds: 600 })
+    response.json({ token: challenge.token, student: maskedStudent(student), expiresInSeconds: 600 })
   })
 
   app.post('/api/quizzes/:quizId/student-verification/verify', async (request, response) => {

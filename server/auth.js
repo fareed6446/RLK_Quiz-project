@@ -1,6 +1,5 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import {
-  addAdmin,
   findAdminByEmail,
   findAdminById,
   getOrCreateAuthSecret,
@@ -17,7 +16,7 @@ function fromBase64Url(input) {
   return Buffer.from(input, 'base64url').toString('utf8')
 }
 
-function hashPassword(password, salt = randomBytes(16).toString('hex')) {
+export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
   const hash = scryptSync(String(password), salt, 64).toString('hex')
   return { salt, passwordHash: hash }
 }
@@ -76,41 +75,15 @@ export function createAuthService(envSecret) {
       const payload = verifyToken(token, secret)
       if (!payload?.sub) return null
       const admin = await findAdminById(payload.sub)
-      return admin ? publicAdmin(admin) : null
+      // A password reset bumps tokenVersion, which signs out every existing session.
+      if (!admin || (payload.tv || 0) !== (admin.tokenVersion || 0)) return null
+      return publicAdmin(admin)
     },
 
     async getStatus(headers) {
       const admins = await listAdmins()
       const user = await this.authenticateHeaders(headers)
       return { hasAdmin: admins.length > 0, user }
-    },
-
-    async setup({ name, email, password }) {
-      const cleanName = String(name || '').trim()
-      const cleanEmail = String(email || '').trim().toLowerCase()
-      const cleanPassword = String(password || '')
-
-      if (cleanName.length < 2) {
-        const err = new Error('Please enter your full name (at least 2 characters).')
-        err.status = 400
-        throw err
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-        const err = new Error('Please enter a valid email address.')
-        err.status = 400
-        throw err
-      }
-      if (cleanPassword.length < 6) {
-        const err = new Error('Password must be at least 6 characters long.')
-        err.status = 400
-        throw err
-      }
-
-      const { salt, passwordHash } = hashPassword(cleanPassword)
-      const admin = await addAdmin({ name: cleanName, email: cleanEmail, passwordHash, salt })
-      const secret = await resolveSecret()
-      const token = signToken({ sub: admin.id, role: 'admin', exp: Date.now() + TOKEN_TTL_MS }, secret)
-      return { token, user: publicAdmin(admin) }
     },
 
     async login({ email, password }) {
@@ -128,7 +101,7 @@ export function createAuthService(envSecret) {
         throw err
       }
       const secret = await resolveSecret()
-      const token = signToken({ sub: admin.id, role: 'admin', exp: Date.now() + TOKEN_TTL_MS }, secret)
+      const token = signToken({ sub: admin.id, role: 'admin', tv: admin.tokenVersion || 0, exp: Date.now() + TOKEN_TTL_MS }, secret)
       return { token, user: publicAdmin(admin) }
     },
   }

@@ -27,6 +27,7 @@ COPY --from=build /app/dist ./dist
 RUN mkdir -p /app/server/uploads /app/server/data/sources
 
 EXPOSE 3001
+# Admin accounts: docker compose exec quizora node server/create-admin.js create "Name" email "password"
 VOLUME ["/app/server/data", "/app/server/uploads"]
 
 CMD ["node", "server/index.js"]

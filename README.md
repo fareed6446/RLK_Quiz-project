@@ -194,19 +194,15 @@ The Gemini API key must remain server-side and should never be exposed in fronte
 
 ## 🐳 Docker
 
-Copy `.env.docker.example` to `.env` and fill in the Gemini, SMTP, and secret values. Then start the production container:
+Copy `.env.docker.example` to `.env`, fill in the values, then run `docker compose up -d --build`.
+The app listens on `127.0.0.1:3001` and is meant to sit behind a reverse proxy (Caddy).
+Admin accounts are created only from the server:
 
 ```bash
-docker compose up -d --build
+docker compose exec quizora node server/create-admin.js create "Full Name" admin@example.com "StrongPassword"
 ```
 
-The combined frontend/API service is available at `http://localhost:3001`. Quiz data and uploaded files persist through the Compose bind mounts at `server/data` and `server/uploads`.
-
-To expose the container through ngrok, set `NGROK_AUTHTOKEN` in `.env` and run:
-
-```bash
-docker compose --profile tunnel up -d
-```
+Full VPS steps: see [`DEPLOY.md`](DEPLOY.md).
 
 ---
 
