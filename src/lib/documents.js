@@ -233,7 +233,29 @@ function normalizeTopics(rawTopics = []) {
   })
 }
 
-export async function analyzeDocuments(inputFiles, onProgress) {
+function uid(prefix) {
+  const random = globalThis.crypto?.randomUUID?.().slice(0, 8) || Math.random().toString(36).slice(2, 10)
+  return `${prefix}-${random}`
+}
+
+// Builds an editable topic with labelled origin: 'document' (from a file), 'outside' (AI, wider field) or 'manual'.
+export function makeTopic(title, subtopics = [], { source = 'manual', sourceFile = '', selected = true } = {}) {
+  return {
+    id: uid('t'),
+    title: String(title || '').trim(),
+    selected,
+    source,
+    sourceFile,
+    subtopics: subtopics.map(sub => ({
+      id: uid('s'),
+      title: String(typeof sub === 'string' ? sub : sub?.title || '').trim(),
+      selected,
+    })).filter(sub => sub.title),
+  }
+}
+
+// Each document is read and analysed on its own, so a large first file can no longer crowd out the others.
+export async function analyzeDocuments(inputFiles, onProgress, { subject = '' } = {}) {
   const files = Array.from(inputFiles || []).filter(Boolean)
   if (!files.length) throw new Error('Please choose at least one study material file.')
 
@@ -242,58 +264,97 @@ export async function analyzeDocuments(inputFiles, onProgress) {
     const file = files[i]
     const prefix = files.length > 1 ? `[${i + 1}/${files.length} ${file.name}] ` : ''
     const doc = await extractDocumentText(file, msg => onProgress?.(`${prefix}${msg}`))
-    if (doc.text.trim()) {
-      extractedDocs.push({ file, ...doc })
+    if (doc.text.trim()) extractedDocs.push({ file, ...doc })
+  }
+  if (!extractedDocs.length) throw new Error('No readable text was found in the selected document(s).')
+
+  // Topics per document (each with its own 80,000-character allowance).
+  const topics = []
+  const notices = []
+  let aiUsed = false
+  for (let i = 0; i < extractedDocs.length; i += 1) {
+    const doc = extractedDocs[i]
+    onProgress?.(
+      extractedDocs.length > 1
+        ? `Extracting topics from document ${i + 1} of ${extractedDocs.length}: ${doc.file.name}…`
+        : 'Extracting topics and subtopics from your file…',
+    )
+    let docTopics = []
+    try {
+      const data = await api.analyzeDocument(doc.file.name, doc.text.slice(0, 80000))
+      docTopics = normalizeTopics(data.topics || [])
+      if (!docTopics.length) throw new Error('No topics returned by AI.')
+      aiUsed = true
+    } catch (error) {
+      docTopics = normalizeTopics(buildLocalOutline(doc.text, doc.file.name))
+      notices.push(`${doc.file.name}: ${error.message || 'AI unavailable'} — a basic outline was created from the text.`)
+    }
+    for (const topic of docTopics) {
+      topics.push(makeTopic(topic.title, topic.subtopics.map(sub => sub.title), { source: 'document', sourceFile: doc.file.name }))
     }
   }
 
-  if (!extractedDocs.length) {
-    throw new Error('No readable text was found in the selected document(s).')
+  // Related topics from the wider subject field. Added unticked: the teacher decides whether to include them.
+  if (aiUsed && topics.length) {
+    onProgress?.('Finding related topics from the wider subject field…')
+    try {
+      const related = await api.suggestTopics({ subject, existingTopics: topics.map(topic => topic.title), count: 6 })
+      for (const topic of related.topics || []) {
+        topics.push(makeTopic(topic.title, topic.subtopics, { source: 'outside', selected: false }))
+      }
+    } catch (error) {
+      notices.push(`Related outside topics could not be loaded: ${error.message || 'AI unavailable'}.`)
+    }
   }
 
-  const combinedText = extractedDocs
-    .map(doc => (extractedDocs.length > 1 ? `=== ${doc.file.name} ===\n${doc.text}` : doc.text))
+  // Keep a share of every document in the stored source text (used for question excerpts).
+  const share = Math.floor(85000 / extractedDocs.length)
+  const sourceText = extractedDocs
+    .map(doc => (extractedDocs.length > 1 ? `=== ${doc.file.name} ===\n${doc.text.slice(0, share)}` : doc.text))
     .join('\n\n')
-
   const totalPages = extractedDocs.reduce((sum, doc) => sum + (doc.pages || 0), 0) || null
   const primaryName =
-    extractedDocs.length === 1
-      ? extractedDocs[0].file.name
-      : `${extractedDocs[0].file.name} + ${extractedDocs.length - 1} more`
+    extractedDocs.length === 1 ? extractedDocs[0].file.name : `${extractedDocs[0].file.name} + ${extractedDocs.length - 1} more`
   const materialType =
     extractedDocs.length === 1
       ? extractedDocs[0].type
       : `${extractedDocs.length} files (${[...new Set(extractedDocs.map(d => d.type))].join(', ')})`
 
-  const localTopics = normalizeTopics(buildLocalOutline(combinedText, primaryName))
-  onProgress?.('Extracting topics and subtopics from your files…')
-  try {
-    const data = await api.analyzeDocument(primaryName, combinedText.slice(0, 80000))
-    const topics = normalizeTopics(data.topics || [])
-    if (!topics.length) throw new Error('No topics returned by AI.')
-    return {
-      text: combinedText,
-      sourceText: combinedText,
-      pages: totalPages,
-      type: materialType,
-      materialName: primaryName,
-      files: extractedDocs.map(d => ({ name: d.file.name, type: d.type, pages: d.pages })),
-      topics,
-      ai: true,
-    }
-  } catch (error) {
-    return {
-      text: combinedText,
-      sourceText: combinedText,
-      pages: totalPages,
-      type: materialType,
-      materialName: primaryName,
-      files: extractedDocs.map(d => ({ name: d.file.name, type: d.type, pages: d.pages })),
-      topics: localTopics,
-      ai: false,
-      notice: error.message || 'Gemini is unavailable, so a document-based outline was created locally.',
-    }
+  return {
+    text: sourceText,
+    sourceText,
+    pages: totalPages,
+    type: materialType,
+    materialName: primaryName,
+    files: extractedDocs.map(d => ({ name: d.file.name, type: d.type, pages: d.pages })),
+    topics,
+    ai: aiUsed,
+    notice: notices.join(' '),
   }
+}
+
+// Picks the paragraphs of the source text that mention the topic / subtopic words (for question generation).
+export function buildExcerpt(sourceText, topicTitle, subtopicTitle, limit = 5000) {
+  const text = String(sourceText || '')
+  if (!text) return ''
+  const words = `${topicTitle || ''} ${subtopicTitle || ''}`
+    .toLowerCase()
+    .match(/[a-z0-9]{4,}/g) || []
+  if (!words.length) return ''
+  const paragraphs = text.split(/\n\s*\n|\n(?=[A-Z0-9])/).map(part => part.trim()).filter(part => part.length > 40)
+  const scored = paragraphs
+    .map((part, index) => {
+      const lower = part.toLowerCase()
+      return { part, index, score: words.reduce((sum, word) => sum + (lower.includes(word) ? 1 : 0), 0) }
+    })
+    .filter(item => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+  let excerpt = ''
+  for (const item of scored) {
+    if (excerpt.length + item.part.length > limit) continue
+    excerpt += `${item.part}\n\n`
+  }
+  return excerpt.trim()
 }
 
 export async function analyzeDocument(file, onProgress) {

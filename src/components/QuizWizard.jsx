@@ -12,7 +12,44 @@ import { Icon } from './Icons'
 import { Button, CopyButton, NumberStepper } from './Shared'
 import { UploadButtonV2 } from './UploadButtonV2'
 
-const STEP_LABELS = ['Material', 'Topics', 'Question plan', 'Review & launch']
+const STEP_LABELS = ['Material', 'Topics & settings', 'Question pool', 'Review & launch']
+
+export const LEVELS = [
+  { id: 'simple', label: 'Simple', hint: 'Direct recall from the topic' },
+  { id: 'intermediate', label: 'Intermediate', hint: 'Understanding & application' },
+  { id: 'complex', label: 'Complex', hint: 'Conceptual reasoning' },
+]
+export const POOL_PER_LEVEL = 5
+
+export function defaultBlueprint() {
+  return {
+    mcq: { total: 20, simple: 40, intermediate: 40, complex: 20 },
+    written: { total: 5, simple: 40, intermediate: 40, complex: 20 },
+  }
+}
+
+// Every selected subtopic is one generation unit. A topic without subtopics is its own unit.
+export function poolUnits(topics = []) {
+  const units = []
+  for (const topic of topics) {
+    if (!topic.selected) continue
+    const subs = (topic.subtopics || []).filter(sub => sub.selected)
+    if (!(topic.subtopics || []).length) {
+      units.push({ key: `${topic.id}::_`, topic, subtopic: null })
+    } else {
+      for (const sub of subs) units.push({ key: `${topic.id}::${sub.id}`, topic, subtopic: sub })
+    }
+  }
+  return units
+}
+
+// How many of `total` questions each level should get, from its percentage (guide only).
+export function levelTargets(config) {
+  const total = Math.max(0, Number(config?.total) || 0)
+  const simple = Math.round((total * (Number(config?.simple) || 0)) / 100)
+  const intermediate = Math.round((total * (Number(config?.intermediate) || 0)) / 100)
+  return { simple, intermediate, complex: Math.max(0, total - simple - intermediate) }
+}
 
 export function Stepper({ step, onNavigate }) {
   return (
@@ -45,7 +82,7 @@ export function Stepper({ step, onNavigate }) {
   )
 }
 
-function Footer({ back, next, label, disabled = false }) {
+export function Footer({ back, next, label, disabled = false }) {
   return (
     <div className="page-footer">
       <Button className="ghost" onClick={back}>
@@ -162,7 +199,7 @@ export function Upload({ quiz, setQuiz, go }) {
     setProgress(fileList.length > 1 ? `Reading ${fileList.length} documents…` : 'Reading your document…')
 
     try {
-      const data = await analyzeDocuments(fileList, handleProgress)
+      const data = await analyzeDocuments(fileList, handleProgress, { subject: quiz.title || first.name.replace(/\.[^.]+$/, '') })
       setStoredSourceText(quiz.id, data.sourceText)
       handleProgress('Saving material to workspace…')
       const pipeline = await api.uploadMaterial(quiz.id, fileList, data.sourceText, data.topics).catch(() => null)
@@ -181,9 +218,8 @@ export function Upload({ quiz, setQuiz, go }) {
           await new Promise(resolve => window.setTimeout(resolve, 500))
         }
       }
-      const serverTopics = Array.isArray(serverDocument?.topics) && serverDocument.topics.length
-        ? serverDocument.topics
-        : data.topics
+      // Topics come from the per-document analysis in the browser (one AI request per file).
+      const serverTopics = data.topics
       const fallbackTitle = first.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
 
       setProgressPct(100)
@@ -200,15 +236,18 @@ export function Upload({ quiz, setQuiz, go }) {
         materialPages: data.pages,
         materialFiles: data.files || [],
         topics: serverTopics,
-        analysisSource: serverDocument?.analysis?.source === 'gemini' ? 'Gemini' : data.ai ? 'Gemini' : 'Document extraction',
-        analysisNotice: serverDocument?.analysis?.message || data.notice || '',
+        analysisSource: data.ai ? 'Gemini' : 'Document extraction',
+        analysisNotice: data.notice || '',
         generationNotice: '',
         documentId: pipeline?.document?.id || '',
         jobId: pipeline?.job?.id || '',
         sourcePersisted: Boolean(serverDocument?.sourcePath || pipeline?.document?.sourcePath),
         questionPlan: {},
         questions: [],
-        status: 'draft',
+        pool: [],
+        poolSelected: [],
+        poolStatus: {},
+        blueprint: q.blueprint || defaultBlueprint(),
       }))
       go(2)
     } catch (e) {
@@ -339,413 +378,9 @@ export function Upload({ quiz, setQuiz, go }) {
   )
 }
 
-export function Topics({ quiz, setQuiz, go }) {
-  const [job, setJob] = useState(null)
-  const topics = quiz.topics || []
-  const included = topics.filter(topic => topic.selected)
-  const selectedSubtopics = included.reduce(
-    (count, topic) => count + topic.subtopics.filter(sub => sub.selected).length,
-    0,
-  )
-  const allSelected = topics.length > 0 && included.length === topics.length
-
-  useEffect(() => {
-    if (!quiz.jobId) return undefined
-    let active = true
-    let timer = null
-
-    const poll = async () => {
-      try {
-        const latest = await api.getJob(quiz.jobId)
-        if (!active) return
-        setJob(latest)
-        const terminal = latest.stage === 'completed' || latest.stage === 'failed' || latest.stage === 'needs_review'
-        if (!terminal) {
-          timer = window.setTimeout(poll, 1500)
-        }
-      } catch {
-        // Ignore transient polling errors
-      }
-    }
-
-    poll()
-    return () => {
-      active = false
-      if (timer) window.clearTimeout(timer)
-    }
-  }, [quiz.jobId])
-
-  const update = (topicIndex, fn) =>
-    setQuiz(q => ({
-      ...q,
-      topics: (q.topics || []).map((topic, index) => (index === topicIndex ? fn(topic) : topic)),
-    }))
-
-  const toggleAll = () => {
-    const nextState = !allSelected
-    setQuiz(q => ({
-      ...q,
-      topics: (q.topics || []).map(topic => ({
-        ...topic,
-        selected: nextState,
-        subtopics: topic.subtopics.map(sub => ({ ...sub, selected: nextState })),
-      })),
-    }))
-  }
-
-  return (
-    <>
-      <div className="page-head split">
-        <div>
-          <p className="eyebrow">Step 2 · {quiz.analysisSource || 'Document'} Topic Map</p>
-          <h1>Topics and subtopics from your files</h1>
-          <p>These are the only items extracted from the upload. Include or exclude topics and subtopics before planning questions.</p>
-        </div>
-        <div
-          className="file-chip"
-          title={(quiz.materialFiles || []).map(f => f.name).join(', ') || quiz.materialName || ''}
-        >
-          <Icon name="file" size={16} />
-          <span className="file-chip-name">{quiz.materialName || 'No material uploaded'}</span>
-          <span className="file-chip-meta">
-            {quiz.materialPages ? `${quiz.materialPages} pages` : quiz.materialType || 'Awaiting upload'}
-          </span>
-        </div>
-      </div>
-
-      <Stepper step={2} onNavigate={go} />
-
-      {quiz.analysisNotice && !quiz.analysisNotice.startsWith('Pipeline job ') && (
-        <div className="notice-banner warning">
-          <Icon name="alert" size={17} />
-          <span>{quiz.analysisNotice}</span>
-        </div>
-      )}
-
-      {job && (
-        <div
-          className={`notice-banner ${
-            job.stage === 'completed' ? 'success' : job.stage === 'failed' ? 'error' : 'warning'
-          }`}
-        >
-          <Icon name={job.stage === 'completed' ? 'check' : 'alert'} size={17} />
-          <span>
-            {job.stage === 'completed'
-              ? `Document pipeline completed (100%).`
-              : job.stage === 'failed'
-                ? `Pipeline error: ${job.error || 'Processing failed.'}`
-                : `Pipeline ${job.stage.replace(/_/g, ' ')} (${job.progress ?? 0}%)${job.message ? ` — ${job.message}` : ''}`}
-          </span>
-        </div>
-      )}
-
-      <div className="blueprint-grid">
-        <section className="card topic-list">
-          <div className="list-header">
-            <div className="list-header-title">
-              <b>Extracted topics</b>
-              <span className="count-pill">{included.length} / {topics.length} topics</span>
-            </div>
-            {topics.length > 0 && (
-              <Button className="ghost sm" onClick={toggleAll}>
-                {allSelected ? 'Deselect all' : 'Select all'}
-              </Button>
-            )}
-          </div>
-
-          {topics.length ? topics.map((topic, topicIndex) => (
-            <div className="topic-block" key={topic.id}>
-              <label className="topic-row">
-                <input
-                  type="checkbox"
-                  checked={topic.selected}
-                  onChange={() => update(topicIndex, current => ({ ...current, selected: !current.selected }))}
-                />
-                <div>
-                  <b>{topic.title}</b>
-                  <small>{topic.subtopics.filter(sub => sub.selected).length} of {topic.subtopics.length} subtopics active</small>
-                </div>
-                <span className={`topic-status ${topic.selected ? 'included' : ''}`}>
-                  {topic.selected ? 'Included' : 'Excluded'}
-                </span>
-              </label>
-
-              {topic.selected && topic.subtopics.length > 0 && (
-                <div className="subtopic-list">
-                  {topic.subtopics.map((sub, subIndex) => (
-                    <label
-                      key={sub.id}
-                      className={`subtopic-chip ${sub.selected ? 'selected' : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={sub.selected}
-                        onChange={() =>
-                          update(topicIndex, current => ({
-                            ...current,
-                            subtopics: current.subtopics.map((item, index) =>
-                              index === subIndex ? { ...item, selected: !item.selected } : item,
-                            ),
-                          }))
-                        }
-                      />
-                      <span>{typeof sub.title === 'string' ? sub.title : String(sub.title?.title || '')}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          )) : (
-            <div className="empty-state">
-              <div className="empty-state-icon"><Icon name="file" size={22} /></div>
-              <h3>No topics extracted yet</h3>
-              <p>Go back to Step 1 and upload a document to populate your topic outline.</p>
-            </div>
-          )}
-        </section>
-
-        <aside className="summary-aside">
-          <div className="card card-padded">
-            <p className="card-label">Selection Summary</p>
-            <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
-              Checked topics and subtopics set the quiz scope. Question generation then adds outside subject knowledge about those topics.
-            </p>
-            <div className="summary-stat-grid">
-              <div className="summary-stat">
-                <b>{included.length}</b>
-                <span>Topics active</span>
-              </div>
-              <div className="summary-stat">
-                <b>{selectedSubtopics}</b>
-                <span>Subtopics</span>
-              </div>
-            </div>
-          </div>
-        </aside>
-      </div>
-
-      <Footer
-        back={() => go(1)}
-        next={() => go(3)}
-        label="Configure question plan"
-        disabled={!included.length}
-      />
-    </>
-  )
-}
-
-export function Plan({ quiz, setQuiz, go }) {
-  const topics = (quiz.topics || []).filter(topic => topic.selected)
-  const [generating, setGenerating] = useState(false)
-  const [plan, setPlan] = useState(() =>
-    Object.fromEntries(
-      topics.map(topic => [
-        topic.id,
-        {
-          mcq: quiz.questionPlan?.[topic.id]?.mcq ?? 3,
-          written: quiz.questionPlan?.[topic.id]?.written ?? 1,
-        },
-      ]),
-    ),
-  )
-
-  const updateCount = (id, field, value) =>
-    setPlan(p => ({ ...p, [id]: { ...p[id], [field]: Math.max(0, value) } }))
-
-  const mcqMinutesPerQ = Math.max(1, Number(quiz.minutesPerQuestion || 1))
-  const writtenMinutesPerQ = Math.max(1, Number(quiz.writtenMinutesPerQuestion ?? 3))
-  const mcqMarksPerQ = Math.max(1, Number(quiz.mcqMarks ?? 1))
-  const writtenMarksPerQ = Math.max(1, Number(quiz.writtenMarks ?? 3))
-  const totalMcq = Object.values(plan).reduce((sum, item) => sum + item.mcq, 0)
-  const totalWritten = Object.values(plan).reduce((sum, item) => sum + item.written, 0)
-  const totalQuestions = totalMcq + totalWritten
-  const totalMinutes = totalMcq * mcqMinutesPerQ + totalWritten * writtenMinutesPerQ
-  const totalPlannedMarks = totalMcq * mcqMarksPerQ + totalWritten * writtenMarksPerQ
-
-  const next = async () => {
-    if (generating) return
-    setGenerating(true)
-    const configured = {
-      ...quiz,
-      level: 'mixed',
-      levelMix: { easy: 30, medium: 30, hard: 40 },
-      questionPlan: plan,
-      mcqCount: totalMcq,
-      writtenCount: totalWritten,
-    }
-    const sourceText = getStoredSourceText(quiz.id)
-    try {
-      const result = await generateQuizQuestionsFromSource(configured, sourceText)
-      setQuiz({
-        ...configured,
-        questions: result.questions,
-        questionSource: result.ai ? 'Gemini AI' : 'Local fallback',
-        generationNotice: result.notice || '',
-      })
-      go(4)
-    } finally {
-      setGenerating(false)
-    }
-  }
-
-  if (generating) {
-    return <ProcessingScreen mode="generating" totalQuestions={totalQuestions} />
-  }
-
-  return (
-    <>
-      <div className="page-head">
-        <p className="eyebrow">Step 3 · Question Blueprint</p>
-        <h1>Configure question mix & timing</h1>
-        <p>Set the mix for the topics you selected. RLMC will collect outside subject knowledge about them and use it to write the quiz.</p>
-      </div>
-      <Stepper step={3} onNavigate={go} />
-
-      <div className="plan-grid">
-        <div className="plan-section-stack">
-          <section className="card card-padded">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <p className="card-label" style={{ margin: 0 }}>Topic distribution</p>
-              <span className="count-pill">{topics.length} selected topics</span>
-            </div>
-
-            {topics.length ? topics.map(topic => (
-              <div className="topic-plan-row" key={topic.id}>
-                <div className="topic-plan-info">
-                  <b>{topic.title}</b>
-                  <span>
-                    {topic.subtopics
-                      .filter(sub => sub.selected)
-                      .map(sub => (typeof sub.title === 'string' ? sub.title : String(sub.title?.title || '')))
-                      .filter(Boolean)
-                      .join(' · ') || 'General topic coverage'}
-                  </span>
-                </div>
-                <div className="plan-controls">
-                  <div className="stepper-labeled">
-                    <span>MCQ</span>
-                    <NumberStepper
-                      value={plan[topic.id]?.mcq ?? 3}
-                      setValue={value => updateCount(topic.id, 'mcq', value)}
-                    />
-                  </div>
-                  <div className="stepper-labeled">
-                    <span>Concept</span>
-                    <NumberStepper
-                      value={plan[topic.id]?.written ?? 1}
-                      setValue={value => updateCount(topic.id, 'written', value)}
-                    />
-                  </div>
-                </div>
-              </div>
-            )) : (
-              <div className="empty-state">
-                <p>No topics selected. Return to Step 2 to select at least one topic.</p>
-              </div>
-            )}
-          </section>
-
-          <section className="card card-padded">
-            <p className="card-label" style={{ marginBottom: 12 }}>Marks per question</p>
-            <div className="topic-plan-row" style={{ borderTop: 0, paddingTop: 0 }}>
-              <div className="topic-plan-info">
-                <b>Multiple choice (MCQ)</b>
-                <span>{mcqMarksPerQ} mark{mcqMarksPerQ === 1 ? '' : 's'} awarded per correct MCQ</span>
-              </div>
-              <NumberStepper
-                min={1}
-                value={mcqMarksPerQ}
-                setValue={value => setQuiz(q => ({ ...q, mcqMarks: Math.max(1, value) }))}
-              />
-            </div>
-            <div className="topic-plan-row" style={{ paddingBottom: 0 }}>
-              <div className="topic-plan-info">
-                <b>Concept / Written answer</b>
-                <span>{writtenMarksPerQ} mark{writtenMarksPerQ === 1 ? '' : 's'} max (scaled by AI % similarity)</span>
-              </div>
-              <NumberStepper
-                min={1}
-                value={writtenMarksPerQ}
-                setValue={value => setQuiz(q => ({ ...q, writtenMarks: Math.max(1, value) }))}
-              />
-            </div>
-          </section>
-
-          <section className="card card-padded">
-            <p className="card-label" style={{ marginBottom: 12 }}>Time allowance per question</p>
-            <div className="topic-plan-row" style={{ borderTop: 0, paddingTop: 0 }}>
-              <div className="topic-plan-info">
-                <b>Multiple choice (MCQ)</b>
-                <span>{mcqMinutesPerQ} minute{mcqMinutesPerQ === 1 ? '' : 's'} per MCQ before auto-advancing</span>
-              </div>
-              <NumberStepper
-                min={1}
-                value={mcqMinutesPerQ}
-                setValue={value => setQuiz(q => ({ ...q, minutesPerQuestion: Math.max(1, value) }))}
-              />
-            </div>
-            <div className="topic-plan-row" style={{ paddingBottom: 0 }}>
-              <div className="topic-plan-info">
-                <b>Concept / Written answer</b>
-                <span>{writtenMinutesPerQ} minute{writtenMinutesPerQ === 1 ? '' : 's'} per written question</span>
-              </div>
-              <NumberStepper
-                min={1}
-                value={writtenMinutesPerQ}
-                setValue={value => setQuiz(q => ({ ...q, writtenMinutesPerQuestion: Math.max(1, value) }))}
-              />
-            </div>
-          </section>
-        </div>
-
-        <aside className="summary-aside">
-          <div className="card card-padded">
-            <p className="card-label">Blueprint Summary</p>
-            <div className="summary-stat-grid" style={{ borderTop: 0, paddingTop: 0, marginBottom: 16 }}>
-              <div className="summary-stat">
-                <b>{totalQuestions}</b>
-                <span>Total items</span>
-              </div>
-              <div className="summary-stat">
-                <b>{totalMinutes}m</b>
-                <span>Est. duration</span>
-              </div>
-            </div>
-            <div className="blueprint-breakdown">
-              <div className="breakdown-line">
-                <span>Multiple choice ({mcqMinutesPerQ}m · {mcqMarksPerQ} pts)</span>
-                <b>{totalMcq}</b>
-              </div>
-              <div className="breakdown-line">
-                <span>Concept Qs ({writtenMinutesPerQ}m · {writtenMarksPerQ} pts)</span>
-                <b>{totalWritten}</b>
-              </div>
-              <div className="breakdown-line">
-                <span>Total marks</span>
-                <b>{totalPlannedMarks} pts</b>
-              </div>
-              <div className="breakdown-line">
-                <span>Difficulty profile</span>
-                <b>Mixed (30% basic / 30% mid / 40% advanced)</b>
-              </div>
-            </div>
-          </div>
-        </aside>
-      </div>
-
-      <Footer
-        back={() => go(2)}
-        next={next}
-        label={generating ? 'Collecting topic knowledge and writing questions…' : `Generate ${totalQuestions} questions`}
-        disabled={!totalQuestions || generating}
-      />
-    </>
-  )
-}
-
 export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSession }) {
   const [questions, setQuestions] = useState(
-    quiz.questions?.length ? quiz.questions : buildQuizQuestions(quiz),
+    quiz.questions || [],
   )
   const [notice, setNotice] = useState('')
   const [launching, setLaunching] = useState(false)

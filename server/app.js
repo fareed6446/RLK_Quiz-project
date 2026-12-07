@@ -48,8 +48,10 @@ import { createGeminiService, evaluateQuizAttempt } from './pipeline/gemini.js'
 import { createDocumentJob, runQuestionPipeline } from './pipeline/processor.js'
 
 function sanitizeQuizForStudent(quiz) {
+  // The question pool, selections and blueprint are admin-only: never send them to students.
+  const { pool, poolSelected, poolStatus, blueprint, ...publicQuiz } = quiz
   return {
-    ...quiz,
+    ...publicQuiz,
     audience: quiz.audience || {},
     questions: (quiz.questions || []).map(
       ({ correct, explanation, referenceAnswer, keyConcepts, guidanceHint, ...rest }) => rest,
@@ -542,6 +544,32 @@ export async function createApiApp(env = process.env) {
     response.json(student)
   })
 
+  app.post('/api/suggest-topics', requireAdmin, async (request, response) => {
+    const { service: geminiService } = await getActiveGemini()
+    if (!geminiService.configured) return response.status(503).json({ message: 'Gemini is not configured.' })
+    try {
+      const { subject, existingTopics, count } = request.body || {}
+      response.json({ topics: await geminiService.suggestRelatedTopics({ subject, existingTopics, count }) })
+    } catch (error) {
+      response.status(502).json({ message: error.message || 'Could not suggest related topics.' })
+    }
+  })
+
+  // One batch of the question pool: one subtopic, one type, N questions per level.
+  app.post('/api/generate-pool', requireAdmin, async (request, response) => {
+    const { service: geminiService } = await getActiveGemini()
+    if (!geminiService.configured) {
+      return response.status(503).json({ message: 'Gemini is not configured. Add an API key in Settings and try again.' })
+    }
+    try {
+      const { title, topic, subtopic, type, perLevel, excerpt } = request.body || {}
+      if (!String(topic || '').trim()) return response.status(400).json({ message: 'Topic is required.' })
+      response.json(await geminiService.generatePoolQuestions({ title, topic, subtopic, type: type === 'written' ? 'written' : 'mcq', perLevel, excerpt }))
+    } catch (error) {
+      response.status(502).json({ message: error.message || 'Question generation failed.' })
+    }
+  })
+
   app.post('/api/analyze-document', requireAdmin, async (request, response) => {
     const { service: geminiService } = await getActiveGemini()
     if (!geminiService.configured) {
@@ -697,7 +725,9 @@ export async function createApiApp(env = process.env) {
     }
     const { service: geminiService } = await getActiveGemini()
     const { file, files, extractedText, clientTopics } = await parseUpload(request, uploadDirectory)
-    const result = await createDocumentJob({ file, files, geminiService, clientText: extractedText, clientTopics })
+    // The browser already extracted topics per document; don't spend Gemini quota re-analysing the combined text.
+    const hasClientTopics = Array.isArray(clientTopics) ? clientTopics.length > 0 : Boolean(clientTopics)
+    const result = await createDocumentJob({ file, files, geminiService: hasClientTopics ? null : geminiService, clientText: extractedText, clientTopics })
     response.status(202).json({ quizId: request.params.quizId, ...result })
   })
 

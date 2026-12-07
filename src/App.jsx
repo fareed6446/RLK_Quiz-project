@@ -4,7 +4,8 @@ import { api, clearAuthToken, setUnauthorizedHandler } from './lib/api'
 import { Icon } from './components/Icons'
 import { Brand, Button } from './components/Shared'
 import { Overview, QuestionBank, Live, Results } from './components/AdminViews'
-import { Upload, Topics, Plan, Review } from './components/QuizWizard'
+import { Upload, Review } from './components/QuizWizard'
+import { TopicsSettings, QuestionPool } from './components/QuizBuilder'
 import { Student } from './components/StudentViews'
 import { AuthView } from './components/AuthView'
 import { SettingsView } from './components/SettingsView'
@@ -521,9 +522,9 @@ export default function App() {
     step === 1 ? (
       <Upload quiz={quiz} setQuiz={setQuiz} go={go} />
     ) : step === 2 ? (
-      <Topics quiz={quiz} setQuiz={setQuiz} go={go} />
+      <TopicsSettings quiz={quiz} setQuiz={setQuiz} go={go} />
     ) : step === 3 ? (
-      <Plan quiz={quiz} setQuiz={setQuiz} go={go} />
+      <QuestionPool quiz={quiz} setQuiz={setQuiz} go={go} />
     ) : (
       <Review
         quiz={quiz}

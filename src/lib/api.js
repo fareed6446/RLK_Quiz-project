@@ -72,6 +72,8 @@ export const api = {
 
   analyzeDocument: (fileName, text) =>
     request('/analyze-document', { method: 'POST', body: JSON.stringify({ fileName, text }) }),
+  suggestTopics: payload => request('/suggest-topics', { method: 'POST', body: JSON.stringify(payload) }),
+  generatePool: payload => request('/generate-pool', { method: 'POST', body: JSON.stringify(payload) }),
   generateQuiz: payload =>
     request('/generate-quiz', { method: 'POST', body: JSON.stringify(payload) }),
 

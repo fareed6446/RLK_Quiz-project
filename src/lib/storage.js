@@ -13,6 +13,13 @@ export function createEmptyQuiz() {
   writtenMarks: 3,
   level: 'mixed',
   levelMix: { easy: 30, medium: 30, hard: 40 },
+  blueprint: {
+    mcq: { total: 20, simple: 40, intermediate: 40, complex: 20 },
+    written: { total: 5, simple: 40, intermediate: 40, complex: 20 },
+  },
+  pool: [],
+  poolSelected: [],
+  poolStatus: {},
   audience: { department: '', session: '', semester: '' },
   status: 'draft',
   topics: [],
