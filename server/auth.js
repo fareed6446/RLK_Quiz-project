@@ -21,7 +21,7 @@ export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
   return { salt, passwordHash: hash }
 }
 
-function verifyPassword(password, salt, expectedHash) {
+export function verifyPassword(password, salt, expectedHash) {
   const computed = scryptSync(String(password), salt, 64)
   const expected = Buffer.from(expectedHash, 'hex')
   if (computed.length !== expected.length) return false
@@ -51,8 +51,16 @@ function verifyToken(token, secret) {
   }
 }
 
-function publicAdmin(admin) {
-  return { id: admin.id, name: admin.name, email: admin.email, role: admin.role || 'admin', createdAt: admin.createdAt }
+export function publicAdmin(admin) {
+  return {
+    id: admin.id,
+    name: admin.name,
+    email: admin.email,
+    role: admin.role === 'department' ? 'department' : 'main',
+    scopes: admin.role === 'department' ? admin.scopes || [] : [],
+    active: admin.active !== false,
+    createdAt: admin.createdAt,
+  }
 }
 
 export function extractBearerToken(headers = {}) {
@@ -76,7 +84,7 @@ export function createAuthService(envSecret) {
       if (!payload?.sub) return null
       const admin = await findAdminById(payload.sub)
       // A password reset bumps tokenVersion, which signs out every existing session.
-      if (!admin || (payload.tv || 0) !== (admin.tokenVersion || 0)) return null
+      if (!admin || admin.active === false || (payload.tv || 0) !== (admin.tokenVersion || 0)) return null
       return publicAdmin(admin)
     },
 
@@ -98,6 +106,11 @@ export function createAuthService(envSecret) {
       if (!admin || !verifyPassword(cleanPassword, admin.salt, admin.passwordHash)) {
         const err = new Error('Invalid email or password.')
         err.status = 401
+        throw err
+      }
+      if (admin.active === false) {
+        const err = new Error('This account has been deactivated. Please contact the main administrator.')
+        err.status = 403
         throw err
       }
       const secret = await resolveSecret()

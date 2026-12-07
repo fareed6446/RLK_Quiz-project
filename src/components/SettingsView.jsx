@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
+import { api, setAuthToken } from '../lib/api'
 import { Icon } from './Icons'
 import { Button } from './Shared'
-import { StudentDirectory } from './StudentDirectory'
 
 const MODEL_PRESETS = [
   'gemini-3.8-flash',
@@ -11,7 +10,57 @@ const MODEL_PRESETS = [
   'gemini-3.1-flash-lite',
 ]
 
-export function SettingsView({ adminUser, onLogout }) {
+function ChangePasswordCard({ onPasswordChanged }) {
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState(null)
+
+  const handleSubmit = async event => {
+    event.preventDefault()
+    if (busy) return
+    if (newPassword !== confirmPassword) {
+      setNotice({ type: 'error', text: 'The new passwords do not match.' })
+      return
+    }
+    setBusy(true)
+    setNotice(null)
+    try {
+      const response = await api.changePassword({ currentPassword, newPassword })
+      setAuthToken(response.token)
+      onPasswordChanged?.(response.user)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setNotice({ type: 'success', text: 'Password changed. Other devices have been signed out.' })
+    } catch (err) {
+      setNotice({ type: 'error', text: err.message || 'Could not change the password.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card card-padded">
+      <p className="card-label">Change your password</p>
+      {notice && (
+        <div className={`notice-banner ${notice.type}`} style={{ marginBottom: 12 }}>
+          <span>{notice.text}</span>
+        </div>
+      )}
+      <form className="join-form" onSubmit={handleSubmit}>
+        <input className="input" type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Current password" autoComplete="current-password" required />
+        <input className="input" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password (at least 8 characters)" minLength={8} autoComplete="new-password" required />
+        <input className="input" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Repeat new password" minLength={8} autoComplete="new-password" required />
+        <Button type="submit" className="secondary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
+      </form>
+    </section>
+  )
+}
+
+export function SettingsView({ adminUser, onLogout, onPasswordChanged }) {
+  const isMain = adminUser?.role !== 'department'
   const [loading, setLoading] = useState(true)
   const [aiStatus, setAiStatus] = useState(null)
   const [apiKey, setApiKey] = useState('')
@@ -23,6 +72,10 @@ export function SettingsView({ adminUser, onLogout }) {
 
 
   useEffect(() => {
+    if (!isMain) {
+      setLoading(false)
+      return
+    }
     api
       .getSettings()
       .then(res => {
@@ -97,11 +150,27 @@ export function SettingsView({ adminUser, onLogout }) {
     <>
       <div className="page-head">
         <p className="eyebrow">Workspace Settings</p>
-        <h1>AI & Admin Configuration</h1>
-        <p>Rotate your Gemini API key anytime if rate limits are reached, switch models, and manage the student directory.</p>
+        <h1>{isMain ? 'AI & Admin Configuration' : 'Settings'}</h1>
+        <p>{isMain ? 'Rotate your Gemini API key if rate limits are reached, switch models, and change your password.' : 'View your access and change your password.'}</p>
       </div>
 
       <div className="settings-layout">
+        {!isMain ? (
+          <section className="card card-padded">
+            <h2 style={{ marginTop: 0 }}>Your access</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 13.5 }}>
+              You are a department admin. You can manage students and quizzes inside this scope:
+            </p>
+            <ul className="scope-list">
+              {(adminUser?.scopes || []).map((line, index) => (
+                <li key={index}>
+                  {[line.department, line.session || 'all sessions', line.semester ? `Semester ${line.semester}` : 'all semesters', line.section ? `Section ${line.section}` : 'all sections'].join(' · ')}
+                </li>
+              ))}
+            </ul>
+            <p style={{ color: 'var(--muted)', fontSize: 13 }}>AI settings and admin accounts are managed by the main administrator.</p>
+          </section>
+        ) : (
         <section className="card card-padded">
           <div className="settings-card-head">
             <div>
@@ -205,6 +274,7 @@ export function SettingsView({ adminUser, onLogout }) {
             </form>
           )}
         </section>
+        )}
 
         <div className="settings-side-stack">
           <section className="card card-padded">
@@ -221,17 +291,10 @@ export function SettingsView({ adminUser, onLogout }) {
             </div>
           </section>
 
-          <section className="card card-padded">
-            <p className="card-label">Administrator Accounts</p>
-            <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5, margin: 0 }}>
-              For security, admin accounts are created and reset only by IT on the server. Contact IT to add an
-              administrator or reset a password.
-            </p>
-          </section>
+          <ChangePasswordCard onPasswordChanged={onPasswordChanged} />
         </div>
       </div>
 
-      <StudentDirectory />
     </>
   )
 }

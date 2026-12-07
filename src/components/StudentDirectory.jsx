@@ -6,7 +6,8 @@ import { Button } from './Shared'
 
 const PAGE_SIZE = 25
 
-export function StudentDirectory() {
+export function StudentDirectory({ adminUser }) {
+  const isDepartmentAdmin = adminUser?.role === 'department'
   const fileInput = useRef(null)
   const [students, setStudents] = useState([])
   const [loading, setLoading] = useState(true)
@@ -15,6 +16,7 @@ export function StudentDirectory() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [fieldFilters, setFieldFilters] = useState({ department: '', session: '', semester: '', section: '' })
   const [page, setPage] = useState(1)
   const [busyId, setBusyId] = useState('')
 
@@ -26,9 +28,22 @@ export function StudentDirectory() {
       .finally(() => setLoading(false))
   }, [])
 
+  const fieldOptions = useMemo(() => {
+    const unique = field => [...new Set(students.map(student => student[field]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
+    return { department: unique('department'), session: unique('session'), semester: unique('semester'), section: unique('section') }
+  }, [students])
+
+  const setFieldFilter = (field, value) => {
+    setFieldFilters(current => ({ ...current, [field]: value }))
+    setPage(1)
+  }
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase()
     return students.filter(student => {
+      for (const [field, value] of Object.entries(fieldFilters)) {
+        if (value && String(student[field] || '') !== value) return false
+      }
       const active = student.active !== false
       if (statusFilter === 'active' && !active) return false
       if (statusFilter === 'inactive' && active) return false
@@ -36,7 +51,7 @@ export function StudentDirectory() {
       return [student.rollNumber, student.name, student.email, student.department, student.session, student.semester, student.section]
         .some(value => String(value || '').toLowerCase().includes(term))
     })
-  }, [students, search, statusFilter])
+  }, [students, search, statusFilter, fieldFilters])
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
@@ -82,8 +97,10 @@ export function StudentDirectory() {
         <div>
           <h2>Student Directory</h2>
           <p>
-            {students.length} students ({activeCount} active). Students receive their quiz code at the email saved here.
+            {students.length} students ({activeCount} active)
+            {isDepartmentAdmin ? ' in your assigned scope' : ''}. Students receive their quiz code at the email saved here.
             Uploading the same roll number again updates that student.
+            {isDepartmentAdmin ? ' Rows outside your scope are skipped.' : ''}
           </p>
         </div>
         <div className="student-directory-actions">
@@ -124,6 +141,22 @@ export function StudentDirectory() {
         </div>
       )}
 
+      <div className="student-field-filters">
+        {[
+          ['department', 'All departments'],
+          ['session', 'All sessions'],
+          ['semester', 'All semesters'],
+          ['section', 'All sections'],
+        ].map(([field, label]) => (
+          <select key={field} className="input" value={fieldFilters[field]} onChange={event => setFieldFilter(field, event.target.value)}>
+            <option value="">{label}</option>
+            {fieldOptions[field].map(option => (
+              <option key={option} value={option}>{field === 'semester' ? `Semester ${option}` : option}</option>
+            ))}
+          </select>
+        ))}
+      </div>
+
       <div className="student-directory-filters">
         <input
           className="input"
@@ -142,7 +175,7 @@ export function StudentDirectory() {
         <p className="student-directory-empty">Loading students…</p>
       ) : !filtered.length ? (
         <p className="student-directory-empty">
-          {students.length ? 'No students match this search.' : 'No students yet. Download the template, fill it in Excel, and upload it.'}
+          {students.length ? 'No students match these filters.' : 'No students yet. Download the template, fill it in Excel, and upload it.'}
         </p>
       ) : (
         <div className="student-table-wrap">

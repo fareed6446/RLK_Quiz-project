@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { defaultQuiz, useLocalState } from './lib/storage'
+import { createEmptyQuiz, sanitizeStoredQuiz, useLocalState } from './lib/storage'
 import { api, clearAuthToken, setUnauthorizedHandler } from './lib/api'
 import { Icon } from './components/Icons'
 import { Brand, Button } from './components/Shared'
@@ -8,15 +8,26 @@ import { Upload, Topics, Plan, Review } from './components/QuizWizard'
 import { Student } from './components/StudentViews'
 import { AuthView } from './components/AuthView'
 import { SettingsView } from './components/SettingsView'
+import { QuizzesView } from './components/QuizzesView'
+import { AdminsView } from './components/AdminsView'
+import { StudentDirectory } from './components/StudentDirectory'
 
-const NAV_ITEMS = [
+// Workspace pages work without a quiz; quiz pages act on the quiz that is currently open.
+const WORKSPACE_ITEMS = [
+  { id: 'quizzes', label: 'Quizzes', icon: 'bank' },
+  { id: 'students', label: 'Students', icon: 'overview' },
+  { id: 'admins', label: 'Admins', icon: 'key', mainOnly: true },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
+]
+const QUIZ_ITEMS = [
   { id: 'overview', label: 'Overview', icon: 'overview' },
-  { id: 'create', label: 'Create quiz', icon: 'sparkles' },
+  { id: 'create', label: 'Build quiz', icon: 'sparkles' },
   { id: 'bank', label: 'Question bank', icon: 'bank' },
   { id: 'live', label: 'Live session', icon: 'live' },
   { id: 'results', label: 'Results', icon: 'results' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
 ]
+const QUIZ_VIEWS = new Set(QUIZ_ITEMS.map(item => item.id))
+const MOBILE_ITEMS = ['quizzes', 'create', 'live', 'results', 'students', 'settings']
 
 function getInitials(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -78,51 +89,58 @@ function localFallbackEvaluate(questions = [], answers = {}) {
   }
 }
 
-function Sidebar({ view, setView, quiz, attemptsCount }) {
+function Sidebar({ view, setView, quiz, hasQuiz, attemptsCount, isMain }) {
   const questionTotal = quiz.questions?.length || 0
-  const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'No active quiz')
+  const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Untitled quiz')
+
+  const navButton = item => {
+    const badge =
+      item.id === 'bank' && questionTotal > 0
+        ? questionTotal
+        : item.id === 'results' && attemptsCount > 0
+          ? attemptsCount
+          : null
+    return (
+      <button
+        type="button"
+        key={item.id}
+        className={`nav-item ${view === item.id ? 'active' : ''}`}
+        onClick={() => setView(item.id)}
+      >
+        <Icon name={item.icon} size={17} />
+        <span>{item.label}</span>
+        {badge != null && <span className="nav-badge">{badge}</span>}
+      </button>
+    )
+  }
 
   return (
     <aside className="sidebar">
       <div className="workspace-label">Admin Workspace</div>
-      {NAV_ITEMS.map(item => {
-        const badge =
-          item.id === 'bank' && questionTotal > 0
-            ? questionTotal
-            : item.id === 'results' && attemptsCount > 0
-              ? attemptsCount
-              : null
-        return (
-          <button
-            type="button"
-            key={item.id}
-            className={`nav-item ${view === item.id ? 'active' : ''}`}
-            onClick={() => setView(item.id)}
-          >
-            <Icon name={item.icon} size={17} />
-            <span>{item.label}</span>
-            {badge != null && <span className="nav-badge">{badge}</span>}
-          </button>
-        )
-      })}
+      {WORKSPACE_ITEMS.filter(item => !item.mainOnly || isMain).map(navButton)}
 
-      <div className="sidebar-bottom">
-        <div className="sidebar-quiz-card">
-          <span>
-            {quiz.status === 'live' ? 'Live session' : quiz.status === 'ended' ? 'Session ended' : 'Current draft'}
-          </span>
-          <strong>{quizTitle}</strong>
-          <small>{questionTotal} questions · {attemptsCount} submissions</small>
-        </div>
-      </div>
+      {hasQuiz && (
+        <>
+          <div className="workspace-label" style={{ marginTop: 18 }}>Open quiz</div>
+          <div className="sidebar-quiz-card sidebar-quiz-card-inline">
+            <span>
+              {quiz.status === 'live' ? 'Live session' : quiz.status === 'ended' ? 'Session ended' : 'Draft'}
+            </span>
+            <strong>{quizTitle}</strong>
+            <small>{questionTotal} questions · {attemptsCount} submissions</small>
+          </div>
+          {QUIZ_ITEMS.map(navButton)}
+        </>
+      )}
     </aside>
   )
 }
 
 function MobileNav({ view, setView }) {
+  const items = [...WORKSPACE_ITEMS, ...QUIZ_ITEMS].filter(item => MOBILE_ITEMS.includes(item.id))
   return (
     <nav className="mobile-nav" aria-label="Primary navigation">
-      {NAV_ITEMS.map(item => (
+      {items.map(item => (
         <button
           type="button"
           key={item.id}
@@ -137,7 +155,7 @@ function MobileNav({ view, setView }) {
   )
 }
 
-function Topbar({ quiz, preview, endSession, adminUser, onLogout, openSettings }) {
+function Topbar({ quiz, hasQuiz, preview, endSession, adminUser, onLogout, openSettings }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const statusClass =
     quiz.status === 'live' ? 'is-live' : quiz.status === 'ended' ? 'is-ended' : ''
@@ -148,20 +166,24 @@ function Topbar({ quiz, preview, endSession, adminUser, onLogout, openSettings }
     <header className="topbar">
       <Brand />
       <div className="top-actions">
+        {hasQuiz && (
         <span className={`status-pill ${statusClass}`}>
           <span className="status-dot" />
           {statusLabel}
         </span>
-        {quiz.status === 'live' && (
+        )}
+        {hasQuiz && quiz.status === 'live' && (
           <Button className="danger sm" onClick={endSession}>
             <Icon name="stop" size={14} />
             End session
           </Button>
         )}
+        {hasQuiz && (
         <Button className="secondary sm" onClick={preview} disabled={!(quiz.questions?.length)}>
           <Icon name="eye" size={14} />
           Student preview
         </Button>
+        )}
 
         <div className="account-menu-wrap">
           <button
@@ -179,6 +201,7 @@ function Topbar({ quiz, preview, endSession, adminUser, onLogout, openSettings }
               <div className="account-info">
                 <b>{adminUser?.name || 'Administrator'}</b>
                 <small>{adminUser?.email}</small>
+                <small>{adminUser?.role === 'department' ? 'Department admin' : 'Main admin'}</small>
               </div>
               <Button
                 className="secondary sm full"
@@ -188,7 +211,7 @@ function Topbar({ quiz, preview, endSession, adminUser, onLogout, openSettings }
                 }}
               >
                 <Icon name="settings" size={14} />
-                API & settings
+                Settings
               </Button>
               <Button
                 className="danger sm full"
@@ -209,9 +232,14 @@ function Topbar({ quiz, preview, endSession, adminUser, onLogout, openSettings }
 }
 
 export default function App() {
-  const [quiz, setQuiz] = useLocalState('quizora:quiz', defaultQuiz)
-  const [attempts, setAttempts] = useLocalState('quizora:attempts', [])
-  const [view, setView] = useState('overview')
+  // The open quiz is loaded from the server; only its ID is remembered in this browser.
+  const [currentQuizId, setCurrentQuizId] = useLocalState('quizora:currentQuizId', '')
+  const [quiz, setQuiz] = useState(() => createEmptyQuiz())
+  const [quizLoaded, setQuizLoaded] = useState(false)
+  const [quizError, setQuizError] = useState('')
+  const [attempts, setAttempts] = useState([])
+  const [quizzesRefresh, setQuizzesRefresh] = useState(0)
+  const [view, setViewState] = useState('quizzes')
   const [step, setStep] = useState(1)
   const [student, setStudent] = useState(false)
   const [publicLoading, setPublicLoading] = useState(false)
@@ -223,6 +251,17 @@ export default function App() {
 
   const publicMatch = window.location.pathname.match(/^\/join\/([^/]+)\/?$/)
   const publicJoin = Boolean(publicMatch)
+  const isMain = adminUser?.role !== 'department'
+  const hasQuiz = Boolean(currentQuizId) && quizLoaded && quiz.id === currentQuizId
+
+  const setView = target => {
+    if (QUIZ_VIEWS.has(target) && !hasQuiz) {
+      setViewState('quizzes')
+      return
+    }
+    if (target === 'quizzes') setQuizzesRefresh(n => n + 1)
+    setViewState(target)
+  }
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -259,21 +298,54 @@ export default function App() {
       .finally(() => setPublicLoading(false))
   }, [publicJoin, publicMatch?.[1]])
 
+  // Load the open quiz (and its attempts) from the server whenever it changes.
   useEffect(() => {
-    if (!publicJoin && adminUser && (quiz.title || quiz.materialName)) {
-      api.saveQuiz(quiz).catch(() => {})
+    if (publicJoin || !adminUser) return
+    if (!currentQuizId) {
+      setQuizLoaded(false)
+      setAttempts([])
+      return
     }
-  }, [quiz, publicJoin, adminUser])
-
-  useEffect(() => {
-    if (!adminUser || publicJoin) return
-    api
-      .getAttempts(quiz.id)
-      .then(serverAttempts => {
-        if (serverAttempts.length) setAttempts(serverAttempts)
+    if (quiz.id === currentQuizId && quizLoaded) return
+    let cancelled = false
+    setQuizLoaded(false)
+    setQuizError('')
+    Promise.all([api.getQuiz(currentQuizId), api.getAttempts(currentQuizId).catch(() => [])])
+      .then(([serverQuiz, serverAttempts]) => {
+        if (cancelled) return
+        setQuiz(sanitizeStoredQuiz(serverQuiz))
+        setAttempts(serverAttempts)
+        setQuizLoaded(true)
       })
-      .catch(() => {})
-  }, [quiz.id, adminUser, publicJoin])
+      .catch(error => {
+        if (cancelled) return
+        setCurrentQuizId('')
+        setQuizError(error.message || 'Could not open this quiz.')
+        setViewState('quizzes')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [currentQuizId, adminUser, publicJoin])
+
+  // Auto-save quiz content (debounced). Status is changed only through launch / end / reopen.
+  useEffect(() => {
+    if (publicJoin || !adminUser || !quizLoaded || quiz.id !== currentQuizId) return
+    if (!(quiz.title || quiz.materialName)) return
+    const timer = window.setTimeout(() => {
+      api.saveQuiz(quiz).catch(error => setQuizError(error.message || 'Could not save the quiz.'))
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [quiz, publicJoin, adminUser, quizLoaded, currentQuizId])
+
+  // Refresh attempts while a quiz is live and its results / live pages are open.
+  useEffect(() => {
+    if (publicJoin || !adminUser || !hasQuiz || quiz.status !== 'live' || !['live', 'results', 'overview'].includes(view)) return
+    const timer = window.setInterval(() => {
+      api.getAttempts(quiz.id).then(setAttempts).catch(() => {})
+    }, 15000)
+    return () => window.clearInterval(timer)
+  }, [publicJoin, adminUser, hasQuiz, quiz.id, quiz.status, view])
 
   const saveAttempt = async attempt => {
     try {
@@ -299,14 +371,40 @@ export default function App() {
 
   const startAttempt = attempt => api.claimAttempt(quiz.id, attempt)
 
-  const endSession = () => {
-    const endedAt = new Date().toISOString()
-    setQuiz(q => ({ ...q, status: 'ended', endedAt }))
-    api.endQuiz(quiz.id).catch(() => {})
+  const applyServerQuiz = serverQuiz => setQuiz(current => ({ ...current, ...serverQuiz }))
+
+  const endSession = async () => {
+    try {
+      applyServerQuiz(await api.endQuiz(quiz.id))
+    } catch (error) {
+      setQuizError(error.message || 'Could not end the session.')
+    }
   }
 
-  const reopenSession = () => {
-    setQuiz(q => ({ ...q, status: 'live', endedAt: null, launchedAt: q.launchedAt || new Date().toISOString() }))
+  const reopenSession = async () => {
+    try {
+      applyServerQuiz(await api.reopenQuiz(quiz.id))
+    } catch (error) {
+      setQuizError(error.message || 'Could not reopen the session.')
+    }
+  }
+
+  // Saves the latest questions first, then asks the server to launch (it checks audience + scope).
+  const launchQuiz = async questions => {
+    const latest = { ...quiz, questions }
+    setQuiz(latest)
+    await api.saveQuiz(latest)
+    applyServerQuiz(await api.launchQuiz(quiz.id))
+  }
+
+  const openQuiz = id => {
+    setQuizError('')
+    if (id === currentQuizId && hasQuiz) {
+      setViewState('overview')
+      return
+    }
+    setCurrentQuizId(id)
+    setViewState('overview')
   }
 
   const handleLogout = () => {
@@ -314,28 +412,25 @@ export default function App() {
     clearAuthToken()
     setAdminUser(null)
     setHasAdmin(true)
+    setQuizLoaded(false)
+    setViewState('quizzes')
   }
 
   const go = target => {
     setStep(target)
-    setView('create')
+    setViewState('create')
   }
 
   const showLive = () => setView('live')
 
+  // A new quiz is kept in this browser until it gets a title or material; then it is saved to the server.
   const newQuiz = () => {
-    setQuiz({
-      ...defaultQuiz,
-      id: crypto.randomUUID().slice(0, 8).toUpperCase(),
-      title: '',
-      materialName: '',
-      topics: [],
-      questions: [],
-      questionPlan: {},
-      status: 'draft',
-      createdAt: new Date().toISOString(),
-    })
+    const fresh = { ...createEmptyQuiz(), id: crypto.randomUUID().slice(0, 8).toUpperCase(), questionPlan: {} }
+    setQuiz(fresh)
     setAttempts([])
+    setQuizError('')
+    setCurrentQuizId(fresh.id)
+    setQuizLoaded(true)
     go(1)
   }
 
@@ -378,6 +473,8 @@ export default function App() {
         onAuthenticated={user => {
           setAdminUser(user)
           setHasAdmin(true)
+          setViewState('quizzes')
+          setQuizzesRefresh(n => n + 1)
         }}
       />
     )
@@ -387,57 +484,78 @@ export default function App() {
     return <Student quiz={quiz} onComplete={saveAttempt} exit={() => setStudent(false)} />
   }
 
-  const adminView =
-    view === 'overview' ? (
-      <Overview
-        quiz={quiz}
-        attempts={attempts}
-        go={go}
-        setView={setView}
-        preview={() => setStudent(true)}
-        newQuiz={newQuiz}
-        endSession={endSession}
-        reopenSession={reopenSession}
-      />
-    ) : view === 'create' ? (
-      step === 1 ? (
-        <Upload quiz={quiz} setQuiz={setQuiz} go={go} />
-      ) : step === 2 ? (
-        <Topics quiz={quiz} setQuiz={setQuiz} go={go} />
-      ) : step === 3 ? (
-        <Plan quiz={quiz} setQuiz={setQuiz} go={go} />
-      ) : (
-        <Review
-          quiz={quiz}
-          setQuiz={setQuiz}
-          go={go}
-          showLive={showLive}
-          preview={() => setStudent(true)}
-          endSession={endSession}
-        />
-      )
-    ) : view === 'bank' ? (
-      <QuestionBank quiz={quiz} edit={() => go(4)} startCreate={() => go(1)} />
-    ) : view === 'live' ? (
-      <Live
-        quiz={quiz}
-        attemptsCount={attempts.length}
-        preview={() => setStudent(true)}
-        goReview={() => go(4)}
-        endSession={endSession}
-        reopenSession={reopenSession}
-        goResults={() => setView('results')}
-      />
-    ) : view === 'settings' ? (
-      <SettingsView adminUser={adminUser} onLogout={handleLogout} />
+  const quizLoading = Boolean(currentQuizId) && !quizLoaded && QUIZ_VIEWS.has(view)
+
+  const adminView = quizLoading ? (
+    <div className="card card-padded" style={{ textAlign: 'center' }}>
+      <span className="spinner" />
+      <p>Opening quiz…</p>
+    </div>
+  ) : view === 'quizzes' || (QUIZ_VIEWS.has(view) && !hasQuiz) ? (
+    <QuizzesView currentQuizId={currentQuizId} openQuiz={openQuiz} newQuiz={newQuiz} refreshKey={quizzesRefresh} />
+  ) : view === 'students' ? (
+    <>
+      <div className="page-head">
+        <p className="eyebrow">Students</p>
+        <h1>Student directory</h1>
+        <p>Upload the student list and control who can take quizzes.</p>
+      </div>
+      <StudentDirectory adminUser={adminUser} />
+    </>
+  ) : view === 'admins' && isMain ? (
+    <AdminsView adminUser={adminUser} />
+  ) : view === 'settings' || view === 'admins' ? (
+    <SettingsView adminUser={adminUser} onLogout={handleLogout} onPasswordChanged={user => user && setAdminUser(user)} />
+  ) : view === 'overview' ? (
+    <Overview
+      quiz={quiz}
+      attempts={attempts}
+      go={go}
+      setView={setView}
+      preview={() => setStudent(true)}
+      newQuiz={newQuiz}
+      endSession={endSession}
+      reopenSession={reopenSession}
+    />
+  ) : view === 'create' ? (
+    step === 1 ? (
+      <Upload quiz={quiz} setQuiz={setQuiz} go={go} />
+    ) : step === 2 ? (
+      <Topics quiz={quiz} setQuiz={setQuiz} go={go} />
+    ) : step === 3 ? (
+      <Plan quiz={quiz} setQuiz={setQuiz} go={go} />
     ) : (
-      <Results attempts={attempts} quiz={quiz} />
+      <Review
+        quiz={quiz}
+        setQuiz={setQuiz}
+        go={go}
+        showLive={showLive}
+        onLaunch={launchQuiz}
+        preview={() => setStudent(true)}
+        endSession={endSession}
+      />
     )
+  ) : view === 'bank' ? (
+    <QuestionBank quiz={quiz} edit={() => go(4)} startCreate={() => go(1)} />
+  ) : view === 'live' ? (
+    <Live
+      quiz={quiz}
+      attemptsCount={attempts.length}
+      preview={() => setStudent(true)}
+      goReview={() => go(4)}
+      endSession={endSession}
+      reopenSession={reopenSession}
+      goResults={() => setView('results')}
+    />
+  ) : (
+    <Results attempts={attempts} quiz={quiz} />
+  )
 
   return (
     <div className="app-shell">
       <Topbar
         quiz={quiz}
+        hasQuiz={hasQuiz}
         preview={() => setStudent(true)}
         endSession={endSession}
         adminUser={adminUser}
@@ -445,8 +563,17 @@ export default function App() {
         openSettings={() => setView('settings')}
       />
       <div className="dashboard">
-        <Sidebar view={view} setView={setView} quiz={quiz} attemptsCount={attempts.length} />
-        <main className="main-content">{adminView}</main>
+        <Sidebar view={view} setView={setView} quiz={quiz} hasQuiz={hasQuiz} attemptsCount={attempts.length} isMain={isMain} />
+        <main className="main-content">
+          {quizError && (
+            <div className="notice-banner error" style={{ marginBottom: 16 }}>
+              <Icon name="alert" size={16} />
+              <span>{quizError}</span>
+              <button type="button" className="notice-close" onClick={() => setQuizError('')}>×</button>
+            </div>
+          )}
+          {adminView}
+        </main>
       </div>
       <MobileNav view={view} setView={setView} />
     </div>

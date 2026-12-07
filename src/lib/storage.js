@@ -34,7 +34,7 @@ export function getQuizTotalMinutes(quiz, questions = quiz?.questions || []) {
 
 export const defaultQuiz = createEmptyQuiz()
 
-function sanitizeStoredQuiz(parsed) {
+export function sanitizeStoredQuiz(parsed) {
   if (!parsed || !Array.isArray(parsed.topics)) return parsed
   return {
     ...parsed,

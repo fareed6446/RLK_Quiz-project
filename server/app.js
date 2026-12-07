@@ -6,13 +6,20 @@ import { createWriteStream } from 'node:fs'
 import { mkdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  addAdmin,
   claimAttempt,
   completeAttempt,
+  deleteQuiz,
+  findAdminByEmail,
+  findAdminById,
+  listAdmins,
+  updateAdmin,
   getDocument,
   getJob,
   getQuiz,
   getSettings,
   importStudents,
+  listAllAttempts,
   listAttempts,
   listDocuments,
   listStudents,
@@ -26,7 +33,16 @@ import {
   updateAttempt,
 } from './store.js'
 import { parseStudentFile } from './studentImport.js'
-import { createAuthService } from './auth.js'
+import { createAuthService, hashPassword, publicAdmin, verifyPassword } from './auth.js'
+import {
+  audienceIsEmpty,
+  audienceWithinScope,
+  canAccessQuiz,
+  isMainAdmin,
+  normalizeScopes,
+  studentInScope,
+  studentMatchesAudience,
+} from './scope.js'
 import { sendAttemptResultEmail, sendStudentVerificationEmail } from './email.js'
 import { createGeminiService, evaluateQuizAttempt } from './pipeline/gemini.js'
 import { createDocumentJob, runQuestionPipeline } from './pipeline/processor.js'
@@ -42,16 +58,14 @@ function sanitizeQuizForStudent(quiz) {
 }
 
 // Ignores capital letters and extra spaces: "computer  science " matches "Computer Science".
-function sameText(a, b) {
-  const clean = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase()
-  return clean(a) === clean(b)
+// A launched quiz must name at least one department, session and semester.
+function normalizeAudienceForLaunch(audience = {}) {
+  const has = (plural, single) => (Array.isArray(audience[plural]) ? audience[plural].length > 0 : Boolean(String(audience[single] || '').trim()))
+  return has('departments', 'department') && has('sessions', 'session') && has('semesters', 'semester')
 }
 
 function audienceMatches(quiz, student) {
-  const audience = quiz.audience || {}
-  return (!audience.department || sameText(audience.department, student.department))
-    && (!audience.session || sameText(audience.session, student.session))
-    && (!audience.semester || sameText(audience.semester, student.semester))
+  return studentMatchesAudience(quiz.audience, student)
 }
 
 // "ali.khan@gmail.com" -> "al***@gmail.com"
@@ -213,6 +227,47 @@ export async function createApiApp(env = process.env) {
     next()
   }
 
+  function requireMain(request, response, next) {
+    if (!isMainAdmin(request.admin)) {
+      return response.status(403).json({ message: 'Only the main administrator can do this.' })
+    }
+    next()
+  }
+
+  // Loads the quiz and checks the signed-in admin may work with it (scope rules in scope.js).
+  async function loadAccessibleQuiz(request, response) {
+    const quiz = await getQuiz(request.params.quizId)
+    if (!quiz) {
+      response.status(404).json({ message: 'Quiz not found.' })
+      return null
+    }
+    if (!canAccessQuiz(request.admin, quiz)) {
+      response.status(403).json({ message: 'This quiz is outside your assigned departments.' })
+      return null
+    }
+    return quiz
+  }
+
+  function quizSummary(quiz, attempts) {
+    const quizAttempts = attempts.filter(attempt => attempt.quizId === quiz.id)
+    return {
+      id: quiz.id,
+      title: quiz.title || '',
+      materialName: quiz.materialName || '',
+      status: quiz.status || 'draft',
+      audience: quiz.audience || {},
+      questionCount: (quiz.questions || []).length,
+      attemptCount: quizAttempts.length,
+      completedCount: quizAttempts.filter(attempt => attempt.status === 'completed' || attempt.status === 'graded').length,
+      createdBy: quiz.createdBy || null,
+      createdByName: quiz.createdByName || '',
+      createdAt: quiz.createdAt,
+      updatedAt: quiz.updatedAt,
+      launchedAt: quiz.launchedAt || null,
+      endedAt: quiz.endedAt || null,
+    }
+  }
+
   const allowedOrigins = String(env.CLIENT_ORIGIN || '').split(',').map(origin => origin.trim()).filter(Boolean)
   const corsOrigin = allowedOrigins.length ? allowedOrigins : env.NODE_ENV === 'production' ? false : true
   app.use(cors({ origin: corsOrigin }))
@@ -258,6 +313,89 @@ export async function createApiApp(env = process.env) {
   })
 
   // ── Admin Settings ───────────────────────────────────────────────────────
+  // ── Admin accounts (main admin only) ───────────────────────────
+  const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  const MIN_PASSWORD = 8
+
+  function readAdminInput(body, { requirePassword }) {
+    const name = String(body?.name || '').trim()
+    const email = String(body?.email || '').trim().toLowerCase()
+    const password = String(body?.password || '')
+    const role = body?.role === 'department' ? 'department' : 'main'
+    const scopes = normalizeScopes(body?.scopes)
+    if (body?.name !== undefined && name.length < 2) throw new Error('Please enter the full name.')
+    if (body?.email !== undefined && !EMAIL_PATTERN.test(email)) throw new Error('Please enter a valid email address.')
+    if (requirePassword && password.length < MIN_PASSWORD) throw new Error(`Password must be at least ${MIN_PASSWORD} characters.`)
+    if (role === 'department' && !scopes.length) throw new Error('A department admin needs at least one department in their scope.')
+    return { name, email, password, role, scopes }
+  }
+
+  app.get('/api/admins', requireAdmin, requireMain, async (_, response) => {
+    response.json((await listAdmins()).map(publicAdmin))
+  })
+
+  app.post('/api/admins', requireAdmin, requireMain, async (request, response) => {
+    try {
+      const input = readAdminInput(request.body, { requirePassword: true })
+      if (await findAdminByEmail(input.email)) throw new Error('An admin account with this email already exists.')
+      const admin = await addAdmin({ ...input, ...hashPassword(input.password), createdBy: request.admin.id })
+      response.status(201).json(publicAdmin(admin))
+    } catch (error) {
+      response.status(400).json({ message: error.message })
+    }
+  })
+
+  app.patch('/api/admins/:adminId', requireAdmin, requireMain, async (request, response) => {
+    try {
+      const target = await findAdminById(request.params.adminId)
+      if (!target) return response.status(404).json({ message: 'Admin not found.' })
+      const body = request.body || {}
+      const role = body.role ? (body.role === 'department' ? 'department' : 'main') : target.role === 'department' ? 'department' : 'main'
+      const scopes = body.scopes !== undefined ? normalizeScopes(body.scopes) : normalizeScopes(target.scopes)
+      if (role === 'department' && !scopes.length) throw new Error('A department admin needs at least one department in their scope.')
+      if (body.name !== undefined && String(body.name).trim().length < 2) throw new Error('Please enter the full name.')
+      const isSelf = target.id === request.admin.id
+      if (isSelf && (role === 'department' || body.active === false)) {
+        throw new Error('You cannot remove your own main-admin access or deactivate yourself.')
+      }
+      const losingMain = target.role !== 'department' && (role === 'department' || body.active === false)
+      if (losingMain) {
+        const activeMains = (await listAdmins()).filter(a => a.role !== 'department' && a.active !== false)
+        if (activeMains.length <= 1) throw new Error('At least one active main administrator must remain.')
+      }
+      const updated = await updateAdmin(target.id, {
+        name: body.name,
+        role,
+        scopes,
+        active: typeof body.active === 'boolean' ? body.active : undefined,
+      })
+      response.json(publicAdmin(updated))
+    } catch (error) {
+      response.status(400).json({ message: error.message })
+    }
+  })
+
+  app.post('/api/admins/:adminId/reset-password', requireAdmin, requireMain, async (request, response) => {
+    const password = String(request.body?.password || '')
+    if (password.length < MIN_PASSWORD) return response.status(400).json({ message: `Password must be at least ${MIN_PASSWORD} characters.` })
+    const updated = await updateAdmin(request.params.adminId, hashPassword(password))
+    if (!updated) return response.status(404).json({ message: 'Admin not found.' })
+    response.json({ reset: true })
+  })
+
+  // Any admin: change own password (signs out other sessions; returns a fresh token).
+  app.post('/api/auth/change-password', requireAdmin, async (request, response) => {
+    const currentPassword = String(request.body?.currentPassword || '')
+    const newPassword = String(request.body?.newPassword || '')
+    const admin = await findAdminById(request.admin.id)
+    if (!admin || !verifyPassword(currentPassword, admin.salt, admin.passwordHash)) {
+      return response.status(400).json({ message: 'Current password is incorrect.' })
+    }
+    if (newPassword.length < MIN_PASSWORD) return response.status(400).json({ message: `New password must be at least ${MIN_PASSWORD} characters.` })
+    await updateAdmin(admin.id, hashPassword(newPassword))
+    response.json(await authService.login({ email: admin.email, password: newPassword }))
+  })
+
   app.get('/api/settings', requireAdmin, async (_, response) => {
     const active = await getActiveGemini()
     response.json({
@@ -273,7 +411,7 @@ export async function createApiApp(env = process.env) {
     })
   })
 
-  app.put('/api/settings/ai', requireAdmin, async (request, response) => {
+  app.put('/api/settings/ai', requireAdmin, requireMain, async (request, response) => {
     const { apiKey, model, clearKey } = request.body || {}
     const patch = {}
     if (clearKey) {
@@ -299,7 +437,7 @@ export async function createApiApp(env = process.env) {
     })
   })
 
-  app.post('/api/settings/test-ai', requireAdmin, async (request, response) => {
+  app.post('/api/settings/test-ai', requireAdmin, requireMain, async (request, response) => {
     const active = await getActiveGemini()
     const keyToTest = String(request.body?.apiKey || '').trim() || active.apiKey
     const modelToTest = String(request.body?.model || '').trim() || active.model
@@ -342,10 +480,19 @@ export async function createApiApp(env = process.env) {
     response.json(job)
   })
 
-  app.get('/api/students', requireAdmin, async (_, response) => response.json(await listStudents()))
+  const scopedStudents = async admin => (await listStudents()).filter(student => studentInScope(admin, student))
+
+  app.get('/api/students', requireAdmin, async (request, response) => response.json(await scopedStudents(request.admin)))
 
   app.post('/api/students', requireAdmin, async (request, response) => {
     try {
+      if (!studentInScope(request.admin, request.body || {})) {
+        return response.status(403).json({ message: 'This student is outside your assigned departments.' })
+      }
+      const existing = (await listStudents()).find(item => item.rollNumber === String(request.body?.rollNumber || '').trim().toLowerCase())
+      if (existing && !studentInScope(request.admin, existing)) {
+        return response.status(403).json({ message: 'This roll number belongs to a student outside your assigned departments.' })
+      }
       response.status(201).json(await saveStudent(request.body || {}))
     } catch (error) {
       response.status(400).json({ message: error.message })
@@ -362,8 +509,22 @@ export async function createApiApp(env = process.env) {
         const fileName = String(request.query.fileName || '')
         if (!request.body?.length) return response.status(400).json({ message: 'Please choose a file to upload.' })
         const { records, skipped } = parseStudentFile(request.body, fileName)
-        const result = await importStudents(records)
-        response.json({ ...result, skipped, students: await listStudents() })
+        const existing = new Map((await listStudents()).map(student => [student.rollNumber, student]))
+        const allowed = []
+        for (const record of records) {
+          const current = existing.get(record.rollNumber.toLowerCase())
+          if (!studentInScope(request.admin, record)) {
+            skipped.push({ row: record.row, rollNumber: record.rollNumber, reason: 'Outside your assigned departments' })
+          } else if (current && !studentInScope(request.admin, current)) {
+            skipped.push({ row: record.row, rollNumber: record.rollNumber, reason: 'Roll number belongs to a student outside your assigned departments' })
+          } else {
+            allowed.push(record)
+          }
+        }
+        skipped.sort((a, b) => a.row - b.row)
+        const result = await importStudents(allowed)
+        const students = await scopedStudents(request.admin)
+        response.json({ ...result, total: students.length, skipped, students })
       } catch (error) {
         response.status(400).json({ message: error.message })
       }
@@ -372,8 +533,12 @@ export async function createApiApp(env = process.env) {
 
   app.patch('/api/students/:studentId', requireAdmin, async (request, response) => {
     if (typeof request.body?.active !== 'boolean') return response.status(400).json({ message: 'active must be true or false.' })
+    const target = (await listStudents()).find(item => item.id === request.params.studentId)
+    if (!target) return response.status(404).json({ message: 'Student not found.' })
+    if (!studentInScope(request.admin, target)) {
+      return response.status(403).json({ message: 'This student is outside your assigned departments.' })
+    }
     const student = await setStudentActive(request.params.studentId, request.body.active)
-    if (!student) return response.status(404).json({ message: 'Student not found.' })
     response.json(student)
   })
 
@@ -431,7 +596,10 @@ export async function createApiApp(env = process.env) {
     }
   })
 
-  app.get('/api/quizzes', requireAdmin, async (_, response) => response.json(await listQuizzes()))
+  app.get('/api/quizzes', requireAdmin, async (request, response) => {
+    const [quizzes, attempts] = await Promise.all([listQuizzes(), listAllAttempts()])
+    response.json(quizzes.filter(quiz => canAccessQuiz(request.admin, quiz)).map(quiz => quizSummary(quiz, attempts)))
+  })
 
   app.get('/api/quizzes/:quizId', async (request, response) => {
     const quiz = await getQuiz(request.params.quizId)
@@ -441,35 +609,103 @@ export async function createApiApp(env = process.env) {
     }
     const user = await authService.authenticateHeaders(request.headers)
     if (!user) return response.status(401).json({ message: 'Admin authentication required.' })
+    if (!canAccessQuiz(user, quiz)) return response.status(403).json({ message: 'This quiz is outside your assigned departments.' })
     response.json(quiz)
   })
 
-  app.put('/api/quizzes/:quizId', requireAdmin, async (request, response) => {
-    if (request.params.quizId !== request.body.id) return response.status(400).json({ message: 'Quiz ID mismatch.' })
-    response.json(await saveQuiz(request.body))
+  // Saves content (title, topics, questions, audience…). Status changes go through
+  // /launch, /end and /reopen so an open browser tab can never undo another admin's action.
+  async function saveQuizContent(request, response) {
+    const input = request.body || {}
+    const quizId = request.params.quizId || input.id
+    if (!quizId) return response.status(400).json({ message: 'Quiz ID is required.' })
+    if (request.params.quizId && input.id && request.params.quizId !== input.id) {
+      return response.status(400).json({ message: 'Quiz ID mismatch.' })
+    }
+    const existing = await getQuiz(quizId)
+    if (existing && !canAccessQuiz(request.admin, existing)) {
+      return response.status(403).json({ message: 'This quiz is outside your assigned departments.' })
+    }
+    if (!audienceIsEmpty(input.audience) && !audienceWithinScope(request.admin, input.audience)) {
+      return response.status(403).json({ message: 'The selected audience includes students outside your assigned departments.' })
+    }
+    const { status, launchedAt, endedAt, createdBy, createdByName, ...content } = input
+    const quiz = existing
+      ? { ...content, id: quizId }
+      : {
+          ...content,
+          id: quizId,
+          status: 'draft',
+          createdBy: request.admin.id,
+          createdByName: request.admin.name,
+          createdAt: new Date().toISOString(),
+        }
+    response.json(await saveQuiz(quiz))
+  }
+
+  app.put('/api/quizzes/:quizId', requireAdmin, saveQuizContent)
+  app.post('/api/quizzes', requireAdmin, async (request, response) => {
+    response.status(201)
+    return saveQuizContent(request, response)
+  })
+
+  app.post('/api/quizzes/:quizId/launch', requireAdmin, async (request, response) => {
+    const quiz = await loadAccessibleQuiz(request, response)
+    if (!quiz) return
+    if (!(quiz.questions || []).length) return response.status(400).json({ message: 'Add questions before launching this quiz.' })
+    if (audienceIsEmpty(quiz.audience) || !normalizeAudienceForLaunch(quiz.audience)) {
+      return response.status(400).json({ message: 'Select the student audience (department, session and semester) before launching.' })
+    }
+    if (!audienceWithinScope(request.admin, quiz.audience)) {
+      return response.status(403).json({ message: 'The selected audience includes students outside your assigned departments.' })
+    }
+    const now = new Date().toISOString()
+    response.json(await saveQuiz({ ...quiz, status: 'live', launchedAt: quiz.launchedAt || now, endedAt: null }))
   })
 
   app.post('/api/quizzes/:quizId/end', requireAdmin, async (request, response) => {
-    const quiz = await getQuiz(request.params.quizId)
-    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
-    const ended = await saveQuiz({ ...quiz, status: 'ended', endedAt: new Date().toISOString() })
-    response.json(ended)
+    const quiz = await loadAccessibleQuiz(request, response)
+    if (!quiz) return
+    response.json(await saveQuiz({ ...quiz, status: 'ended', endedAt: new Date().toISOString() }))
   })
 
-  app.post('/api/quizzes', requireAdmin, async (request, response) =>
-    response.status(201).json(await saveQuiz(request.body)),
-  )
+  app.post('/api/quizzes/:quizId/reopen', requireAdmin, async (request, response) => {
+    const quiz = await loadAccessibleQuiz(request, response)
+    if (!quiz) return
+    if (!audienceWithinScope(request.admin, quiz.audience)) {
+      return response.status(403).json({ message: 'The selected audience includes students outside your assigned departments.' })
+    }
+    response.json(await saveQuiz({ ...quiz, status: 'live', endedAt: null, launchedAt: quiz.launchedAt || new Date().toISOString() }))
+  })
+
+  // Only quizzes that no student has attempted can be deleted, so results are never lost.
+  app.delete('/api/quizzes/:quizId', requireAdmin, async (request, response) => {
+    const quiz = await loadAccessibleQuiz(request, response)
+    if (!quiz) return
+    if (quiz.status === 'live') return response.status(400).json({ message: 'End the live session before deleting this quiz.' })
+    if ((await listAttempts(quiz.id)).length) {
+      return response.status(400).json({ message: 'This quiz has student attempts, so it cannot be deleted.' })
+    }
+    await deleteQuiz(quiz.id)
+    response.json({ deleted: true })
+  })
 
   app.post('/api/quizzes/:quizId/material', requireAdmin, async (request, response) => {
+    const existingQuiz = await getQuiz(request.params.quizId)
+    if (existingQuiz && !canAccessQuiz(request.admin, existingQuiz)) {
+      return response.status(403).json({ message: 'This quiz is outside your assigned departments.' })
+    }
     const { service: geminiService } = await getActiveGemini()
     const { file, files, extractedText, clientTopics } = await parseUpload(request, uploadDirectory)
     const result = await createDocumentJob({ file, files, geminiService, clientText: extractedText, clientTopics })
     response.status(202).json({ quizId: request.params.quizId, ...result })
   })
 
-  app.get('/api/quizzes/:quizId/attempts', requireAdmin, async (request, response) =>
-    response.json(await listAttempts(request.params.quizId)),
-  )
+  app.get('/api/quizzes/:quizId/attempts', requireAdmin, async (request, response) => {
+    const quiz = await loadAccessibleQuiz(request, response)
+    if (!quiz) return
+    response.json(await listAttempts(quiz.id))
+  })
 
   app.get('/api/quizzes/:quizId/student-lookup', async (request, response) => {
     const quiz = await getQuiz(request.params.quizId)
@@ -583,6 +819,7 @@ export async function createApiApp(env = process.env) {
   })
 
   app.put('/api/quizzes/:quizId/attempts/:attemptId', requireAdmin, async (request, response) => {
+    if (!(await loadAccessibleQuiz(request, response))) return
     const updated = await updateAttempt(request.params.quizId, request.params.attemptId, request.body)
     if (!updated) return response.status(404).json({ message: 'Attempt not found.' })
     response.json(updated)

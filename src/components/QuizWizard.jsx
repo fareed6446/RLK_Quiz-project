@@ -743,11 +743,12 @@ export function Plan({ quiz, setQuiz, go }) {
   )
 }
 
-export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
+export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSession }) {
   const [questions, setQuestions] = useState(
     quiz.questions?.length ? quiz.questions : buildQuizQuestions(quiz),
   )
   const [notice, setNotice] = useState('')
+  const [launching, setLaunching] = useState(false)
   const [savedFlag, setSavedFlag] = useState(false)
   const [directory, setDirectory] = useState([])
 
@@ -796,20 +797,24 @@ export function Review({ quiz, setQuiz, go, preview, showLive, endSession }) {
     window.setTimeout(() => setSavedFlag(false), 1800)
   }
 
-  const launch = () => {
+  const launch = async () => {
+    if (launching) return
     const audience = quiz.audience || {}
     if (!audience.department || !audience.session || !audience.semester) {
       setNotice('Select a department, session, and semester before launching this quiz.')
       return
     }
-    setQuiz(q => ({
-      ...q,
-      questions,
-      status: 'live',
-      launchedAt: new Date().toISOString(),
-    }))
-    setNotice('Session is now live. Students can join using the link or QR code.')
-    showLive?.()
+    setLaunching(true)
+    setNotice('')
+    try {
+      await onLaunch(questions)
+      setNotice('Session is now live. Students can join using the link or QR code.')
+      showLive?.()
+    } catch (error) {
+      setNotice(error.message || 'Could not launch this quiz.')
+    } finally {
+      setLaunching(false)
+    }
   }
 
   const totalMarks = questions.reduce((sum, q) => sum + Math.max(1, Number(q.marks) || 1), 0)

@@ -87,6 +87,14 @@ export function saveQuiz(input) {
   })
 }
 
+export function deleteQuiz(id) {
+  return serializedUpdate(data => {
+    const before = data.quizzes.length
+    data.quizzes = data.quizzes.filter(quiz => quiz.id !== id)
+    return data.quizzes.length < before
+  })
+}
+
 export function addAttempt(quizId, attempt) {
   return serializedUpdate(data => {
     const saved = {
@@ -271,6 +279,10 @@ export function completeAttempt(quizId, attemptId, patch) {
   })
 }
 
+export async function listAllAttempts() {
+  return (await readDatabase()).attempts || []
+}
+
 export async function listAttempts(quizId) {
   return (await readDatabase()).attempts.filter(attempt => attempt.quizId === quizId)
 }
@@ -329,7 +341,7 @@ export async function findAdminById(id) {
   return ((await readDatabase()).admins || []).find(a => a.id === id) || null
 }
 
-export function addAdmin({ name, email, passwordHash, salt }) {
+export function addAdmin({ name, email, passwordHash, salt, role = 'main', scopes = [], createdBy = null }) {
   return serializedUpdate(data => {
     const admins = data.admins || []
     const normalized = String(email || '').trim().toLowerCase()
@@ -342,7 +354,10 @@ export function addAdmin({ name, email, passwordHash, salt }) {
       email: normalized,
       passwordHash,
       salt,
-      role: 'admin',
+      role: role === 'department' ? 'department' : 'main',
+      scopes: role === 'department' ? scopes : [],
+      active: true,
+      createdBy,
       createdAt: new Date().toISOString(),
     }
     data.admins = [admin, ...admins]
@@ -358,6 +373,30 @@ export function updateAdminPassword(email, { passwordHash, salt }) {
     admin.passwordHash = passwordHash
     admin.salt = salt
     admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    admin.updatedAt = new Date().toISOString()
+    return admin
+  })
+}
+
+// Changes name / role / scopes / active, or password (passwordHash + salt).
+// A password change or deactivation bumps tokenVersion, which signs the admin out everywhere.
+export function updateAdmin(id, patch) {
+  return serializedUpdate(data => {
+    const admin = (data.admins || []).find(a => a.id === id)
+    if (!admin) return null
+    if (typeof patch.name === 'string' && patch.name.trim()) admin.name = patch.name.trim()
+    if (patch.role) admin.role = patch.role === 'department' ? 'department' : 'main'
+    if (Array.isArray(patch.scopes)) admin.scopes = admin.role === 'department' ? patch.scopes : []
+    if (admin.role !== 'department') admin.scopes = []
+    if (typeof patch.active === 'boolean' && patch.active !== (admin.active !== false)) {
+      admin.active = patch.active
+      admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    }
+    if (patch.passwordHash && patch.salt) {
+      admin.passwordHash = patch.passwordHash
+      admin.salt = patch.salt
+      admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    }
     admin.updatedAt = new Date().toISOString()
     return admin
   })

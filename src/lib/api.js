@@ -87,6 +87,17 @@ export const api = {
     request(`/quizzes/${quizId}/student-verification/verify`, { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
   saveQuiz: quiz => request(`/quizzes/${quiz.id}`, { method: 'PUT', body: JSON.stringify(quiz) }),
   endQuiz: id => request(`/quizzes/${id}/end`, { method: 'POST' }),
+  listQuizzes: () => request('/quizzes'),
+  launchQuiz: id => request(`/quizzes/${id}/launch`, { method: 'POST' }),
+  reopenQuiz: id => request(`/quizzes/${id}/reopen`, { method: 'POST' }),
+  deleteQuiz: id => request(`/quizzes/${id}`, { method: 'DELETE' }),
+
+  listAdmins: () => request('/admins'),
+  createAdmin: payload => request('/admins', { method: 'POST', body: JSON.stringify(payload) }),
+  updateAdmin: (id, patch) => request(`/admins/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  resetAdminPassword: (id, password) =>
+    request(`/admins/${id}/reset-password`, { method: 'POST', body: JSON.stringify({ password }) }),
+  changePassword: payload => request('/auth/change-password', { method: 'POST', body: JSON.stringify(payload) }),
   getAttempts: id => request(`/quizzes/${id}/attempts`),
   claimAttempt: (id, attempt) =>
     request(`/quizzes/${id}/attempts/claim`, { method: 'POST', body: JSON.stringify(attempt), skipAuth: true }),

@@ -10,17 +10,25 @@
 
 Both apps sit behind the same Caddy. No new firewall ports are needed (80/443 are already open).
 
-## 1. Copy the project to the VPS (from your PC, PowerShell)
+Code is deployed from the GitHub branch **`vps-deploy`** of `fareed6446/RLK_Quiz-project`.
+
+## 1. Give the VPS read-only access to the repository (one time)
+GitHub allows a deploy key in one repository only, so the quiz needs its own key (separate from PMS).
 ```
-scp RLK_Quiz_updated.zip root@31.97.44.171:/root/
+ssh-keygen -t ed25519 -C "vps-quiz" -f ~/.ssh/quiz_deploy -N ""
+cat ~/.ssh/quiz_deploy.pub
+```
+GitHub > RLK_Quiz-project > Settings > Deploy keys > Add deploy key. Title "VPS", paste the key, leave write access unticked.
+```
+printf "\nHost github-quiz\n  HostName github.com\n  User git\n  IdentityFile ~/.ssh/quiz_deploy\n  IdentitiesOnly yes\n" >> ~/.ssh/config
+ssh -T git@github-quiz       # expect: "Hi fareed6446/RLK_Quiz-project! You've successfully authenticated"
 ```
 
-## 2. Unpack on the VPS
+## 2. Download the code
 ```
-ssh root@31.97.44.171
-apt install -y unzip
-cd /root && unzip -o RLK_Quiz_updated.zip -d /root && mv /root/RLK_Quiz-project-main /root/quiz
 ss -tulpn | grep 3001        # must print nothing (port free)
+git clone -b vps-deploy git@github-quiz:fareed6446/RLK_Quiz-project.git /root/quiz
+cd /root/quiz && git branch  # shows: * vps-deploy
 ```
 
 ## 3. Settings file
@@ -69,12 +77,13 @@ ss -tulpn | grep -E '3001|8080'   # both must show 127.0.0.1 only
 ```
 
 ## Updating later
-Copy the new ZIP, then:
+Push new code to the `vps-deploy` branch, then on the VPS:
 ```
-cd /root && unzip -o RLK_Quiz_updated.zip -d /tmp/quiz-new && cp -r /tmp/quiz-new/RLK_Quiz-project-main/. /root/quiz/ && rm -rf /tmp/quiz-new
-cd /root/quiz && docker compose up -d --build
+cd /root/quiz
+git pull origin vps-deploy
+docker compose up -d --build
 ```
-`.env`, `server/data` and `server/uploads` are not in the ZIP, so settings and data are kept.
+`.env`, `server/data` and `server/uploads` are not in Git, so settings and data are kept.
 
 ## Useful commands
 ```

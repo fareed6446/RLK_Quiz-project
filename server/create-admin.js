@@ -1,4 +1,5 @@
-// Administrator accounts are managed ONLY from the server terminal.
+// Main administrator accounts are created from the server terminal.
+// Department admins are created by a main admin from the Admins page in the app.
 // Inside Docker (run from the project folder on the VPS):
 //   docker compose exec quizora node server/create-admin.js create "Full Name" email@example.com "Password"
 //   docker compose exec quizora node server/create-admin.js reset  email@example.com "NewPassword"
@@ -40,8 +41,8 @@ try {
     if (String(name || '').trim().length < 2) usage('Please give the full name (at least 2 characters).')
     checkEmail(email)
     checkPassword(password)
-    const admin = await addAdmin({ name, email, ...hashPassword(password) })
-    console.log(`Admin created: ${admin.name} <${admin.email}>`)
+    const admin = await addAdmin({ name, email, role: 'main', ...hashPassword(password) })
+    console.log(`Main admin created: ${admin.name} <${admin.email}>`)
   } else if (command === 'reset') {
     const [email, password] = args
     checkEmail(email)
@@ -51,7 +52,11 @@ try {
   } else if (command === 'list') {
     const admins = await listAdmins()
     if (!admins.length) console.log('No admin accounts yet.')
-    for (const admin of admins) console.log(`- ${admin.name} <${admin.email}>  (created ${admin.createdAt?.slice(0, 10) || '?'})`)
+    for (const admin of admins) {
+      const role = admin.role === 'department' ? 'Department admin' : 'Main admin'
+      const status = admin.active === false ? ', DEACTIVATED' : ''
+      console.log(`- ${admin.name} <${admin.email}>  [${role}${status}]  (created ${admin.createdAt?.slice(0, 10) || '?'})`)
+    }
   } else if (command === 'remove') {
     const [email] = args
     checkEmail(email)
