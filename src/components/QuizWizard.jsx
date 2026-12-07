@@ -134,7 +134,7 @@ function ProcessingScreen({ mode = 'upload', progress = 0, message = '', fileNam
           <span className="processing-orbit-dot dot-two" />
           <div className="processing-file-icon"><Icon name={isGenerating ? 'sparkles' : 'file'} size={30} /></div>
         </div>
-        <p className="processing-kicker"><span className="processing-live-dot" /> RLKG Quiz workspace</p>
+        <p className="processing-kicker"><span className="processing-live-dot" /> RLKG Exams workspace</p>
         <h2>{isGenerating ? 'Building your assessment' : 'Preparing your study material'}</h2>
         <p className="processing-description">
           {isGenerating
@@ -164,7 +164,7 @@ function ProcessingScreen({ mode = 'upload', progress = 0, message = '', fileNam
             </div>
           ))}
         </div>
-        <p className="processing-note"><Icon name="clock" size={15} /> This may take a moment. Keep this tab open while RLKG Quiz works.</p>
+        <p className="processing-note"><Icon name="clock" size={15} /> This may take a moment. Keep this tab open while RLKG Exams works.</p>
       </div>
     </section>
   )

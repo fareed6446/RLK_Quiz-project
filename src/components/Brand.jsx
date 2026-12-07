@@ -46,13 +46,13 @@ export function RlkLogo({ size = 40, white = false }) {
   return <img src={white ? '/brand/rlk-logo-white.png' : '/brand/rlk-logo-gold.png'} alt="RLK Group logo" width={size} height={size} />
 }
 
-// Logo + "RLKG Quiz" lock-up. `dark` = on the charcoal sidebar / sign-in panel.
+// Logo + "RLKG Exams" lock-up. `dark` = on the charcoal sidebar / sign-in panel.
 export function RlkBrand({ dark = false, sub = 'RLK Group' }) {
   return (
     <div className={`rlk-brand ${dark ? 'rlk-brand--dark' : ''}`}>
       <RlkLogo size={40} />
       <span className="rlk-brand__copy">
-        <span className="rlk-brand__name">RLKG Quiz</span>
+        <span className="rlk-brand__name">RLKG Exams</span>
         <span className="rlk-brand__sub">{sub}</span>
       </span>
     </div>

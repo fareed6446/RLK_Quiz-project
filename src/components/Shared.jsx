@@ -9,7 +9,7 @@ export function Brand() {
         <img src="/brand/rlk-logo-gold.png" alt="RLK Group logo" />
       </span>
       <span className="brand-copy">
-        <span>RLKG Quiz</span>
+        <span>RLKG Exams</span>
         <small>Rashid Latif Khan Group</small>
       </span>
     </div>

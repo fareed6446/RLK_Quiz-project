@@ -1,10 +1,10 @@
-# 🎓 Quizora — AI-Powered Quiz Management System
+# 🎓 RLKG Exams — Rashid Latif Khan Group assessment system
 
 **Create. Learn. Test. Improve.**
 
-Quizora is a web-based quiz management platform built with React and Node.js. It helps educators create, manage, and conduct timed quizzes from study materials such as PDF, DOCX, PPT, TXT, and Markdown documents.
+RLKG Exams (originally Quizora) is a web-based quiz management platform built with React and Node.js. It helps educators create, manage, and conduct timed quizzes from study materials such as PDF, DOCX, PPT, TXT, and Markdown documents.
 
-Using AI-powered document analysis, Quizora identifies topics and subtopics from uploaded learning materials, helping administrators create structured quizzes with multiple-choice and written questions.
+Using AI-powered document analysis, RLKG Exams identifies topics and subtopics from uploaded learning materials, helping administrators create structured quizzes with multiple-choice and written questions.
 
 ---
 

@@ -33,7 +33,7 @@ export async function sendAttemptResultEmail({ attempt, quiz, env = process.env 
 
   const transporter = createTransporter(env)
 
-  const title = quiz.title?.trim() || quiz.materialName?.replace(/\.[^.]+$/, '') || 'RLKG Quiz assessment'
+  const title = quiz.title?.trim() || quiz.materialName?.replace(/\.[^.]+$/, '') || 'RLKG Exams assessment'
   const terminated = attempt.status === 'terminated'
   const score = terminated ? 'Not graded' : `${attempt.score ?? 0}%`
   const status = terminated ? 'Ended by security check' : 'Submitted successfully'
@@ -64,7 +64,7 @@ export async function sendAttemptResultEmail({ attempt, quiz, env = process.env 
         ${attempt.writtenScore != null ? `<tr><td style="padding:10px;border:1px solid #d8e2ea"><strong>Concept-answer score</strong></td><td style="padding:10px;border:1px solid #d8e2ea">${escapeHtml(attempt.writtenScore)}%</td></tr>` : ''}
       </table>
       ${terminated ? `<p><strong>Security note:</strong> ${escapeHtml(attempt.terminationReason || 'The quiz window or tab changed.')}</p>` : '<p>Thank you for completing the assessment.</p>'}
-      <p style="color:#718096;font-size:12px">Sent by RLKG Quiz · Rashid Latif Khan Group</p>
+      <p style="color:#718096;font-size:12px">Sent by RLKG Exams · Rashid Latif Khan Group</p>
     </div>
   `
 
@@ -81,10 +81,10 @@ export async function sendAttemptResultEmail({ attempt, quiz, env = process.env 
 export async function sendStudentVerificationEmail({ student, quiz, code, env = process.env }) {
   const recipient = String(student.email || '').trim()
   if (!configured(env, recipient)) return { sent: false, configured: false }
-  const title = quiz.title?.trim() || 'RLKG Quiz assessment'
+  const title = quiz.title?.trim() || 'RLKG Exams assessment'
   const subject = `Your verification code for ${title}`
   const text = `Hello ${student.name},\n\nYour verification code for "${title}" is: ${code}\n\nThis code expires in 10 minutes. If you did not request this code, ignore this email.`
-  const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;color:#17324d"><h2>${escapeHtml(title)}</h2><p>Hello ${escapeHtml(student.name)},</p><p>Your verification code is:</p><p style="font-size:30px;letter-spacing:8px;font-weight:700">${escapeHtml(code)}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p><p style="color:#718096;font-size:12px">Sent by RLKG Quiz · Rashid Latif Khan Group</p></div>`
+  const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;color:#17324d"><h2>${escapeHtml(title)}</h2><p>Hello ${escapeHtml(student.name)},</p><p>Your verification code is:</p><p style="font-size:30px;letter-spacing:8px;font-weight:700">${escapeHtml(code)}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p><p style="color:#718096;font-size:12px">Sent by RLKG Exams · Rashid Latif Khan Group</p></div>`
   await createTransporter(env).sendMail({
     from: env.MAIL_FROM || env.SMTP_USER,
     to: recipient,
