@@ -378,10 +378,155 @@ export function Upload({ quiz, setQuiz, go }) {
   )
 }
 
-export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSession }) {
-  const [questions, setQuestions] = useState(
-    quiz.questions || [],
+const AUDIENCE_FIELDS = [
+  { key: 'departments', field: 'department', label: 'Departments', required: true },
+  { key: 'semesters', field: 'semester', label: 'Semesters', required: true },
+  { key: 'sessions', field: 'session', label: 'Sessions', required: true },
+  { key: 'sections', field: 'section', label: 'Sections', required: false },
+]
+
+const sameValue = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+
+// Accepts the old single-value audience ({ department, session, semester }) and the new lists.
+export function normalizeAudience(audience = {}) {
+  const list = (plural, single) => {
+    const value = audience?.[plural] ?? audience?.[single]
+    if (Array.isArray(value)) return value.filter(Boolean)
+    return value ? [value] : []
+  }
+  return {
+    departments: list('departments', 'department'),
+    semesters: list('semesters', 'semester'),
+    sessions: list('sessions', 'session'),
+    sections: list('sections', 'section'),
+  }
+}
+
+function audienceComplete(audience) {
+  const a = normalizeAudience(audience)
+  return a.departments.length > 0 && a.semesters.length > 0 && a.sessions.length > 0
+}
+
+// Department → Semester → Session → Section. Each list only shows values that exist for the choices above it.
+function AudiencePicker({ audience, setAudience, directory }) {
+  const a = normalizeAudience(audience)
+  const active = directory.filter(student => student.active !== false)
+  const inList = (list, value) => !list.length || list.some(item => sameValue(item, value))
+
+  const pool = [
+    active,
+    active.filter(s => inList(a.departments, s.department) && a.departments.length),
+    active.filter(s => a.departments.length && inList(a.departments, s.department) && a.semesters.length && inList(a.semesters, s.semester)),
+    active.filter(
+      s => a.departments.length && inList(a.departments, s.department) && a.semesters.length && inList(a.semesters, s.semester)
+        && a.sessions.length && inList(a.sessions, s.session),
+    ),
+  ]
+  const optionsFor = (index, field) =>
+    [...new Set(pool[index].map(student => String(student[field] || '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))
+
+  const matching = pool[3].filter(student => inList(a.sections, student.section))
+
+  const toggle = (index, key, value) => {
+    const current = a[key]
+    const nextList = current.some(item => sameValue(item, value)) ? current.filter(item => !sameValue(item, value)) : [...current, value]
+    const next = { ...a, [key]: nextList }
+    // Drop choices further down that no longer exist for the new selection.
+    for (let later = index + 1; later < AUDIENCE_FIELDS.length; later += 1) {
+      const { key: laterKey, field } = AUDIENCE_FIELDS[later]
+      const allowedStudents = active.filter(student =>
+        AUDIENCE_FIELDS.slice(0, later).every(({ key: k, field: f }) => next[k].length && next[k].some(item => sameValue(item, student[f]))),
+      )
+      next[laterKey] = next[laterKey].filter(item => allowedStudents.some(student => sameValue(student[field], item)))
+    }
+    setAudience(next)
+  }
+
+  return (
+    <div className="audience-picker">
+      {AUDIENCE_FIELDS.map((item, index) => {
+        const options = optionsFor(index, item.field)
+        const locked = index > 0 && !a[AUDIENCE_FIELDS[index - 1].key].length
+        return (
+          <div className={`audience-row ${locked ? 'locked' : ''}`} key={item.key}>
+            <div className="audience-row-label">
+              <b>{index + 1}. {item.label}</b>
+              <small>
+                {locked
+                  ? `Choose ${AUDIENCE_FIELDS[index - 1].label.toLowerCase()} first`
+                  : item.required
+                    ? `${a[item.key].length} selected`
+                    : a[item.key].length ? `${a[item.key].length} selected` : 'Optional: none selected = all sections'}
+              </small>
+            </div>
+            <div className="audience-chips">
+              {!locked && !options.length && <span className="audience-empty">No values in the student directory</span>}
+              {!locked &&
+                options.map(option => {
+                  const selected = a[item.key].some(value => sameValue(value, option))
+                  return (
+                    <button
+                      type="button"
+                      key={option}
+                      className={`audience-chip ${selected ? 'selected' : ''}`}
+                      onClick={() => toggle(index, item.key, option)}
+                    >
+                      {selected && <Icon name="check" size={12} />}
+                      {item.field === 'semester' ? `Semester ${option}` : item.field === 'section' ? `Section ${option}` : option}
+                    </button>
+                  )
+                })}
+            </div>
+          </div>
+        )
+      })}
+      <div className={`audience-count ${matching.length ? '' : 'zero'}`}>
+        <Icon name="users" size={15} />
+        {audienceComplete(a)
+          ? `${matching.length} active student${matching.length === 1 ? ' matches' : 's match'} this audience`
+          : 'Choose at least one department, semester and session'}
+      </div>
+    </div>
   )
+}
+
+function Switch({ checked, onChange, label, hint }) {
+  return (
+    <label className="switch-row">
+      <span className={`switch ${checked ? 'on' : ''}`}>
+        <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />
+        <span className="switch-knob" />
+      </span>
+      <span>
+        <b>{label}</b>
+        <small>{hint}</small>
+      </span>
+    </label>
+  )
+}
+
+export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSession }) {
+  // Questions live on the quiz itself, so every edit is auto-saved to the server.
+  const questions = quiz.questions || []
+  const setQuestions = fn => setQuiz(q => ({ ...q, questions: fn(q.questions || []) }))
+  const mcqMarks = Math.max(1, Number(quiz.mcqMarks ?? 1))
+  const writtenMarks = Math.max(1, Number(quiz.writtenMarks ?? 3))
+  const mcqMinutes = Math.max(1, Number(quiz.minutesPerQuestion ?? 1))
+  const writtenMinutes = Math.max(1, Number(quiz.writtenMinutesPerQuestion ?? 3))
+  const defaultMarksFor = type => (type === 'mcq' ? mcqMarks : writtenMarks)
+  const defaultMinutesFor = type => (type === 'mcq' ? mcqMinutes : writtenMinutes)
+
+  // Changing a default updates every question of that type that has no custom value.
+  const setDefault = (field, type, value) => {
+    const clean = Math.max(1, Math.min(field === 'marks' ? 100 : 60, Number(value) || 1))
+    const quizField = field === 'marks' ? (type === 'mcq' ? 'mcqMarks' : 'writtenMarks') : type === 'mcq' ? 'minutesPerQuestion' : 'writtenMinutesPerQuestion'
+    const customFlag = field === 'marks' ? 'customMarks' : 'customMinutes'
+    setQuiz(q => ({
+      ...q,
+      [quizField]: clean,
+      questions: (q.questions || []).map(item => (item.type === type && !item[customFlag] ? { ...item, [field]: clean } : item)),
+    }))
+  }
   const [notice, setNotice] = useState('')
   const [launching, setLaunching] = useState(false)
   const [savedFlag, setSavedFlag] = useState(false)
@@ -406,7 +551,8 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
           type: 'mcq',
           topic: defaultTopic,
           bloom: 'Apply',
-          marks: Math.max(1, Number(quiz.mcqMarks ?? 1)),
+          marks: mcqMarks,
+          minutes: mcqMinutes,
           prompt: 'Enter your multiple-choice question prompt here…',
           options: ['Option A', 'Option B', 'Option C', 'Option D'],
           correct: 'Option A',
@@ -417,7 +563,8 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
           type: 'written',
           topic: defaultTopic,
           bloom: 'Understand',
-          marks: Math.max(1, Number(quiz.writtenMarks ?? 3)),
+          marks: writtenMarks,
+          minutes: writtenMinutes,
           prompt: 'Enter your concept / short-answer question here…',
           referenceAnswer: 'Enter the expected book / correct answer here for AI similarity grading…',
           keyConcepts: [],
@@ -427,16 +574,15 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
   }
 
   const save = () => {
-    setQuiz(q => ({ ...q, questions }))
+    setQuiz(q => ({ ...q, questions: [...(q.questions || [])] }))
     setSavedFlag(true)
     window.setTimeout(() => setSavedFlag(false), 1800)
   }
 
   const launch = async () => {
     if (launching) return
-    const audience = quiz.audience || {}
-    if (!audience.department || !audience.session || !audience.semester) {
-      setNotice('Select a department, session, and semester before launching this quiz.')
+    if (!audienceComplete(quiz.audience)) {
+      setNotice('Choose at least one department, semester and session before launching this quiz.')
       return
     }
     setLaunching(true)
@@ -452,14 +598,11 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
     }
   }
 
-  const totalMarks = questions.reduce((sum, q) => sum + Math.max(1, Number(q.marks) || 1), 0)
+  const totalMarks = questions.reduce((sum, q) => sum + Math.max(1, Number(q.marks ?? defaultMarksFor(q.type)) || 1), 0)
+  const totalMinutes = questions.reduce((sum, q) => sum + Math.max(1, Number(q.minutes ?? defaultMinutesFor(q.type)) || 1), 0)
   const joinUrl = `${window.location.origin}/join/${quiz.id}`
-  const audience = quiz.audience || { department: '', session: '', semester: '' }
-  const optionsFor = field => [...new Set(directory.map(student => student[field]).filter(Boolean))].sort()
-  const setAudience = (field, value) => setQuiz(current => ({
-    ...current,
-    audience: { ...(current.audience || {}), [field]: value },
-  }))
+  const audienceReady = audienceComplete(quiz.audience)
+  const setAudience = next => setQuiz(current => ({ ...current, audience: next }))
 
   return (
     <>
@@ -480,7 +623,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
               End session
             </Button>
           )}
-          <Button onClick={launch} disabled={!questions.length || !audience.department || !audience.session || !audience.semester}>
+          <Button onClick={launch} disabled={!questions.length || !audienceReady || launching}>
             <Icon name="live" size={15} />
             {quiz.status === 'live' ? 'Update live session' : quiz.status === 'ended' ? 'Reopen live session' : 'Start live session'}
           </Button>
@@ -507,22 +650,54 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
         <div className="settings-card-head">
           <div>
             <h2>Student audience</h2>
-            <p>Choose the department, academic session, and semester allowed to join this live quiz.</p>
+            <p>Choose who may join. You can pick several departments, semesters, sessions and sections; each list only shows what exists for the choices above it.</p>
           </div>
-          <span className="count-pill">{directory.length} students in directory</span>
+          <span className="count-pill">{directory.filter(student => student.active !== false).length} students available to you</span>
         </div>
-        <div className="join-meta-pills" style={{ marginBottom: 0 }}>
-          {['department', 'session', 'semester'].map(field => (
-            <label className="field" key={field} style={{ flex: '1 1 220px' }}>
-              <span className="field-label">{field === 'department' ? 'Department' : field === 'session' ? 'Session' : 'Semester'}</span>
-              <input className="input" list={`audience-${field}`} value={audience[field] || ''} onChange={event => setAudience(field, event.target.value)} placeholder={`Select ${field}`} required />
-              <datalist id={`audience-${field}`}>
-                {optionsFor(field).map(option => <option key={option} value={option} />)}
-              </datalist>
-            </label>
-          ))}
-        </div>
+        <AudiencePicker audience={quiz.audience} setAudience={setAudience} directory={directory} />
       </section>
+
+      <div className="review-settings-grid">
+        <section className="card card-padded">
+          <h2 className="review-card-title">Default marks & time</h2>
+          <p className="review-card-hint">Applies to every question without a custom value. Change any single question below.</p>
+          <div className="defaults-table">
+            <span />
+            <b>Marks</b>
+            <b>Time (minutes)</b>
+            {[
+              ['mcq', 'Each MCQ'],
+              ['written', 'Each subjective'],
+            ].map(([type, label]) => (
+              <div className="defaults-row" key={type}>
+                <span>{label}</span>
+                <NumberStepper value={defaultMarksFor(type)} min={1} setValue={value => setDefault('marks', type, value)} />
+                <NumberStepper value={defaultMinutesFor(type)} min={1} setValue={value => setDefault('minutes', type, value)} />
+              </div>
+            ))}
+          </div>
+          <p className="defaults-summary">
+            <b>{totalMarks}</b> total marks · <b>{totalMinutes}</b> minutes in total
+          </p>
+        </section>
+
+        <section className="card card-padded">
+          <h2 className="review-card-title">Shuffle for each student</h2>
+          <p className="review-card-hint">Every student gets their own order, which makes copying harder.</p>
+          <Switch
+            checked={quiz.shuffleQuestions !== false}
+            onChange={value => setQuiz(q => ({ ...q, shuffleQuestions: value }))}
+            label="Shuffle question order"
+            hint="Questions appear in a different order for each student."
+          />
+          <Switch
+            checked={quiz.shuffleOptions !== false}
+            onChange={value => setQuiz(q => ({ ...q, shuffleOptions: value }))}
+            label="Shuffle MCQ options"
+            hint="A, B, C, D are mixed for each student. Marking is not affected."
+          />
+        </section>
+      </div>
 
       <div className="review-layout">
         <div>
@@ -556,21 +731,55 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
                     <span className="topic-tag">{item.topic}</span>
                     {item.bloom && <span className="meta-pill">{item.bloom}</span>}
                     {item.difficulty && <span className="meta-pill">{item.difficulty}</span>}
-                    <label className="marks-inline">
+                    <label className={`marks-inline ${item.customMarks ? 'is-custom' : ''}`} title={item.customMarks ? 'Custom value' : 'Uses the default'}>
                       <span>Marks</span>
                       <input
                         type="number"
                         min={1}
                         max={100}
-                        value={item.marks ?? (item.type === 'written' ? 3 : 1)}
+                        value={item.marks ?? defaultMarksFor(item.type)}
                         onChange={e =>
                           updateQuestion(item.id, current => ({
                             ...current,
-                            marks: Math.max(1, Number(e.target.value) || 1),
+                            marks: Math.max(1, Math.min(100, Number(e.target.value) || 1)),
+                            customMarks: true,
                           }))
                         }
                       />
                     </label>
+                    <label className={`marks-inline ${item.customMinutes ? 'is-custom' : ''}`} title={item.customMinutes ? 'Custom value' : 'Uses the default'}>
+                      <span>Min</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={item.minutes ?? defaultMinutesFor(item.type)}
+                        onChange={e =>
+                          updateQuestion(item.id, current => ({
+                            ...current,
+                            minutes: Math.max(1, Math.min(60, Number(e.target.value) || 1)),
+                            customMinutes: true,
+                          }))
+                        }
+                      />
+                    </label>
+                    {(item.customMarks || item.customMinutes) && (
+                      <button
+                        type="button"
+                        className="link-btn reset-default"
+                        onClick={() =>
+                          updateQuestion(item.id, current => ({
+                            ...current,
+                            marks: defaultMarksFor(current.type),
+                            minutes: defaultMinutesFor(current.type),
+                            customMarks: false,
+                            customMinutes: false,
+                          }))
+                        }
+                      >
+                        Use defaults
+                      </button>
+                    )}
                   </div>
                   <Button
                     className="danger-ghost"
@@ -678,7 +887,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
         back={() => go(3)}
         next={launch}
         label={quiz.status === 'live' ? 'Open live dashboard' : 'Start live session'}
-        disabled={!questions.length || !audience.department || !audience.session || !audience.semester}
+        disabled={!questions.length || !audienceReady || launching}
       />
     </>
   )

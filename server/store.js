@@ -136,6 +136,7 @@ export function claimAttempt(quizId, attempt) {
       email,
       answers: attempt.answers || {},
       questionOrder: Array.isArray(attempt.questionOrder) ? attempt.questionOrder : [],
+      optionOrder: attempt.optionOrder && typeof attempt.optionOrder === 'object' ? attempt.optionOrder : {},
       status: 'in_progress',
       startedAt,
       completedAt: null,

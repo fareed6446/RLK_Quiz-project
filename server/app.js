@@ -128,6 +128,21 @@ function shuffledQuestionIds(questions = []) {
   return ids
 }
 
+// Per student: a random order of each MCQ's options (as indices). Grading compares answer text, so it is unaffected.
+function shuffledOptionOrders(questions = []) {
+  const orders = {}
+  for (const question of questions) {
+    if (question.type !== 'mcq' || !Array.isArray(question.options)) continue
+    const order = question.options.map((_, index) => index)
+    for (let index = order.length - 1; index > 0; index -= 1) {
+      const swapIndex = randomInt(index + 1)
+      ;[order[index], order[swapIndex]] = [order[swapIndex], order[index]]
+    }
+    orders[question.id] = order
+  }
+  return orders
+}
+
 function parseUpload(request, uploadDirectory) {
   return new Promise((resolve, reject) => {
     const parser = Busboy({ headers: request.headers, limits: { fileSize: 30 * 1024 * 1024, fieldSize: 50 * 1024 * 1024 } })
@@ -796,16 +811,21 @@ export async function createApiApp(env = process.env) {
     }
     if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting attempts.' })
 
-    const questionOrder = shuffledQuestionIds(quiz.questions || [])
+    // Shuffle switches on the quiz (both default to on).
+    const questionOrder = quiz.shuffleQuestions === false
+      ? (quiz.questions || []).map(question => question.id)
+      : shuffledQuestionIds(quiz.questions || [])
+    const optionOrder = quiz.shuffleOptions === false ? {} : shuffledOptionOrders(quiz.questions || [])
     const claimed = await claimAttempt(request.params.quizId, {
       verificationToken: request.body?.verificationToken,
       questionOrder,
+      optionOrder,
       startedAt: request.body?.startedAt,
     })
     if (claimed.conflict) {
       return response.status(409).json({ message: claimed.reason || 'This student has already started or submitted this quiz and cannot open it again.' })
     }
-    response.status(201).json({ ...claimed.attempt, questionOrder })
+    response.status(201).json({ ...claimed.attempt, questionOrder, optionOrder })
   })
 
   app.post('/api/quizzes/:quizId/attempts', async (request, response) => {

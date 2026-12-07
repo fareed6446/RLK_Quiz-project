@@ -20,7 +20,9 @@ export function createEmptyQuiz() {
   pool: [],
   poolSelected: [],
   poolStatus: {},
-  audience: { department: '', session: '', semester: '' },
+  audience: { departments: [], semesters: [], sessions: [], sections: [] },
+  shuffleQuestions: true,
+  shuffleOptions: true,
   status: 'draft',
   topics: [],
   questions: [],
@@ -29,6 +31,8 @@ export function createEmptyQuiz() {
 }
 
 export function getQuestionMinutes(quiz, question) {
+  // A per-question time (set in Review & launch) wins over the quiz defaults.
+  if (Number(question?.minutes) > 0) return Number(question.minutes)
   if (question?.type === 'written') {
     return Math.max(1, Number(quiz?.writtenMinutesPerQuestion ?? 3))
   }

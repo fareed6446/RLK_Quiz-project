@@ -263,7 +263,17 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     attemptIdRef.current = claimed.id
     if (Array.isArray(claimed.questionOrder) && claimed.questionOrder.length) {
       const byId = new Map(sourceQuestions.map(question => [question.id, question]))
-      setOrderedQuestions(claimed.questionOrder.map(id => byId.get(id)).filter(Boolean))
+      const optionOrder = claimed.optionOrder || {}
+      setOrderedQuestions(
+        claimed.questionOrder
+          .map(id => byId.get(id))
+          .filter(Boolean)
+          .map(question => {
+            const order = optionOrder[question.id]
+            if (question.type !== 'mcq' || !Array.isArray(order) || order.length !== (question.options || []).length) return question
+            return { ...question, options: order.map(index => question.options[index]) }
+          }),
+      )
     }
     setJoined(true)
     if (publicMode && document.fullscreenEnabled && document.documentElement.requestFullscreen) {

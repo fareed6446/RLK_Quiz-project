@@ -457,7 +457,10 @@ export function QuestionPool({ quiz, setQuiz, go }) {
           topic: unit?.topic.title || '',
           subtopic: unit?.subtopic?.title || '',
           prompt: item.prompt,
-          marks: previous?.marks ?? (item.type === 'mcq' ? Number(quiz.mcqMarks ?? 1) : Number(quiz.writtenMarks ?? 3)),
+          marks: previous?.customMarks ? previous.marks : item.type === 'mcq' ? Number(quiz.mcqMarks ?? 1) : Number(quiz.writtenMarks ?? 3),
+          minutes: previous?.customMinutes ? previous.minutes : item.type === 'mcq' ? Number(quiz.minutesPerQuestion ?? 1) : Number(quiz.writtenMinutesPerQuestion ?? 3),
+          customMarks: Boolean(previous?.customMarks),
+          customMinutes: Boolean(previous?.customMinutes),
         }
         return item.type === 'mcq'
           ? { ...base, options: item.options, correct: item.correct, explanation: item.explanation || '' }
