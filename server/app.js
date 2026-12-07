@@ -722,16 +722,12 @@ export async function createApiApp(env = process.env) {
     response.json(await saveQuiz({ ...quiz, status: 'live', endedAt: null, launchedAt: quiz.launchedAt || new Date().toISOString() }))
   })
 
-  // Only quizzes that no student has attempted can be deleted, so results are never lost.
+  // A live quiz cannot be deleted. Deleting removes the quiz and all its student results.
   app.delete('/api/quizzes/:quizId', requireAdmin, async (request, response) => {
     const quiz = await loadAccessibleQuiz(request, response)
     if (!quiz) return
     if (quiz.status === 'live') return response.status(400).json({ message: 'End the live session before deleting this quiz.' })
-    if ((await listAttempts(quiz.id)).length) {
-      return response.status(400).json({ message: 'This quiz has student attempts, so it cannot be deleted.' })
-    }
-    await deleteQuiz(quiz.id)
-    response.json({ deleted: true })
+    response.json(await deleteQuiz(quiz.id))
   })
 
   app.post('/api/quizzes/:quizId/material', requireAdmin, async (request, response) => {

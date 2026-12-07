@@ -9,7 +9,7 @@ import { TopicsSettings, QuestionPool } from './components/QuizBuilder'
 import { Student } from './components/StudentViews'
 import { AuthView } from './components/AuthView'
 import { SettingsView } from './components/SettingsView'
-import { QuizzesView } from './components/QuizzesView'
+import { QuizzesView, confirmQuizDelete } from './components/QuizzesView'
 import { AdminsView } from './components/AdminsView'
 import { StudentDirectory } from './components/StudentDirectory'
 import { InstitutionsFooter, RlkBrand } from './components/Brand'
@@ -434,6 +434,28 @@ export default function App() {
     applyServerQuiz(await api.launchQuiz(quiz.id))
   }
 
+  // After a delete: forget the quiz if it was the open one, and show the list.
+  const handleQuizDeleted = id => {
+    if (id === currentQuizId) {
+      setCurrentQuizId('')
+      setQuizLoaded(false)
+      setAttempts([])
+      setQuiz(createEmptyQuiz())
+    }
+  }
+
+  const deleteOpenQuiz = async () => {
+    if (quiz.status === 'live') return
+    if (!confirmQuizDelete(quiz.title || quiz.materialName, attempts.length)) return
+    try {
+      await api.deleteQuiz(quiz.id)
+      handleQuizDeleted(quiz.id)
+      setView('quizzes')
+    } catch (error) {
+      setQuizError(error.message || 'Could not delete this quiz.')
+    }
+  }
+
   const openQuiz = id => {
     setQuizError('')
     if (id === currentQuizId && hasQuiz) {
@@ -532,7 +554,7 @@ export default function App() {
       <p>Opening quiz…</p>
     </div>
   ) : view === 'quizzes' || (QUIZ_VIEWS.has(view) && !hasQuiz) ? (
-    <QuizzesView currentQuizId={currentQuizId} openQuiz={openQuiz} newQuiz={newQuiz} refreshKey={quizzesRefresh} />
+    <QuizzesView currentQuizId={currentQuizId} openQuiz={openQuiz} newQuiz={newQuiz} refreshKey={quizzesRefresh} onDeleted={handleQuizDeleted} />
   ) : view === 'students' ? (
     <>
       <div className="page-head">
@@ -556,6 +578,7 @@ export default function App() {
       newQuiz={newQuiz}
       endSession={endSession}
       reopenSession={reopenSession}
+      onDelete={deleteOpenQuiz}
     />
   ) : view === 'create' ? (
     step === 1 ? (

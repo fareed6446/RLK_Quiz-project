@@ -24,6 +24,16 @@ export function audienceLabel(audience = {}) {
   return parts.join(' · ')
 }
 
+// Asks for confirmation. A quiz with student results needs the word DELETE typed in.
+export function confirmQuizDelete(title, attemptCount) {
+  const name = title || 'Untitled quiz'
+  if (!attemptCount) return window.confirm(`Delete "${name}"? This cannot be undone.`)
+  const typed = window.prompt(
+    `"${name}" has ${attemptCount} student attempt${attemptCount === 1 ? '' : 's'}. Deleting it also deletes these results permanently.\n\nType DELETE to confirm:`,
+  )
+  return String(typed || '').trim().toUpperCase() === 'DELETE'
+}
+
 function initialsOf(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean)
   if (!parts.length) return '?'
@@ -35,7 +45,7 @@ function formatDate(value) {
   return new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey }) {
+export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey, onDeleted }) {
   const [quizzes, setQuizzes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -74,12 +84,13 @@ export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey }) {
 
   const handleDelete = async quiz => {
     if (busyId) return
-    if (!window.confirm(`Delete "${quiz.title || 'Untitled quiz'}"? This cannot be undone.`)) return
+    if (!confirmQuizDelete(quiz.title || quiz.materialName, quiz.attemptCount)) return
     setBusyId(quiz.id)
     setError('')
     try {
       await api.deleteQuiz(quiz.id)
       setQuizzes(items => items.filter(item => item.id !== quiz.id))
+      onDeleted?.(quiz.id)
     } catch (err) {
       setError(err.message || 'Could not delete this quiz.')
     } finally {
@@ -164,7 +175,7 @@ export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey }) {
               <tbody>
                 {visible.map(quiz => {
                   const status = quiz.status || 'draft'
-                  const canDelete = status !== 'live' && quiz.attemptCount === 0
+                  const isLive = status === 'live'
                   return (
                     <tr key={quiz.id} className={quiz.id === currentQuizId ? 'is-current' : ''}>
                       <td>
@@ -198,11 +209,14 @@ export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey }) {
                         <Button className="dark sm" onClick={() => openQuiz(quiz.id)}>
                           Open
                         </Button>
-                        {canDelete && (
-                          <Button className="danger-outline sm" onClick={() => handleDelete(quiz)} disabled={busyId === quiz.id}>
-                            Delete
-                          </Button>
-                        )}
+                        <Button
+                          className="danger-outline sm"
+                          onClick={() => handleDelete(quiz)}
+                          disabled={isLive || busyId === quiz.id}
+                          title={isLive ? 'End the live session before deleting this quiz' : 'Delete this quiz and its results'}
+                        >
+                          Delete
+                        </Button>
                       </div>
                       </td>
                     </tr>

@@ -87,11 +87,15 @@ export function saveQuiz(input) {
   })
 }
 
+// Deletes the quiz together with its attempts (results) and pending email codes.
 export function deleteQuiz(id) {
   return serializedUpdate(data => {
     const before = data.quizzes.length
     data.quizzes = data.quizzes.filter(quiz => quiz.id !== id)
-    return data.quizzes.length < before
+    const attemptsBefore = (data.attempts || []).length
+    data.attempts = (data.attempts || []).filter(attempt => attempt.quizId !== id)
+    data.verificationChallenges = (data.verificationChallenges || []).filter(challenge => challenge.quizId !== id)
+    return { deleted: data.quizzes.length < before, attemptsRemoved: attemptsBefore - data.attempts.length }
   })
 }
 

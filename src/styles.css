@@ -5886,3 +5886,44 @@ input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--rlk-ink);
 }
+
+/* Student exit screen */
+.student-exit-card {
+  max-width: 460px;
+  margin: 60px auto;
+  text-align: center;
+  padding: 40px 30px;
+  background: #fff;
+  border: 1px solid var(--rlk-line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-md);
+}
+
+.student-exit-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.student-exit-card h1 {
+  margin: 0 0 10px;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.student-exit-card p {
+  margin: 0 0 8px;
+  color: var(--rlk-muted);
+  line-height: 1.55;
+}
+
+.student-exit-close {
+  font-weight: 700;
+  color: var(--rlk-ink) !important;
+}
