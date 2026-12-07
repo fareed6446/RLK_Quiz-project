@@ -217,6 +217,133 @@ ${String(text || '')}`
         }))
     },
 
+    // Related topics from the wider subject field (beyond the uploaded documents).
+    async suggestRelatedTopics({ subject = '', existingTopics = [], count = 6 } = {}) {
+      if (!apiKey) throw new Error('Gemini API key is not configured.')
+      const existing = (existingTopics || []).map(title => String(title || '').trim()).filter(Boolean)
+      if (!existing.length) return []
+      const schema = {
+        type: 'object',
+        properties: {
+          topics: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                subtopics: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['title', 'subtopics'],
+            },
+          },
+        },
+        required: ['topics'],
+      }
+      const prompt = `A teacher is building an assessment titled "${subject || 'Assessment'}".
+These topics were found in the uploaded study material:
+${existing.map(title => `- ${title}`).join('\n')}
+
+Suggest up to ${count} ADDITIONAL topics from the same subject field that are closely related and commonly taught alongside them, but are NOT already in the list above.
+
+Rules:
+- Stay in the same subject and academic level. No unrelated subjects.
+- Do not repeat or rephrase any topic already listed.
+- Keep each title short (2 to 8 words), using standard curriculum names.
+- Give each topic 2 to 5 specific subtopics.`
+      const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.3, timeoutMs: 45000 })
+      const known = new Set(existing.map(title => title.toLowerCase()))
+      return (Array.isArray(parsed.topics) ? parsed.topics : [])
+        .map(topic => ({
+          title: String(topic.title || '').replace(/\s+/g, ' ').trim(),
+          subtopics: [...new Set((topic.subtopics || []).map(item => String(item || '').replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 5),
+        }))
+        .filter(topic => topic.title && !known.has(topic.title.toLowerCase()))
+        .slice(0, count)
+    },
+
+    // Question pool for ONE subtopic and ONE type: exactly perLevel questions at each level.
+    async generatePoolQuestions({ title = '', topic = '', subtopic = '', type = 'mcq', perLevel = 5, excerpt = '' } = {}) {
+      if (!apiKey) throw new Error('Gemini API key is not configured.')
+      const count = Math.min(10, Math.max(1, Number(perLevel) || 5))
+      const isMcq = type === 'mcq'
+      const focus = subtopic ? `subtopic "${subtopic}" of the topic "${topic}"` : `topic "${topic}"`
+      const schema = {
+        type: 'object',
+        properties: {
+          questions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                level: { type: 'string', enum: ['simple', 'intermediate', 'complex'] },
+                prompt: { type: 'string' },
+                ...(isMcq
+                  ? { options: { type: 'array', items: { type: 'string' } }, correct: { type: 'string' }, explanation: { type: 'string' } }
+                  : { referenceAnswer: { type: 'string' }, keyConcepts: { type: 'array', items: { type: 'string' } } }),
+              },
+              required: isMcq ? ['level', 'prompt', 'options', 'correct'] : ['level', 'prompt', 'referenceAnswer'],
+            },
+          },
+        },
+        required: ['questions'],
+      }
+      const typeRules = isMcq
+        ? `Each question is a multiple-choice question (MCQ):
+- Exactly 4 distinct, plausible options of similar length. Never "All of the above" or "None of the above".
+- "correct" must be copied exactly from one of the 4 options.
+- "explanation": 1-2 sentences stating the fact the answer depends on.`
+        : `Each question is a short written (subjective) question answered in the student's own words:
+- "referenceAnswer": a complete, accurate model answer of 2-4 sentences.
+- "keyConcepts": 2 to 4 essential points a full-marks answer must contain.`
+      const prompt = `You are an expert subject educator writing a question bank for the assessment "${title || 'Assessment'}".
+
+Write questions ONLY about the ${focus}.
+Use accurate standard subject knowledge from the wider field. Use the source excerpt below when it is relevant, but do not limit yourself to it.
+
+Write EXACTLY ${count} questions at EACH of these three levels (${count * 3} in total):
+- "simple": direct recall of basic facts, definitions, terms and units — straight from the topic.
+- "intermediate": understanding and application — explain, compare, apply to a standard example or calculation.
+- "complex": conceptual — multi-step reasoning, analysis, cause-and-effect, clinical/real-world scenarios.
+
+${typeRules}
+
+Rules:
+- Every question must be different. Do not repeat the same fact in different words.
+- Do not ask about the topic name itself ("What is this topic about?").
+- Keep the language clear and exam-appropriate.
+
+SOURCE EXCERPT (may be empty):
+${String(excerpt || '').slice(0, 6000)}`
+      const parsed = await callGeminiJson({ apiKey, model, prompt, schema, temperature: 0.35, timeoutMs: 90000 })
+      const byLevel = { simple: [], intermediate: [], complex: [] }
+      for (const item of Array.isArray(parsed.questions) ? parsed.questions : []) {
+        const level = byLevel[item.level] ? item.level : null
+        const text = String(item.prompt || '').trim()
+        if (!level || !text || byLevel[level].length >= count) continue
+        if (isMcq) {
+          const options = (Array.isArray(item.options) ? item.options : []).map(option => String(option || '').trim()).filter(Boolean).slice(0, 4)
+          if (options.length < 2) continue
+          const correct = options.find(option => option === item.correct)
+            || options.find(option => option.toLowerCase() === String(item.correct || '').trim().toLowerCase())
+            || options[0]
+          byLevel[level].push({ type: 'mcq', level, prompt: text, options, correct, explanation: String(item.explanation || '').trim() })
+        } else {
+          const referenceAnswer = String(item.referenceAnswer || '').trim()
+          byLevel[level].push({
+            type: 'written',
+            level,
+            prompt: text,
+            referenceAnswer,
+            keyConcepts: (Array.isArray(item.keyConcepts) ? item.keyConcepts : []).map(c => String(c || '').trim()).filter(Boolean).slice(0, 4),
+            correct: null,
+          })
+        }
+      }
+      const total = byLevel.simple.length + byLevel.intermediate.length + byLevel.complex.length
+      if (!total) throw new Error('Gemini did not return any questions for this subtopic.')
+      return byLevel
+    },
+
     async collectExternalKnowledge(topics = []) {
       if (!apiKey) return ''
       const selected = (topics || []).filter(topic => topic.selected !== false && topic.title)

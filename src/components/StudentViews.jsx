@@ -5,7 +5,42 @@ import { getQuestionMinutes, getQuizTotalMinutes } from '../lib/storage'
 import { Icon } from './Icons'
 import { Brand, Button } from './Shared'
 
+// Shown after the student presses Exit, if the browser does not allow the page to close its own tab.
+function ExitScreen() {
+  return (
+    <div className="student-wrap">
+      <div className="student-topbar">
+        <Brand />
+      </div>
+      <div className="student-card student-exit-card">
+        <div className="student-exit-icon">
+          <Icon name="check" size={26} />
+        </div>
+        <h1>Quiz finished</h1>
+        <p>Your answers have been submitted and your result has been emailed to you.</p>
+        <p className="student-exit-close">You can now close this tab.</p>
+      </div>
+    </div>
+  )
+}
+
 export function StudentResult({ result, name, questions, exit, publicMode }) {
+  const [exited, setExited] = useState(false)
+
+  // Browsers only let a page close a tab it opened itself, so if closing is refused
+  // the quiz is cleared from the screen and the student is told to close the tab.
+  const exitQuiz = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    window.close()
+    window.setTimeout(() => {
+      setExited(true)
+      window.history.replaceState(null, '', window.location.pathname)
+      window.scrollTo(0, 0)
+    }, 300)
+  }
+
+  if (exited) return <ExitScreen />
+
   const keyMap = new Map((result.questionKey || []).map(item => [item.id, item]))
   const resolvedQuestions = questions.map(q => {
     const key = keyMap.get(q.id)
@@ -62,6 +97,12 @@ export function StudentResult({ result, name, questions, exit, publicMode }) {
           <Button className="secondary sm" onClick={exit}>
             <Icon name="arrowLeft" size={14} />
             Back to admin
+          </Button>
+        )}
+        {publicMode && (
+          <Button className="dark sm" onClick={exitQuiz}>
+            <Icon name="logout" size={14} />
+            Exit
           </Button>
         )}
       </div>
@@ -218,6 +259,12 @@ export function StudentResult({ result, name, questions, exit, publicMode }) {
             Return to admin workspace
           </Button>
         )}
+        {publicMode && (
+          <Button className="dark lg full" style={{ marginTop: 28 }} onClick={exitQuiz}>
+            <Icon name="logout" size={16} />
+            Exit quiz
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -263,7 +310,17 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     attemptIdRef.current = claimed.id
     if (Array.isArray(claimed.questionOrder) && claimed.questionOrder.length) {
       const byId = new Map(sourceQuestions.map(question => [question.id, question]))
-      setOrderedQuestions(claimed.questionOrder.map(id => byId.get(id)).filter(Boolean))
+      const optionOrder = claimed.optionOrder || {}
+      setOrderedQuestions(
+        claimed.questionOrder
+          .map(id => byId.get(id))
+          .filter(Boolean)
+          .map(question => {
+            const order = optionOrder[question.id]
+            if (question.type !== 'mcq' || !Array.isArray(order) || order.length !== (question.options || []).length) return question
+            return { ...question, options: order.map(index => question.options[index]) }
+          }),
+      )
     }
     setJoined(true)
     if (publicMode && document.fullscreenEnabled && document.documentElement.requestFullscreen) {

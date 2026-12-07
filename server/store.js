@@ -87,6 +87,18 @@ export function saveQuiz(input) {
   })
 }
 
+// Deletes the quiz together with its attempts (results) and pending email codes.
+export function deleteQuiz(id) {
+  return serializedUpdate(data => {
+    const before = data.quizzes.length
+    data.quizzes = data.quizzes.filter(quiz => quiz.id !== id)
+    const attemptsBefore = (data.attempts || []).length
+    data.attempts = (data.attempts || []).filter(attempt => attempt.quizId !== id)
+    data.verificationChallenges = (data.verificationChallenges || []).filter(challenge => challenge.quizId !== id)
+    return { deleted: data.quizzes.length < before, attemptsRemoved: attemptsBefore - data.attempts.length }
+  })
+}
+
 export function addAttempt(quizId, attempt) {
   return serializedUpdate(data => {
     const saved = {
@@ -128,6 +140,7 @@ export function claimAttempt(quizId, attempt) {
       email,
       answers: attempt.answers || {},
       questionOrder: Array.isArray(attempt.questionOrder) ? attempt.questionOrder : [],
+      optionOrder: attempt.optionOrder && typeof attempt.optionOrder === 'object' ? attempt.optionOrder : {},
       status: 'in_progress',
       startedAt,
       completedAt: null,
@@ -141,31 +154,70 @@ export async function listStudents() {
   return (await readDatabase()).students || []
 }
 
+function cleanStudent(input) {
+  return {
+    rollNumber: String(input.rollNumber || '').trim().toLowerCase(),
+    name: String(input.name || '').trim(),
+    email: String(input.email || '').trim().toLowerCase(),
+    section: String(input.section || '').trim(),
+    department: String(input.department || '').trim(),
+    session: String(input.session || '').trim(),
+    semester: String(input.semester || '').trim(),
+  }
+}
+
+// Adds a student, or updates the existing student with the same roll number.
+function upsertStudent(data, input) {
+  const clean = cleanStudent(input)
+  if (!clean.rollNumber || !clean.email || !clean.name || !clean.department || !clean.session || !clean.semester) {
+    throw new Error('Roll number, name, email, department, session, and semester are required.')
+  }
+  const now = new Date().toISOString()
+  const index = data.students.findIndex(item => item.rollNumber === clean.rollNumber)
+  if (index < 0) {
+    const student = { id: randomUUID(), ...clean, active: input.active !== false, createdAt: now, updatedAt: now }
+    data.students.unshift(student)
+    return { student, created: true }
+  }
+  const current = data.students[index]
+  const student = {
+    ...current,
+    ...clean,
+    active: input.active === undefined ? current.active !== false : input.active !== false,
+    updatedAt: now,
+  }
+  data.students[index] = student
+  return { student, created: false }
+}
+
 export function saveStudent(input) {
   return serializedUpdate(data => {
     data.students = data.students || []
-    const cleanRoll = String(input.rollNumber || '').trim().toLowerCase()
-    const cleanEmail = String(input.email || '').trim().toLowerCase()
-    if (!cleanRoll || !cleanEmail || !input.name || !input.department || !input.session || !input.semester) {
-      throw new Error('Roll number, name, email, department, session, and semester are required.')
+    return upsertStudent(data, input).student
+  })
+}
+
+// Bulk import in one write. Existing roll numbers are updated (their Active status is kept).
+export function importStudents(records) {
+  return serializedUpdate(data => {
+    data.students = data.students || []
+    let added = 0
+    let updated = 0
+    for (const record of records) {
+      const { created } = upsertStudent(data, { ...record, active: undefined })
+      if (created) added += 1
+      else updated += 1
     }
-    const duplicate = data.students.find(item => item.rollNumber === cleanRoll && item.id !== input.id)
-    if (duplicate) throw new Error('A student with this roll number already exists.')
-    const student = {
-      id: input.id || randomUUID(),
-      rollNumber: cleanRoll,
-      name: String(input.name).trim(),
-      email: cleanEmail,
-      section: String(input.section || '').trim(),
-      department: String(input.department).trim(),
-      session: String(input.session).trim(),
-      semester: String(input.semester).trim(),
-      active: input.active !== false,
-      updatedAt: new Date().toISOString(),
-    }
-    const index = data.students.findIndex(item => item.id === student.id)
-    if (index < 0) data.students.unshift({ ...student, createdAt: student.updatedAt })
-    else data.students[index] = { ...data.students[index], ...student }
+    return { added, updated, total: data.students.length }
+  })
+}
+
+export function setStudentActive(id, active) {
+  return serializedUpdate(data => {
+    const student = (data.students || []).find(item => item.id === id)
+    if (!student) return null
+    student.active = Boolean(active)
+    student.updatedAt = new Date().toISOString()
     return student
   })
 }
@@ -232,6 +284,10 @@ export function completeAttempt(quizId, attemptId, patch) {
   })
 }
 
+export async function listAllAttempts() {
+  return (await readDatabase()).attempts || []
+}
+
 export async function listAttempts(quizId) {
   return (await readDatabase()).attempts.filter(attempt => attempt.quizId === quizId)
 }
@@ -290,7 +346,7 @@ export async function findAdminById(id) {
   return ((await readDatabase()).admins || []).find(a => a.id === id) || null
 }
 
-export function addAdmin({ name, email, passwordHash, salt }) {
+export function addAdmin({ name, email, passwordHash, salt, role = 'main', scope = null, createdBy = null }) {
   return serializedUpdate(data => {
     const admins = data.admins || []
     const normalized = String(email || '').trim().toLowerCase()
@@ -303,11 +359,67 @@ export function addAdmin({ name, email, passwordHash, salt }) {
       email: normalized,
       passwordHash,
       salt,
-      role: 'admin',
+      role: role === 'department' ? 'department' : 'main',
+      scope: role === 'department' ? scope : null,
+      active: true,
+      createdBy,
       createdAt: new Date().toISOString(),
     }
     data.admins = [admin, ...admins]
     return admin
+  })
+}
+
+export function updateAdminPassword(email, { passwordHash, salt }) {
+  return serializedUpdate(data => {
+    const normalized = String(email || '').trim().toLowerCase()
+    const admin = (data.admins || []).find(a => a.email.toLowerCase() === normalized)
+    if (!admin) throw new Error(`No admin account found for ${normalized}.`)
+    admin.passwordHash = passwordHash
+    admin.salt = salt
+    admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    admin.updatedAt = new Date().toISOString()
+    return admin
+  })
+}
+
+// Changes name / role / scopes / active, or password (passwordHash + salt).
+// A password change or deactivation bumps tokenVersion, which signs the admin out everywhere.
+export function updateAdmin(id, patch) {
+  return serializedUpdate(data => {
+    const admin = (data.admins || []).find(a => a.id === id)
+    if (!admin) return null
+    if (typeof patch.name === 'string' && patch.name.trim()) admin.name = patch.name.trim()
+    if (patch.role) admin.role = patch.role === 'department' ? 'department' : 'main'
+    if (patch.scope && typeof patch.scope === 'object') {
+      admin.scope = admin.role === 'department' ? patch.scope : null
+      delete admin.scopes // older "scope lines" format
+    }
+    if (admin.role !== 'department') {
+      admin.scope = null
+      delete admin.scopes
+    }
+    if (typeof patch.active === 'boolean' && patch.active !== (admin.active !== false)) {
+      admin.active = patch.active
+      admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    }
+    if (patch.passwordHash && patch.salt) {
+      admin.passwordHash = patch.passwordHash
+      admin.salt = patch.salt
+      admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    }
+    admin.updatedAt = new Date().toISOString()
+    return admin
+  })
+}
+
+export function removeAdmin(email) {
+  return serializedUpdate(data => {
+    const normalized = String(email || '').trim().toLowerCase()
+    const before = (data.admins || []).length
+    data.admins = (data.admins || []).filter(a => a.email.toLowerCase() !== normalized)
+    if (data.admins.length === before) throw new Error(`No admin account found for ${normalized}.`)
+    return true
   })
 }
 

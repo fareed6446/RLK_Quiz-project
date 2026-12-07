@@ -13,7 +13,16 @@ export function createEmptyQuiz() {
   writtenMarks: 3,
   level: 'mixed',
   levelMix: { easy: 30, medium: 30, hard: 40 },
-  audience: { department: '', session: '', semester: '' },
+  blueprint: {
+    mcq: { total: 20, simple: 40, intermediate: 40, complex: 20 },
+    written: { total: 5, simple: 40, intermediate: 40, complex: 20 },
+  },
+  pool: [],
+  poolSelected: [],
+  poolStatus: {},
+  audience: { departments: [], semesters: [], sessions: [], sections: [] },
+  shuffleQuestions: true,
+  shuffleOptions: true,
   status: 'draft',
   topics: [],
   questions: [],
@@ -22,6 +31,8 @@ export function createEmptyQuiz() {
 }
 
 export function getQuestionMinutes(quiz, question) {
+  // A per-question time (set in Review & launch) wins over the quiz defaults.
+  if (Number(question?.minutes) > 0) return Number(question.minutes)
   if (question?.type === 'written') {
     return Math.max(1, Number(quiz?.writtenMinutesPerQuestion ?? 3))
   }
@@ -34,7 +45,7 @@ export function getQuizTotalMinutes(quiz, questions = quiz?.questions || []) {
 
 export const defaultQuiz = createEmptyQuiz()
 
-function sanitizeStoredQuiz(parsed) {
+export function sanitizeStoredQuiz(parsed) {
   if (!parsed || !Array.isArray(parsed.topics)) return parsed
   return {
     ...parsed,

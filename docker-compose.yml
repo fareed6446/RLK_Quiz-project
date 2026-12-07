@@ -1,16 +1,24 @@
+# RLK Quiz (Quizora): one container serves both the website and the API.
+# Runs next to RLKG PMS on the same VPS without port conflicts:
+#   PMS  -> 127.0.0.1:8080   Quiz -> 127.0.0.1:3001
+# Both are reachable only through Caddy (HTTPS), never directly from the internet.
+name: quiz
+
 services:
   quizora:
     build:
       context: .
       dockerfile: Dockerfile
+    image: rlk-quizora:latest
     container_name: quizora
     restart: unless-stopped
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"   # local only; Caddy forwards HTTPS traffic here
     environment:
       NODE_ENV: production
       PORT: 3001
-      SECRET_KEY: ${SECRET_KEY:-}
+      TZ: Asia/Karachi
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-}
       STORAGE_PATH: /app/server/uploads
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -22,6 +30,7 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
     volumes:
+      # Data lives on the VPS disk, outside the container: rebuilds never delete it.
       - ./server/data:/app/server/data
       - ./server/uploads:/app/server/uploads
     healthcheck:
@@ -30,15 +39,8 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-
-  ngrok:
-    image: ngrok/ngrok:latest
-    container_name: quizora-ngrok
-    restart: unless-stopped
-    profiles: ["tunnel"]
-    depends_on:
-      quizora:
-        condition: service_healthy
-    command: http quizora:3001
-    environment:
-      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

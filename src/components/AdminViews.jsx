@@ -5,7 +5,7 @@ import { exportResultsToExcel } from '../lib/exportExcel'
 import { Icon } from './Icons'
 import { Button, CopyButton } from './Shared'
 
-export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSession, reopenSession }) {
+export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSession, reopenSession, onDelete }) {
   const questions = quiz.questions || []
   const total = questions.length || (quiz.mcqCount || 0) + (quiz.writtenCount || 0)
   const average = attempts.length
@@ -21,13 +21,24 @@ export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSes
         <div>
           <p className="eyebrow">Dashboard</p>
           <h1>Assessment overview</h1>
-          <p>Build RLMC assessments from study materials, launch live sessions, and review graded results.</p>
+          <p>Build assessments from study materials, launch live sessions, and review graded results.</p>
         </div>
         <div className="header-actions">
           <Button className="secondary" onClick={preview} disabled={!questions.length}>
             <Icon name="eye" size={15} />
             Student preview
           </Button>
+          {onDelete && (
+            <Button
+              className="danger-outline"
+              onClick={onDelete}
+              disabled={quiz.status === 'live'}
+              title={quiz.status === 'live' ? 'End the live session before deleting this quiz' : 'Delete this quiz and its results'}
+            >
+              <Icon name="trash" size={15} />
+              Delete quiz
+            </Button>
+          )}
           <Button onClick={newQuiz}>
             <Icon name="plus" size={15} />
             New quiz

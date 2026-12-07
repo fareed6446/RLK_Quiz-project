@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
+import { api, setAuthToken } from '../lib/api'
 import { Icon } from './Icons'
 import { Button } from './Shared'
 
@@ -10,7 +10,57 @@ const MODEL_PRESETS = [
   'gemini-3.1-flash-lite',
 ]
 
-export function SettingsView({ adminUser, onLogout }) {
+function ChangePasswordCard({ onPasswordChanged }) {
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState(null)
+
+  const handleSubmit = async event => {
+    event.preventDefault()
+    if (busy) return
+    if (newPassword !== confirmPassword) {
+      setNotice({ type: 'error', text: 'The new passwords do not match.' })
+      return
+    }
+    setBusy(true)
+    setNotice(null)
+    try {
+      const response = await api.changePassword({ currentPassword, newPassword })
+      setAuthToken(response.token)
+      onPasswordChanged?.(response.user)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setNotice({ type: 'success', text: 'Password changed. Other devices have been signed out.' })
+    } catch (err) {
+      setNotice({ type: 'error', text: err.message || 'Could not change the password.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card card-padded">
+      <p className="card-label">Change your password</p>
+      {notice && (
+        <div className={`notice-banner ${notice.type}`} style={{ marginBottom: 12 }}>
+          <span>{notice.text}</span>
+        </div>
+      )}
+      <form className="join-form" onSubmit={handleSubmit}>
+        <input className="input" type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Current password" autoComplete="current-password" required />
+        <input className="input" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="New password (at least 8 characters)" minLength={8} autoComplete="new-password" required />
+        <input className="input" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Repeat new password" minLength={8} autoComplete="new-password" required />
+        <Button type="submit" className="secondary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
+      </form>
+    </section>
+  )
+}
+
+export function SettingsView({ adminUser, onLogout, onPasswordChanged }) {
+  const isMain = adminUser?.role !== 'department'
   const [loading, setLoading] = useState(true)
   const [aiStatus, setAiStatus] = useState(null)
   const [apiKey, setApiKey] = useState('')
@@ -20,17 +70,12 @@ export function SettingsView({ adminUser, onLogout }) {
   const [testing, setTesting] = useState(false)
   const [notice, setNotice] = useState(null)
 
-  const [newAdminName, setNewAdminName] = useState('')
-  const [newAdminEmail, setNewAdminEmail] = useState('')
-  const [newAdminPassword, setNewAdminPassword] = useState('')
-  const [addingAdmin, setAddingAdmin] = useState(false)
-  const [adminNotice, setAdminNotice] = useState(null)
-  const [students, setStudents] = useState([])
-  const [studentCsv, setStudentCsv] = useState('')
-  const [studentNotice, setStudentNotice] = useState(null)
-  const [importingStudents, setImportingStudents] = useState(false)
 
   useEffect(() => {
+    if (!isMain) {
+      setLoading(false)
+      return
+    }
     api
       .getSettings()
       .then(res => {
@@ -39,7 +84,6 @@ export function SettingsView({ adminUser, onLogout }) {
       })
       .catch(err => setNotice({ type: 'error', text: err.message || 'Could not load settings.' }))
       .finally(() => setLoading(false))
-    api.getStudents().then(setStudents).catch(() => {})
   }, [])
 
   const handleSaveAi = async event => {
@@ -102,65 +146,30 @@ export function SettingsView({ adminUser, onLogout }) {
     }
   }
 
-  const handleAddAdmin = async event => {
-    event.preventDefault()
-    if (addingAdmin) return
-    setAddingAdmin(true)
-    setAdminNotice(null)
-    try {
-      await api.authSetup({
-        name: newAdminName,
-        email: newAdminEmail,
-        password: newAdminPassword,
-      })
-      setNewAdminName('')
-      setNewAdminEmail('')
-      setNewAdminPassword('')
-      setAdminNotice({ type: 'success', text: 'New administrator account created.' })
-    } catch (err) {
-      setAdminNotice({ type: 'error', text: err.message || 'Could not create admin account.' })
-    } finally {
-      setAddingAdmin(false)
-    }
-  }
-
-  const importStudents = async event => {
-    event.preventDefault()
-    if (importingStudents) return
-    const rows = studentCsv.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-    const dataRows = rows[0]?.toLowerCase().startsWith('rollnumber') ? rows.slice(1) : rows
-    const records = dataRows.map(row => {
-      const [rollNumber, name, email, section, department, session, semester] = row.split(',').map(value => value.trim())
-      return { rollNumber, name, email, section, department, session, semester }
-    }).filter(item => item.rollNumber && item.name && item.email)
-    if (!records.length) {
-      setStudentNotice({ type: 'error', text: 'Add at least one valid CSV row before importing.' })
-      return
-    }
-    setImportingStudents(true)
-    setStudentNotice(null)
-    try {
-      const saved = []
-      for (const record of records) saved.push(await api.saveStudent(record))
-      setStudents(current => [...saved, ...current.filter(item => !saved.some(next => next.id === item.id))])
-      setStudentCsv('')
-      setStudentNotice({ type: 'success', text: `${saved.length} student record${saved.length === 1 ? '' : 's'} imported.` })
-    } catch (error) {
-      setStudentNotice({ type: 'error', text: error.message || 'Could not import student records.' })
-    } finally {
-      setImportingStudents(false)
-    }
-  }
-
   return (
     <>
       <div className="page-head">
         <p className="eyebrow">Workspace Settings</p>
-        <h1>AI & Admin Configuration</h1>
-        <p>Rotate your Gemini API key anytime if rate limits are reached, switch models, and manage administrator access.</p>
+        <h1>{isMain ? 'AI & Admin Configuration' : 'Settings'}</h1>
+        <p>{isMain ? 'Rotate your Gemini API key if rate limits are reached, switch models, and change your password.' : 'View your access and change your password.'}</p>
       </div>
 
       <div className="settings-layout">
+        {!isMain ? (
+          <section className="card card-padded">
+            <h2 style={{ marginTop: 0 }}>Your access</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 13.5 }}>
+              You are a department admin. You can manage students and quizzes inside this scope:
+            </p>
+            <ul className="scope-list">
+              <li><b>Departments:</b> {(adminUser?.scope?.departments || []).join(', ') || '—'}</li>
+              <li><b>Sessions:</b> {(adminUser?.scope?.sessions || []).join(', ') || 'All'}</li>
+              <li><b>Semesters:</b> {(adminUser?.scope?.semesters || []).join(', ') || 'All'}</li>
+              <li><b>Sections:</b> {(adminUser?.scope?.sections || []).join(', ') || 'All'}</li>
+            </ul>
+            <p style={{ color: 'var(--muted)', fontSize: 13 }}>AI settings and admin accounts are managed by the main administrator.</p>
+          </section>
+        ) : (
         <section className="card card-padded">
           <div className="settings-card-head">
             <div>
@@ -264,34 +273,9 @@ export function SettingsView({ adminUser, onLogout }) {
             </form>
           )}
         </section>
+        )}
 
         <div className="settings-side-stack">
-          <section className="card card-padded">
-            <p className="card-label">Student Directory</p>
-            {studentNotice && (
-              <div className={`notice-banner ${studentNotice.type}`} style={{ marginBottom: 14 }}>
-                <Icon name={studentNotice.type === 'success' ? 'check' : 'alert'} size={16} />
-                <span>{studentNotice.text}</span>
-              </div>
-            )}
-            <p style={{ color: 'var(--muted)', fontSize: 13, lineHeight: 1.5 }}>
-              {students.length} records. Import CSV columns in this order: <code>rollNumber,name,email,section,department,session,semester</code>
-            </p>
-            <form className="join-form" onSubmit={importStudents}>
-              <textarea
-                className="textarea"
-                rows={5}
-                value={studentCsv}
-                onChange={event => setStudentCsv(event.target.value)}
-                placeholder={'rollNumber,name,email,section,department,session,semester\nCS-001,Ali Khan,ali@example.com,A,Computer Science,2025-2029,2'}
-              />
-              <Button type="submit" className="secondary full" disabled={importingStudents}>
-                <Icon name="upload" size={15} />
-                {importingStudents ? 'Importing…' : 'Import students'}
-              </Button>
-            </form>
-          </section>
-
           <section className="card card-padded">
             <p className="card-label">Signed-in Administrator</p>
             <div className="admin-profile-row">
@@ -306,55 +290,10 @@ export function SettingsView({ adminUser, onLogout }) {
             </div>
           </section>
 
-          <section className="card card-padded">
-            <p className="card-label">Add Another Admin</p>
-            {adminNotice && (
-              <div className={`notice-banner ${adminNotice.type}`} style={{ marginBottom: 14 }}>
-                <Icon name={adminNotice.type === 'success' ? 'check' : 'alert'} size={16} />
-                <span>{adminNotice.text}</span>
-              </div>
-            )}
-            <form className="join-form" onSubmit={handleAddAdmin}>
-              <label className="field">
-                <span className="field-label">Full name</span>
-                <input
-                  className="input"
-                  value={newAdminName}
-                  onChange={e => setNewAdminName(e.target.value)}
-                  placeholder="Instructor name"
-                  required
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Email</span>
-                <input
-                  className="input"
-                  type="email"
-                  value={newAdminEmail}
-                  onChange={e => setNewAdminEmail(e.target.value)}
-                  placeholder="teacher@school.edu"
-                  required
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Password</span>
-                <input
-                  className="input"
-                  type="password"
-                  value={newAdminPassword}
-                  onChange={e => setNewAdminPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                  required
-                />
-              </label>
-              <Button type="submit" className="secondary full" disabled={addingAdmin}>
-                <Icon name="plus" size={15} />
-                {addingAdmin ? 'Adding…' : 'Create admin account'}
-              </Button>
-            </form>
-          </section>
+          <ChangePasswordCard onPasswordChanged={onPasswordChanged} />
         </div>
       </div>
+
     </>
   )
 }
