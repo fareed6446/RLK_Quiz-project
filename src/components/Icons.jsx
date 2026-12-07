@@ -209,6 +209,37 @@ export function Icon({ name, size = 18, className = '' }) {
           <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
         </svg>
       )
+    case 'list':
+      return (
+        <svg {...props}>
+          <path d="M9 6h12" />
+          <path d="M9 12h12" />
+          <path d="M9 18h12" />
+          <path d="M4 6h.01" />
+          <path d="M4 12h.01" />
+          <path d="M4 18h.01" />
+        </svg>
+      )
+    case 'cap':
+      return (
+        <svg {...props}>
+          <path d="M22 9L12 4 2 9l10 5 10-5z" />
+          <path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5" />
+        </svg>
+      )
+    case 'shield':
+      return (
+        <svg {...props}>
+          <path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" />
+        </svg>
+      )
+    case 'search':
+      return (
+        <svg {...props}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
+      )
     default:
       return null
   }

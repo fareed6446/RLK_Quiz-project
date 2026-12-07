@@ -21,7 +21,7 @@ export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSes
         <div>
           <p className="eyebrow">Dashboard</p>
           <h1>Assessment overview</h1>
-          <p>Build RLMC assessments from study materials, launch live sessions, and review graded results.</p>
+          <p>Build assessments from study materials, launch live sessions, and review graded results.</p>
         </div>
         <div className="header-actions">
           <Button className="secondary" onClick={preview} disabled={!questions.length}>

@@ -24,6 +24,12 @@ export function audienceLabel(audience = {}) {
   return parts.join(' · ')
 }
 
+function initialsOf(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return '?'
+  return (parts.length === 1 ? parts[0].slice(0, 2) : `${parts[0][0]}${parts[parts.length - 1][0]}`).toUpperCase()
+}
+
 function formatDate(value) {
   if (!value) return '—'
   return new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -89,8 +95,8 @@ export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey }) {
           <h1>All quizzes</h1>
           <p>Several quizzes can be live at the same time. Each has its own join link and only admits its own audience.</p>
         </div>
-        <Button onClick={newQuiz}>
-          <Icon name="sparkles" size={15} />
+        <Button className="gold" onClick={newQuiz}>
+          <Icon name="plus" size={16} />
           New quiz
         </Button>
       </div>
@@ -102,7 +108,14 @@ export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey }) {
         </div>
       )}
 
-      <section className="card card-padded">
+      <div className="rlk-stats">
+        <div className="rlk-stat"><span>Total quizzes</span><b>{counts.all}</b></div>
+        <div className="rlk-stat is-live"><span>Live now</span><b>{counts.live}</b></div>
+        <div className="rlk-stat is-draft"><span>Drafts</span><b>{counts.draft}</b></div>
+        <div className="rlk-stat"><span>Total attempts</span><b>{quizzes.reduce((sum, quiz) => sum + (quiz.attemptCount || 0), 0)}</b></div>
+      </div>
+
+      <section className="card quiz-list-card">
         <div className="quiz-list-toolbar">
           <div className="filter-tabs" role="tablist">
             {['all', 'live', 'draft', 'ended'].map(key => (
@@ -116,12 +129,15 @@ export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey }) {
               </button>
             ))}
           </div>
-          <input
-            className="input"
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-            placeholder="Search title, audience, creator…"
-          />
+          <label className="rlk-search">
+            <Icon name="search" size={16} />
+            <input
+              className="input"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Search title, audience, creator…"
+            />
+          </label>
         </div>
 
         {loading ? (
@@ -166,23 +182,39 @@ export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey }) {
                       <td className="quiz-audience" title={audienceLabel(quiz.audience)}>{audienceLabel(quiz.audience)}</td>
                       <td>{quiz.questionCount}</td>
                       <td>{quiz.attemptCount}</td>
-                      <td>{quiz.createdByName || '—'}</td>
+                      <td>
+                        {quiz.createdByName ? (
+                          <span className="quiz-creator">
+                            <span className="rlk-initials rlk-initials--ink sm">{initialsOf(quiz.createdByName)}</span>
+                            {quiz.createdByName}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td>{formatDate(quiz.updatedAt)}</td>
-                      <td className="quiz-actions">
-                        <Button className="secondary sm" onClick={() => openQuiz(quiz.id)}>
+                      <td>
+                        <div className="quiz-actions">
+                        <Button className="dark sm" onClick={() => openQuiz(quiz.id)}>
                           Open
                         </Button>
                         {canDelete && (
-                          <Button className="ghost sm" onClick={() => handleDelete(quiz)} disabled={busyId === quiz.id}>
+                          <Button className="danger-outline sm" onClick={() => handleDelete(quiz)} disabled={busyId === quiz.id}>
                             Delete
                           </Button>
                         )}
+                      </div>
                       </td>
                     </tr>
                   )
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {!loading && quizzes.length > 0 && (
+          <div className="quiz-list-foot">
+            Showing {visible.length} of {quizzes.length} {quizzes.length === 1 ? 'quiz' : 'quizzes'}
           </div>
         )}
       </section>

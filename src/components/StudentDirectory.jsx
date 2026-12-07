@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { downloadStudentTemplate } from '../lib/exportExcel'
 import { Icon } from './Icons'
 import { Button } from './Shared'
+import { MultiSelect, SelectionChips } from './MultiSelect'
 
 const PAGE_SIZE = 25
 
@@ -16,7 +17,7 @@ export function StudentDirectory({ adminUser }) {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
-  const [fieldFilters, setFieldFilters] = useState({ department: '', session: '', semester: '', section: '' })
+  const [fieldFilters, setFieldFilters] = useState({ department: [], session: [], semester: [], section: [] })
   const [page, setPage] = useState(1)
   const [busyId, setBusyId] = useState('')
 
@@ -28,21 +29,44 @@ export function StudentDirectory({ adminUser }) {
       .finally(() => setLoading(false))
   }, [])
 
+  // Each list only offers values that exist for the filters chosen before it (Department → Session → Semester → Section).
+  const FILTER_ORDER = ['department', 'session', 'semester', 'section']
   const fieldOptions = useMemo(() => {
-    const unique = field => [...new Set(students.map(student => student[field]).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }))
-    return { department: unique('department'), session: unique('session'), semester: unique('semester'), section: unique('section') }
-  }, [students])
+    const unique = list => [...new Set(list.filter(Boolean).map(String))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    const result = {}
+    FILTER_ORDER.forEach((field, index) => {
+      const upstream = FILTER_ORDER.slice(0, index)
+      const pool = students.filter(student => upstream.every(key => !fieldFilters[key].length || fieldFilters[key].includes(String(student[key] || ''))))
+      result[field] = unique(pool.map(student => student[field]))
+    })
+    return result
+  }, [students, fieldFilters])
 
+  // Changing a filter drops choices further down the chain that no longer exist.
   const setFieldFilter = (field, value) => {
-    setFieldFilters(current => ({ ...current, [field]: value }))
+    setFieldFilters(current => {
+      const next = { ...current, [field]: value }
+      const order = ['department', 'session', 'semester', 'section']
+      for (let index = order.indexOf(field) + 1; index < order.length; index += 1) {
+        const key = order[index]
+        const upstream = order.slice(0, index)
+        const allowed = new Set(
+          students
+            .filter(student => upstream.every(up => !next[up].length || next[up].includes(String(student[up] || ''))))
+            .map(student => String(student[key] || '')),
+        )
+        next[key] = next[key].filter(item => allowed.has(item))
+      }
+      return next
+    })
     setPage(1)
   }
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase()
     return students.filter(student => {
-      for (const [field, value] of Object.entries(fieldFilters)) {
-        if (value && String(student[field] || '') !== value) return false
+      for (const [field, values] of Object.entries(fieldFilters)) {
+        if (values.length && !values.includes(String(student[field] || ''))) return false
       }
       const active = student.active !== false
       if (statusFilter === 'active' && !active) return false
@@ -143,19 +167,33 @@ export function StudentDirectory({ adminUser }) {
 
       <div className="student-field-filters">
         {[
-          ['department', 'All departments'],
-          ['session', 'All sessions'],
-          ['semester', 'All semesters'],
-          ['section', 'All sections'],
+          ['department', 'Departments'],
+          ['session', 'Sessions'],
+          ['semester', 'Semesters'],
+          ['section', 'Sections'],
         ].map(([field, label]) => (
-          <select key={field} className="input" value={fieldFilters[field]} onChange={event => setFieldFilter(field, event.target.value)}>
-            <option value="">{label}</option>
-            {fieldOptions[field].map(option => (
-              <option key={option} value={option}>{field === 'semester' ? `Semester ${option}` : option}</option>
-            ))}
-          </select>
+          <MultiSelect
+            key={field}
+            label={label}
+            options={fieldOptions[field]}
+            value={fieldFilters[field]}
+            onChange={values => setFieldFilter(field, values)}
+            format={field === 'semester' ? option => `Semester ${option}` : field === 'section' ? option => `Section ${option}` : undefined}
+          />
         ))}
       </div>
+      <SelectionChips
+        groups={[
+          { label: 'Department', value: fieldFilters.department, onChange: values => setFieldFilter('department', values) },
+          { label: 'Session', value: fieldFilters.session, onChange: values => setFieldFilter('session', values) },
+          { label: 'Semester', value: fieldFilters.semester, onChange: values => setFieldFilter('semester', values) },
+          { label: 'Section', value: fieldFilters.section, onChange: values => setFieldFilter('section', values) },
+        ]}
+        onClearAll={() => {
+          setFieldFilters({ department: [], session: [], semester: [], section: [] })
+          setPage(1)
+        }}
+      />
 
       <div className="student-directory-filters">
         <input

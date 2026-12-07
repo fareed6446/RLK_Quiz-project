@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { Icon } from './Icons'
 
+// Used on the student join / quiz pages.
 export function Brand() {
   return (
     <div className="brand">
       <span className="brand-crest">
-        <img src="/rlmc-logo.png" alt="Rashid Latif Medical College crest" />
+        <img src="/brand/rlk-logo-gold.png" alt="RLK Group logo" />
       </span>
       <span className="brand-copy">
-        <span>RLMC</span>
-        <small>Rashid Latif Medical College</small>
+        <span>RLKG Quiz</span>
+        <small>Rashid Latif Khan Group</small>
       </span>
     </div>
   )

@@ -35,11 +35,12 @@ import {
 import { parseStudentFile } from './studentImport.js'
 import { createAuthService, hashPassword, publicAdmin, verifyPassword } from './auth.js'
 import {
+  adminScope,
   audienceIsEmpty,
   audienceWithinScope,
   canAccessQuiz,
   isMainAdmin,
-  normalizeScopes,
+  normalizeScopeInput,
   studentInScope,
   studentMatchesAudience,
 } from './scope.js'
@@ -339,12 +340,12 @@ export async function createApiApp(env = process.env) {
     const email = String(body?.email || '').trim().toLowerCase()
     const password = String(body?.password || '')
     const role = body?.role === 'department' ? 'department' : 'main'
-    const scopes = normalizeScopes(body?.scopes)
+    const scope = normalizeScopeInput(body?.scope)
     if (body?.name !== undefined && name.length < 2) throw new Error('Please enter the full name.')
     if (body?.email !== undefined && !EMAIL_PATTERN.test(email)) throw new Error('Please enter a valid email address.')
     if (requirePassword && password.length < MIN_PASSWORD) throw new Error(`Password must be at least ${MIN_PASSWORD} characters.`)
-    if (role === 'department' && !scopes.length) throw new Error('A department admin needs at least one department in their scope.')
-    return { name, email, password, role, scopes }
+    if (role === 'department' && !scope.departments.length) throw new Error('A department admin needs at least one department in their scope.')
+    return { name, email, password, role, scope: role === 'department' ? scope : null }
   }
 
   app.get('/api/admins', requireAdmin, requireMain, async (_, response) => {
@@ -368,8 +369,8 @@ export async function createApiApp(env = process.env) {
       if (!target) return response.status(404).json({ message: 'Admin not found.' })
       const body = request.body || {}
       const role = body.role ? (body.role === 'department' ? 'department' : 'main') : target.role === 'department' ? 'department' : 'main'
-      const scopes = body.scopes !== undefined ? normalizeScopes(body.scopes) : normalizeScopes(target.scopes)
-      if (role === 'department' && !scopes.length) throw new Error('A department admin needs at least one department in their scope.')
+      const scope = body.scope !== undefined ? normalizeScopeInput(body.scope) : adminScope(target)
+      if (role === 'department' && !scope.departments.length) throw new Error('A department admin needs at least one department in their scope.')
       if (body.name !== undefined && String(body.name).trim().length < 2) throw new Error('Please enter the full name.')
       const isSelf = target.id === request.admin.id
       if (isSelf && (role === 'department' || body.active === false)) {
@@ -383,7 +384,7 @@ export async function createApiApp(env = process.env) {
       const updated = await updateAdmin(target.id, {
         name: body.name,
         role,
-        scopes,
+        scope,
         active: typeof body.active === 'boolean' ? body.active : undefined,
       })
       response.json(publicAdmin(updated))

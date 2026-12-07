@@ -162,11 +162,10 @@ export function SettingsView({ adminUser, onLogout, onPasswordChanged }) {
               You are a department admin. You can manage students and quizzes inside this scope:
             </p>
             <ul className="scope-list">
-              {(adminUser?.scopes || []).map((line, index) => (
-                <li key={index}>
-                  {[line.department, line.session || 'all sessions', line.semester ? `Semester ${line.semester}` : 'all semesters', line.section ? `Section ${line.section}` : 'all sections'].join(' · ')}
-                </li>
-              ))}
+              <li><b>Departments:</b> {(adminUser?.scope?.departments || []).join(', ') || '—'}</li>
+              <li><b>Sessions:</b> {(adminUser?.scope?.sessions || []).join(', ') || 'All'}</li>
+              <li><b>Semesters:</b> {(adminUser?.scope?.semesters || []).join(', ') || 'All'}</li>
+              <li><b>Sections:</b> {(adminUser?.scope?.sections || []).join(', ') || 'All'}</li>
             </ul>
             <p style={{ color: 'var(--muted)', fontSize: 13 }}>AI settings and admin accounts are managed by the main administrator.</p>
           </section>

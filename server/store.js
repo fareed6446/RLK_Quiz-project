@@ -342,7 +342,7 @@ export async function findAdminById(id) {
   return ((await readDatabase()).admins || []).find(a => a.id === id) || null
 }
 
-export function addAdmin({ name, email, passwordHash, salt, role = 'main', scopes = [], createdBy = null }) {
+export function addAdmin({ name, email, passwordHash, salt, role = 'main', scope = null, createdBy = null }) {
   return serializedUpdate(data => {
     const admins = data.admins || []
     const normalized = String(email || '').trim().toLowerCase()
@@ -356,7 +356,7 @@ export function addAdmin({ name, email, passwordHash, salt, role = 'main', scope
       passwordHash,
       salt,
       role: role === 'department' ? 'department' : 'main',
-      scopes: role === 'department' ? scopes : [],
+      scope: role === 'department' ? scope : null,
       active: true,
       createdBy,
       createdAt: new Date().toISOString(),
@@ -387,8 +387,14 @@ export function updateAdmin(id, patch) {
     if (!admin) return null
     if (typeof patch.name === 'string' && patch.name.trim()) admin.name = patch.name.trim()
     if (patch.role) admin.role = patch.role === 'department' ? 'department' : 'main'
-    if (Array.isArray(patch.scopes)) admin.scopes = admin.role === 'department' ? patch.scopes : []
-    if (admin.role !== 'department') admin.scopes = []
+    if (patch.scope && typeof patch.scope === 'object') {
+      admin.scope = admin.role === 'department' ? patch.scope : null
+      delete admin.scopes // older "scope lines" format
+    }
+    if (admin.role !== 'department') {
+      admin.scope = null
+      delete admin.scopes
+    }
     if (typeof patch.active === 'boolean' && patch.active !== (admin.active !== false)) {
       admin.active = patch.active
       admin.tokenVersion = (admin.tokenVersion || 0) + 1

@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { adminScope } from './scope.js'
 import {
   findAdminByEmail,
   findAdminById,
@@ -57,7 +58,7 @@ export function publicAdmin(admin) {
     name: admin.name,
     email: admin.email,
     role: admin.role === 'department' ? 'department' : 'main',
-    scopes: admin.role === 'department' ? admin.scopes || [] : [],
+    scope: admin.role === 'department' ? adminScope(admin) : null,
     active: admin.active !== false,
     createdAt: admin.createdAt,
   }

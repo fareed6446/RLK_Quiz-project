@@ -2,63 +2,69 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { Icon } from './Icons'
 import { Button } from './Shared'
+import { MultiSelect } from './MultiSelect'
 
-const EMPTY_LINE = { department: '', session: '', semester: '', section: '' }
-const EMPTY_FORM = { id: '', name: '', email: '', password: '', role: 'department', scopes: [{ ...EMPTY_LINE }], active: true }
+const EMPTY_SCOPE = { departments: [], sessions: [], semesters: [], sections: [] }
+const EMPTY_FORM = { id: '', name: '', email: '', password: '', role: 'department', scope: EMPTY_SCOPE, active: true }
+const SCOPE_FIELDS = [
+  { key: 'departments', field: 'department', label: 'Departments', all: 'Choose departments', required: true },
+  { key: 'sessions', field: 'session', label: 'Sessions', all: 'All sessions' },
+  { key: 'semesters', field: 'semester', label: 'Semesters', all: 'All semesters', format: value => `Semester ${value}` },
+  { key: 'sections', field: 'section', label: 'Sections', all: 'All sections', format: value => `Section ${value}` },
+]
 
-export function scopeLineLabel(line) {
+export function scopeSummary(scope) {
+  const s = { ...EMPTY_SCOPE, ...(scope || {}) }
   return [
-    line.department,
-    line.session || 'all sessions',
-    line.semester ? `Sem ${line.semester}` : 'all semesters',
-    line.section ? `Sec ${line.section}` : 'all sections',
-  ].join(' · ')
+    `Departments: ${s.departments.join(', ') || '—'}`,
+    `Sessions: ${s.sessions.length ? s.sessions.join(', ') : 'All'}`,
+    `Semesters: ${s.semesters.length ? s.semesters.join(', ') : 'All'}`,
+    `Sections: ${s.sections.length ? s.sections.join(', ') : 'All'}`,
+  ]
 }
 
-function ScopeEditor({ scopes, setScopes, options }) {
-  const update = (index, field, value) =>
-    setScopes(scopes.map((line, i) => (i === index ? { ...line, [field]: value } : line)))
+// Departments → Sessions → Semesters → Sections, each list limited by the choices above it.
+function ScopePicker({ scope, setScope, students }) {
+  const optionsFor = index => {
+    const upstream = SCOPE_FIELDS.slice(0, index)
+    const pool = students.filter(student => upstream.every(({ key, field }) => !scope[key].length || scope[key].includes(String(student[field] || ''))))
+    return [...new Set(pool.map(student => String(student[SCOPE_FIELDS[index].field] || '')).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true }),
+    )
+  }
+  const update = (index, values) => {
+    const next = { ...scope, [SCOPE_FIELDS[index].key]: values }
+    for (let later = index + 1; later < SCOPE_FIELDS.length; later += 1) {
+      const { key, field } = SCOPE_FIELDS[later]
+      const upstream = SCOPE_FIELDS.slice(0, later)
+      const allowed = new Set(
+        students
+          .filter(student => upstream.every(({ key: k, field: f }) => !next[k].length || next[k].includes(String(student[f] || ''))))
+          .map(student => String(student[field] || '')),
+      )
+      next[key] = next[key].filter(value => allowed.has(value))
+    }
+    setScope(next)
+  }
   return (
-    <div className="scope-editor">
-      <div className="scope-editor-head">
-        <span>Department *</span>
-        <span>Session</span>
-        <span>Semester</span>
-        <span>Section</span>
-        <span />
-      </div>
-      {scopes.map((line, index) => (
-        <div className="scope-row" key={index}>
-          {['department', 'session', 'semester', 'section'].map(field => (
-            <input
-              key={field}
-              className="input"
-              list={`scope-${field}`}
-              value={line[field]}
-              onChange={event => update(index, field, event.target.value)}
-              placeholder={field === 'department' ? 'Choose department' : 'All'}
-            />
-          ))}
-          <button
-            type="button"
-            className="scope-remove"
-            onClick={() => setScopes(scopes.filter((_, i) => i !== index))}
-            disabled={scopes.length === 1}
-            title="Remove this line"
-          >
-            ×
-          </button>
-        </div>
+    <div className="scope-picker">
+      {SCOPE_FIELDS.map((item, index) => (
+        <MultiSelect
+          key={item.key}
+          label={item.label}
+          allLabel={item.all}
+          options={optionsFor(index)}
+          value={scope[item.key]}
+          onChange={values => update(index, values)}
+          format={item.format}
+          disabled={index > 0 && !scope.departments.length}
+          disabledHint="Choose departments first"
+        />
       ))}
-      {['department', 'session', 'semester', 'section'].map(field => (
-        <datalist id={`scope-${field}`} key={field}>
-          {options[field].map(option => <option key={option} value={option} />)}
-        </datalist>
-      ))}
-      <Button type="button" className="ghost sm" onClick={() => setScopes([...scopes, { ...EMPTY_LINE }])}>
-        + Add another scope line
-      </Button>
-      <p className="scope-help">Leave Session, Semester or Section blank to include all of them.</p>
+      <p className="scope-help">
+        The admin manages students who match <b>all four</b>: one of the chosen departments, and (if chosen) one of the sessions, semesters and
+        sections. Leave a box on “All” to include every value.
+      </p>
     </div>
   )
 }
@@ -81,14 +87,9 @@ export function AdminsView({ adminUser }) {
       .finally(() => setLoading(false))
   }, [])
 
-  const options = useMemo(() => {
-    const unique = field => [...new Set(students.map(student => student[field]).filter(Boolean))].sort()
-    return { department: unique('department'), session: unique('session'), semester: unique('semester'), section: unique('section') }
-  }, [students])
-
   const startCreate = () => {
     setNotice(null)
-    setForm({ ...EMPTY_FORM, scopes: [{ ...EMPTY_LINE }] })
+    setForm({ ...EMPTY_FORM, scope: { ...EMPTY_SCOPE } })
   }
 
   const startEdit = admin => {
@@ -99,7 +100,7 @@ export function AdminsView({ adminUser }) {
       email: admin.email,
       password: '',
       role: admin.role,
-      scopes: admin.scopes?.length ? admin.scopes.map(line => ({ ...EMPTY_LINE, ...line })) : [{ ...EMPTY_LINE }],
+      scope: { ...EMPTY_SCOPE, ...(admin.scope || {}) },
       active: admin.active,
     })
   }
@@ -109,14 +110,14 @@ export function AdminsView({ adminUser }) {
     if (saving) return
     setSaving(true)
     setNotice(null)
-    const scopes = form.role === 'department' ? form.scopes.filter(line => line.department.trim()) : []
+    const scope = form.role === 'department' ? form.scope : null
     try {
       if (form.id) {
-        const updated = await api.updateAdmin(form.id, { name: form.name, role: form.role, scopes })
+        const updated = await api.updateAdmin(form.id, { name: form.name, role: form.role, scope })
         setAdmins(items => items.map(item => (item.id === updated.id ? updated : item)))
         setNotice({ type: 'success', text: `${updated.name} updated.` })
       } else {
-        const created = await api.createAdmin({ name: form.name, email: form.email, password: form.password, role: form.role, scopes })
+        const created = await api.createAdmin({ name: form.name, email: form.email, password: form.password, role: form.role, scope })
         setAdmins(items => [created, ...items])
         setNotice({ type: 'success', text: `${created.name} can now sign in with ${created.email}.` })
       }
@@ -159,8 +160,8 @@ export function AdminsView({ adminUser }) {
           <p>Department admins can only see and manage the students and quizzes inside their assigned scope.</p>
         </div>
         {!form && (
-          <Button onClick={startCreate}>
-            <Icon name="sparkles" size={15} />
+          <Button className="gold" onClick={startCreate}>
+            <Icon name="plus" size={16} />
             New admin
           </Button>
         )}
@@ -224,14 +225,16 @@ export function AdminsView({ adminUser }) {
             {form.role === 'department' ? (
               <>
                 <p className="card-label" style={{ marginTop: 6 }}>Scope: what this admin can manage</p>
-                <ScopeEditor scopes={form.scopes} setScopes={scopes => setForm({ ...form, scopes })} options={options} />
+                <ScopePicker scope={form.scope} setScope={scope => setForm({ ...form, scope })} students={students} />
               </>
             ) : (
               <p className="scope-help">A main admin can see and manage everything, including other admins and AI settings.</p>
             )}
 
             <div className="settings-actions">
-              <Button type="submit" disabled={saving}>{saving ? 'Saving…' : form.id ? 'Save changes' : 'Create admin'}</Button>
+              <Button type="submit" disabled={saving || (form.role === 'department' && !form.scope.departments.length)}>
+                {saving ? 'Saving…' : form.id ? 'Save changes' : 'Create admin'}
+              </Button>
               <Button type="button" className="secondary" onClick={() => setForm(null)} disabled={saving}>Cancel</Button>
             </div>
           </form>
@@ -265,7 +268,7 @@ export function AdminsView({ adminUser }) {
                     <td>{admin.role === 'department' ? 'Department admin' : 'Main admin'}</td>
                     <td className="admin-scope-cell">
                       {admin.role === 'department'
-                        ? admin.scopes.map((line, index) => <div key={index}>{scopeLineLabel(line)}</div>)
+                        ? scopeSummary(admin.scope).map((part, index) => <div key={index}>{part}</div>)
                         : 'Everything'}
                     </td>
                     <td>
@@ -279,10 +282,12 @@ export function AdminsView({ adminUser }) {
                         {admin.active ? 'Active' : 'Inactive'}
                       </button>
                     </td>
-                    <td className="quiz-actions">
+                    <td>
+                      <div className="quiz-actions">
                       <Button className="secondary sm" onClick={() => startEdit(admin)}>Edit</Button>
                       <Button className="ghost sm" onClick={() => resetPassword(admin)}>Reset password</Button>
-                    </td>
+                    </div>
+                      </td>
                   </tr>
                 ))}
               </tbody>
