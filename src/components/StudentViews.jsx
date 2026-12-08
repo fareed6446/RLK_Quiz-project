@@ -198,6 +198,15 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
           </div>
         </div>
 
+        {result.status === 'terminated' && (
+          <div className="notice-banner error" style={{ marginBottom: 14 }}>
+            <Icon name="stop" size={16} />
+            <span>
+              <b>Ended early.</b> {result.terminationReason || 'You left the exam window.'} Questions you answered before that were
+              marked; unanswered questions score zero. This attempt cannot be reopened.
+            </span>
+          </div>
+        )}
         <div className="result-actions">
           <Button className="gold" onClick={downloadPdf} disabled={pdfBusy}>
             <Icon name="download" size={15} />
@@ -517,16 +526,26 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     securityLockRef.current = true
     setSecurityMessage(reason)
     setSecurityEnded(true)
-    void onComplete({
-      id: attemptIdRef.current || crypto.randomUUID(),
-      name,
-      email,
-      completedAt: new Date().toISOString(),
-      status: 'terminated',
-      securityViolation: true,
-      terminationReason: reason,
-      answers: answersRef.current,
-    })
+    // The answers given so far are marked; the student then sees their result (with an "Ended early" banner).
+    Promise.resolve(
+      onComplete({
+        id: attemptIdRef.current || crypto.randomUUID(),
+        name,
+        email,
+        completedAt: new Date().toISOString(),
+        status: 'terminated',
+        securityViolation: true,
+        terminationReason: reason,
+        answers: answersRef.current,
+      }),
+    )
+      .then(saved => {
+        if (saved && !saved.error) {
+          setResult({ ...saved, status: 'terminated', terminationReason: saved.terminationReason || reason })
+          setSubmitted(true)
+        }
+      })
+      .catch(() => {})
   }, [email, joined, name, onComplete, publicMode, submitted])
 
   useEffect(() => {
@@ -609,7 +628,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     )
   }
 
-  if (securityEnded) {
+  if (securityEnded && !(submitted && result)) {
     return (
       <div className="student-wrap">
         <div className="join-card" style={{ textAlign: 'center' }}>
@@ -619,7 +638,8 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
           </div>
           <h1>Assessment ended</h1>
           <p>{securityMessage}</p>
-          <p><strong>This attempt is locked and cannot be reopened.</strong> Contact your instructor if this happened by mistake.</p>
+          <p><strong>This attempt is locked and cannot be reopened.</strong> Your answers so far are being marked…</p>
+          <span className="spinner" style={{ margin: '8px auto' }} />
         </div>
       </div>
     )

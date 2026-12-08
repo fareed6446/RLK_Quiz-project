@@ -27,7 +27,7 @@ function createTransporter(env) {
   })
 }
 
-export async function sendAttemptResultEmail({ attempt, quiz, env = process.env }) {
+export async function sendAttemptResultEmail({ attempt, quiz, env = process.env, pdf = null }) {
   const recipient = String(attempt.email || '').trim()
   if (!configured(env, recipient)) return { sent: false, configured: false }
 
@@ -35,8 +35,8 @@ export async function sendAttemptResultEmail({ attempt, quiz, env = process.env 
 
   const title = quiz.title?.trim() || quiz.materialName?.replace(/\.[^.]+$/, '') || 'RLKG Exams assessment'
   const terminated = attempt.status === 'terminated'
-  const score = terminated ? 'Not graded' : `${attempt.score ?? 0}%`
-  const status = terminated ? 'Ended by security check' : 'Submitted successfully'
+  const score = `${attempt.score ?? 0}%${terminated ? ' (questions answered before the exam ended)' : ''}`
+  const status = terminated ? `Ended early${attempt.terminationReason ? `: ${attempt.terminationReason}` : ' by the security check'}` : 'Submitted successfully'
   const subject = `${title} — ${terminated ? 'assessment ended' : 'result'} for ${attempt.name || 'student'}`
   const text = [
     `Hello ${attempt.name || 'student'},`,
@@ -68,12 +68,18 @@ export async function sendAttemptResultEmail({ attempt, quiz, env = process.env 
     </div>
   `
 
+  const pdfNote = pdf
+    ? pdf.released
+      ? 'Your full checked paper (with correct answers) is attached as a PDF.'
+      : 'Your checked paper is attached as a PDF. Correct answers are added after the exam session ends.'
+    : ''
   await transporter.sendMail({
     from: env.MAIL_FROM || env.SMTP_USER,
     to: recipient,
     subject,
-    text,
-    html,
+    text: pdfNote ? `${text}\n\n${pdfNote}` : text,
+    html: pdfNote ? html.replace('</div>', `<p>${escapeHtml(pdfNote)}</p></div>`) : html,
+    attachments: pdf ? [{ filename: pdf.filename, content: pdf.content, contentType: 'application/pdf' }] : [],
   })
   return { sent: true, configured: true }
 }

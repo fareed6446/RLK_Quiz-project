@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { getQuizTotalMinutes } from '../lib/storage'
 import { exportResultsToExcel } from '../lib/exportExcel'
 import { Icon } from './Icons'
+import { buildPaper } from '../lib/resultPdf'
 import { Button, CopyButton } from './Shared'
 
 export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSession, reopenSession, onDelete }) {
@@ -140,7 +141,10 @@ export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSes
             <div className="result-item" key={item.id}>
               <div className="result-row">
                 <div className="result-learner">
-                  <b>{item.name}</b>
+                  <b>
+                    {item.name}
+                    {item.status === 'terminated' && <span className="ended-early-pill" title={item.terminationReason || ''}>Ended early</span>}
+                  </b>
                   <small>{item.email}</small>
                 </div>
                 <span className="result-time">
@@ -376,6 +380,68 @@ export function Live({ quiz, attemptsCount = 0, preview, goReview, endSession, r
   )
 }
 
+// Full breakdown of one attempt: every question in the order the student saw it.
+function AttemptBreakdown({ quiz, attempt }) {
+  const paper = buildPaper({ questions: quiz.questions || [], attempt, released: true, quizTitle: quiz.title })
+  const letters = ['A', 'B', 'C', 'D', 'E', 'F']
+  return (
+    <div className="attempt-breakdown">
+      <div className="attempt-breakdown-head">
+        <span><b>{paper.student.rollNumber || '—'}</b> · {paper.student.department || '—'} · Sem {paper.student.semester || '—'} · {paper.student.session || '—'}</span>
+        <span>
+          {paper.summary.mcqCount > 0 && `MCQs ${paper.summary.mcqCorrect}/${paper.summary.mcqCount} correct · `}
+          Total {paper.exam.totalEarned}/{paper.exam.totalMax} marks
+        </span>
+      </div>
+      {paper.exam.terminated && (
+        <div className="notice-banner error" style={{ margin: '0 0 10px' }}>
+          <span><b>Ended early:</b> {String(attempt.terminationReason || 'left the exam window').replace(/[.\s]+$/, '')}. Answered questions were marked.</span>
+        </div>
+      )}
+      {paper.items.map(item => {
+        const tone = item.earned >= item.max ? 'full' : item.earned <= 0 ? 'zero' : 'part'
+        return (
+          <div className={`bd-item bd-${tone}`} key={item.number}>
+            <div className="bd-top">
+              <span className="bd-num">Q{item.number}</span>
+              <span className="bd-type">{item.type === 'mcq' ? 'MCQ' : 'Subjective'}{item.topic ? ` · ${item.topic}` : ''}</span>
+              <span className="bd-marks">{item.earned}/{item.max}</span>
+            </div>
+            <p className="bd-prompt">{item.prompt}</p>
+            {item.type === 'mcq' ? (
+              <ul className="bd-options">
+                {item.options.map((option, index) => {
+                  const chosen = option === item.answer
+                  const isKey = option === item.correct
+                  return (
+                    <li key={option} className={`${isKey ? 'is-key' : ''} ${chosen && !isKey ? 'is-wrong' : ''}`}>
+                      <span className="bd-letter">{letters[index] || index + 1}</span>
+                      {option}
+                      {chosen && <em>{isKey ? ' — student’s answer, correct' : ' — student’s answer'}</em>}
+                      {!chosen && isKey && <em> — correct answer</em>}
+                    </li>
+                  )
+                })}
+                {!item.answer && <li className="is-wrong"><em>Not answered</em></li>}
+              </ul>
+            ) : (
+              <div className="bd-written">
+                <p><span>Student answer</span>{item.answer || <em>No answer written</em>}</p>
+                {item.referenceAnswer && <p><span>Model answer</span>{item.referenceAnswer}</p>}
+                {item.similarity != null && <p><span>Concept match</span>{item.similarity}%</p>}
+                {item.feedback && <p><span>AI-assisted remarks</span>{item.feedback}</p>}
+                {item.matched.length > 0 && <p><span>Points covered</span>{item.matched.join('; ')}</p>}
+                {item.missing.length > 0 && <p><span>Points missed</span>{item.missing.join('; ')}</p>}
+              </div>
+            )}
+            {item.explanation && <p className="bd-expl">{item.explanation}</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function Results({ attempts, quiz }) {
   const [expandedId, setExpandedId] = useState(null)
   const [pdfBusyId, setPdfBusyId] = useState('')
@@ -472,7 +538,7 @@ export function Results({ attempts, quiz }) {
             <div className="result-item" key={item.id}>
               <div className="result-row">
                 <div className="result-learner">
-                  <b>{item.name}</b>
+                  <b>{item.name}{item.status === 'terminated' && <span className="ended-early-pill" title={item.terminationReason || ''}>Ended early</span>}</b>
                   <small>{item.email}</small>
                 </div>
                 <span className="result-time">
@@ -499,42 +565,7 @@ export function Results({ attempts, quiz }) {
                 </div>
               </div>
 
-              {isOpen && (
-                <div className="written-review">
-                  {writtenQuestions.length > 0 ? writtenQuestions.map((wq, idx) => {
-                    const grade = gradingList.find(g => g.questionId === wq.id)
-                    const studentAns = item.answers?.[wq.id]
-                    return (
-                      <div className="written-review-item" key={wq.id}>
-                        <div className="written-review-top">
-                          <span className="type-badge written">Concept {idx + 1} · {wq.topic}</span>
-                          {grade?.similarity != null && (
-                            <span className={`score-badge ${grade.similarity >= 70 ? 'high' : grade.similarity >= 40 ? 'mid' : 'low'}`}>
-                              {grade.similarity}% match
-                            </span>
-                          )}
-                        </div>
-                        <h4>{wq.prompt}</h4>
-                        <div className="student-answer-box">
-                          {studentAns || <em>No written response submitted.</em>}
-                        </div>
-                        {(grade?.referenceAnswer || wq.referenceAnswer) && (
-                          <div className="result-reference-answer">
-                            <b>Reference answer:</b> {grade?.referenceAnswer || wq.referenceAnswer}
-                          </div>
-                        )}
-                        {grade?.feedback && (
-                          <p className="result-ai-feedback">{grade.feedback}</p>
-                        )}
-                      </div>
-                    )
-                  }) : (
-                    <div className="written-review-item">
-                      <span className="topic-tag">Objective assessment only — {item.feedback}</span>
-                    </div>
-                  )}
-                </div>
-              )}
+              {isOpen && <AttemptBreakdown quiz={quiz} attempt={item} />}
             </div>
           )
         }) : (

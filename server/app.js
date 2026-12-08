@@ -35,6 +35,7 @@ import {
   updateAttempt,
 } from './store.js'
 import { parseStudentFile } from './studentImport.js'
+import { createResultPdf } from './pdf/serverPdf.js'
 import { createAuthService, hashPassword, publicAdmin, verifyPassword } from './auth.js'
 import {
   adminScope,
@@ -61,7 +62,7 @@ function studentResultView(quiz, attempt) {
   const questionMarks = (quiz.questions || []).map(q => {
     const max = Number(q.marks) || (q.type === 'written' ? 3 : 1)
     if (q.type === 'mcq') {
-      const isCorrect = attempt.status !== 'terminated' && answers[q.id] != null && answers[q.id] === q.correct
+      const isCorrect = answers[q.id] != null && answers[q.id] === q.correct
       return { id: q.id, max, earned: isCorrect ? max : 0, isCorrect }
     }
     const similarity = grades.get(q.id)?.similarity ?? 0
@@ -974,33 +975,54 @@ export async function createApiApp(env = process.env) {
     response.status(201).json({ ...claimed.attempt, questionOrder, optionOrder })
   })
 
+  // Whole-exam time limit (sum of per-question times), used for late submissions.
+  function examMinutes(quiz) {
+    return (quiz.questions || []).reduce((sum, q) => {
+      const fallback = q.type === 'written' ? Number(quiz.writtenMinutesPerQuestion || 3) : Number(quiz.minutesPerQuestion || 1)
+      return sum + Math.max(1, Number(q.minutes) || fallback)
+    }, 0)
+  }
+
   app.post('/api/quizzes/:quizId/attempts', async (request, response) => {
     const quiz = await getQuiz(request.params.quizId)
     if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
-    if (quiz.status === 'ended') {
-      return response.status(409).json({ message: 'This quiz session has ended and is no longer accepting submissions.' })
-    }
-    if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting attempts.' })
-
-    const attempt = request.body
+    const attempt = request.body || {}
     if (!attempt.id) return response.status(400).json({ message: 'A claimed attempt is required before submitting.' })
 
-    let evaluation = {}
-    if (attempt.status !== 'terminated') {
-      const { service: geminiService } = await getActiveGemini()
-      evaluation = await evaluateQuizAttempt({
-        questions: quiz.questions || [],
-        answers: attempt.answers || {},
-        geminiService,
-      })
+    if (quiz.status !== 'live') {
+      // Students who started before the session was ended may still submit, within their exam time + 10 minutes.
+      const existing = await findAttempt(quiz.id, attempt.id)
+      const startedAt = Date.parse(existing?.startedAt || '')
+      const endedAt = Date.parse(quiz.endedAt || '')
+      const deadline = startedAt + (examMinutes(quiz) + 10) * 60 * 1000
+      const lateAllowed = quiz.status === 'ended' && existing?.status === 'in_progress' && startedAt <= endedAt && Date.now() <= deadline
+      if (!lateAllowed) {
+        return response.status(409).json({ message: 'This exam session has ended and is no longer accepting submissions.' })
+      }
     }
+
+    // Every attempt is marked, including ones ended early by the anti-cheating check
+    // (questions answered before that point count; unanswered ones score zero).
+    const { service: geminiService } = await getActiveGemini()
+    const evaluation = await evaluateQuizAttempt({
+      questions: quiz.questions || [],
+      answers: attempt.answers || {},
+      geminiService,
+    })
+    if (attempt.status === 'terminated') evaluation.status = 'terminated'
     const completed = await completeAttempt(request.params.quizId, attempt.id, { ...attempt, ...evaluation })
     if (!completed) return response.status(404).json({ message: 'Quiz attempt was not found. Start the quiz again.' })
     if (completed.conflict) return response.status(409).json({ message: 'This quiz attempt has already ended and cannot be submitted again.' })
     const saved = completed.attempt
     let emailSent = false
     try {
-      emailSent = (await sendAttemptResultEmail({ attempt: saved, quiz, env })).sent
+      let pdf = null
+      try {
+        pdf = await createResultPdf({ quiz, attempt: saved })
+      } catch (error) {
+        console.error('Could not create the result PDF for the email:', error.message)
+      }
+      emailSent = (await sendAttemptResultEmail({ attempt: saved, quiz, env, pdf })).sent
     } catch (error) {
       console.error(`Could not email result to ${saved.email}:`, error.message)
     }
