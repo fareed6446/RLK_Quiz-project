@@ -5927,3 +5927,94 @@ input[type='radio'] {
   font-weight: 700;
   color: var(--rlk-ink) !important;
 }
+
+.open-for-all {
+  border: 1px solid var(--rlk-sand-line);
+  background: var(--rlk-sand);
+  border-radius: 12px;
+  padding: 2px 14px;
+  margin-bottom: 14px;
+}
+
+.open-pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--rlk-ink);
+  color: var(--rlk-gold-soft);
+}
+
+.walkin-pill {
+  display: inline-block;
+  margin-left: 6px;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--rlk-sand);
+  border: 1px solid var(--rlk-sand-line);
+  color: var(--rlk-gold-deep);
+  vertical-align: middle;
+}
+
+/* Student join form */
+.join-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--rlk-muted);
+}
+
+.join-hint.ok {
+  color: var(--emerald);
+  font-weight: 600;
+}
+
+.join-locked,
+.join-new {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.join-locked .input:disabled {
+  background: var(--surface-muted);
+  color: var(--rlk-ink);
+  -webkit-text-fill-color: var(--rlk-ink);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.join-locked .field-label .icon {
+  vertical-align: -1px;
+  color: var(--subtle);
+}
+
+@media (max-width: 560px) {
+  .join-locked,
+  .join-new {
+    grid-template-columns: 1fr;
+  }
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 16px;
+}
+
+.result-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Wider join card so long department names fit in the two-column form */
+.join-card {
+  max-width: 600px;
+}

@@ -71,6 +71,7 @@ export function StudentDirectory({ adminUser }) {
       const active = student.active !== false
       if (statusFilter === 'active' && !active) return false
       if (statusFilter === 'inactive' && active) return false
+      if (statusFilter === 'walkin' && !student.walkIn) return false
       if (!term) return true
       return [student.rollNumber, student.name, student.email, student.department, student.session, student.semester, student.section]
         .some(value => String(value || '').toLowerCase().includes(term))
@@ -206,6 +207,7 @@ export function StudentDirectory({ adminUser }) {
           <option value="all">All students</option>
           <option value="active">Active only</option>
           <option value="inactive">Inactive only</option>
+          <option value="walkin">Walk-ins only (joined an open exam)</option>
         </select>
       </div>
 
@@ -236,7 +238,10 @@ export function StudentDirectory({ adminUser }) {
                 return (
                   <tr key={student.id} className={active ? '' : 'is-inactive'}>
                     <td className="mono">{String(student.rollNumber || '').toUpperCase()}</td>
-                    <td>{student.name}</td>
+                    <td>
+                      {student.name}
+                      {student.walkIn && <span className="walkin-pill" title="Registered themselves on an open-for-all exam">Walk-in</span>}
+                    </td>
                     <td>{student.email}</td>
                     <td>{student.department}</td>
                     <td>{student.session}</td>

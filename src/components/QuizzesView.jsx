@@ -190,7 +190,9 @@ export function QuizzesView({ currentQuizId, openQuiz, newQuiz, refreshKey, onDe
                           {STATUS_LABEL[status]}
                         </span>
                       </td>
-                      <td className="quiz-audience" title={audienceLabel(quiz.audience)}>{audienceLabel(quiz.audience)}</td>
+                      <td className="quiz-audience" title={quiz.openForAll ? 'Open for all' : audienceLabel(quiz.audience)}>
+                        {quiz.openForAll ? <span className="open-pill">Open for all</span> : audienceLabel(quiz.audience)}
+                      </td>
                       <td>{quiz.questionCount}</td>
                       <td>{quiz.attemptCount}</td>
                       <td>

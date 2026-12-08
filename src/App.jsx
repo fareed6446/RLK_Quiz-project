@@ -594,6 +594,7 @@ export default function App() {
         go={go}
         showLive={showLive}
         onLaunch={launchQuiz}
+        isMain={isMain}
         preview={() => setStudent(true)}
         endSession={endSession}
       />

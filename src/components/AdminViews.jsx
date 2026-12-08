@@ -378,6 +378,21 @@ export function Live({ quiz, attemptsCount = 0, preview, goReview, endSession, r
 
 export function Results({ attempts, quiz }) {
   const [expandedId, setExpandedId] = useState(null)
+  const [pdfBusyId, setPdfBusyId] = useState('')
+
+  // Admins always get the full checked paper, including correct and model answers.
+  const downloadAttemptPdf = async attempt => {
+    if (pdfBusyId) return
+    setPdfBusyId(attempt.id)
+    try {
+      const { buildPaper, downloadResultPdf } = await import('../lib/resultPdf')
+      await downloadResultPdf(buildPaper({ questions: quiz.questions || [], attempt, released: true, quizTitle: quiz.title }))
+    } catch (error) {
+      window.alert(error.message || 'Could not create the PDF.')
+    } finally {
+      setPdfBusyId('')
+    }
+  }
   const questions = quiz.questions || []
   const writtenQuestions = questions.filter(q => q.type === 'written')
 
@@ -470,12 +485,16 @@ export function Results({ attempts, quiz }) {
                     <span className="written-score">Written match: {item.writtenScore}%</span>
                   )}
                 </div>
-                <div>
+                <div className="result-row-actions">
                   <Button
                     className="secondary sm"
                     onClick={() => setExpandedId(isOpen ? null : item.id)}
                   >
                     {isOpen ? 'Hide' : 'Breakdown'}
+                  </Button>
+                  <Button className="dark sm" onClick={() => downloadAttemptPdf(item)} disabled={pdfBusyId === item.id} title="Download this student's checked paper">
+                    <Icon name="download" size={13} />
+                    {pdfBusyId === item.id ? '…' : 'PDF'}
                   </Button>
                 </div>
               </div>

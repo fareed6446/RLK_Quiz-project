@@ -12,6 +12,8 @@ import {
   deleteQuiz,
   findAdminByEmail,
   findAdminById,
+  findAttempt,
+  hasAttempted,
   listAdmins,
   updateAdmin,
   getDocument,
@@ -47,6 +49,44 @@ import {
 import { sendAttemptResultEmail, sendStudentVerificationEmail } from './email.js'
 import { createGeminiService, evaluateQuizAttempt } from './pipeline/gemini.js'
 import { createDocumentJob, runQuestionPipeline } from './pipeline/processor.js'
+
+// What a student may see of their attempt. Correct answers, explanations and model answers
+// are released only after the exam session has ended, so they can't be passed to classmates mid-exam.
+function studentResultView(quiz, attempt) {
+  const released = quiz.status === 'ended'
+  const { resultToken, ...rest } = attempt
+  const answers = attempt.answers || {}
+  const grades = new Map((attempt.writtenGrading || []).map(item => [item.questionId, item]))
+  // Marks per question (shows right / wrong without revealing the correct option while the exam is live).
+  const questionMarks = (quiz.questions || []).map(q => {
+    const max = Number(q.marks) || (q.type === 'written' ? 3 : 1)
+    if (q.type === 'mcq') {
+      const isCorrect = attempt.status !== 'terminated' && answers[q.id] != null && answers[q.id] === q.correct
+      return { id: q.id, max, earned: isCorrect ? max : 0, isCorrect }
+    }
+    const similarity = grades.get(q.id)?.similarity ?? 0
+    return { id: q.id, max, earned: Math.round(((similarity / 100) * max) * 10) / 10, similarity }
+  })
+  const view = {
+    ...rest,
+    quizTitle: quiz.title || '',
+    quizStatus: quiz.status,
+    answersReleased: released,
+    questionMarks,
+  }
+  if (released) {
+    view.questionKey = (quiz.questions || []).map(q => ({
+      id: q.id,
+      correct: q.correct,
+      explanation: q.explanation,
+      referenceAnswer: q.referenceAnswer,
+      keyConcepts: q.keyConcepts,
+    }))
+  } else {
+    view.writtenGrading = (attempt.writtenGrading || []).map(({ referenceAnswer, missingConcepts, ...grade }) => grade)
+  }
+  return view
+}
 
 function sanitizeQuizForStudent(quiz) {
   // The question pool, selections and blueprint are admin-only: never send them to students.
@@ -274,6 +314,7 @@ export async function createApiApp(env = process.env) {
       materialName: quiz.materialName || '',
       status: quiz.status || 'draft',
       audience: quiz.audience || {},
+      openForAll: Boolean(quiz.openForAll),
       questionCount: (quiz.questions || []).length,
       attemptCount: quizAttempts.length,
       completedCount: quizAttempts.filter(attempt => attempt.status === 'completed' || attempt.status === 'graded').length,
@@ -674,6 +715,9 @@ export async function createApiApp(env = process.env) {
       return response.status(403).json({ message: 'The selected audience includes students outside your assigned departments.' })
     }
     const { status, launchedAt, endedAt, createdBy, createdByName, ...content } = input
+    // Only a main admin may open an exam to everyone (it admits students outside any department scope).
+    if (!isMainAdmin(request.admin)) content.openForAll = Boolean(existing?.openForAll)
+    else content.openForAll = Boolean(content.openForAll)
     const quiz = existing
       ? { ...content, id: quizId }
       : {
@@ -697,11 +741,14 @@ export async function createApiApp(env = process.env) {
     const quiz = await loadAccessibleQuiz(request, response)
     if (!quiz) return
     if (!(quiz.questions || []).length) return response.status(400).json({ message: 'Add questions before launching this quiz.' })
-    if (audienceIsEmpty(quiz.audience) || !normalizeAudienceForLaunch(quiz.audience)) {
+    if (!quiz.openForAll && (audienceIsEmpty(quiz.audience) || !normalizeAudienceForLaunch(quiz.audience))) {
       return response.status(400).json({ message: 'Select the student audience (department, session and semester) before launching.' })
     }
-    if (!audienceWithinScope(request.admin, quiz.audience)) {
+    if (!quiz.openForAll && !audienceWithinScope(request.admin, quiz.audience)) {
       return response.status(403).json({ message: 'The selected audience includes students outside your assigned departments.' })
+    }
+    if (quiz.openForAll && !isMainAdmin(request.admin)) {
+      return response.status(403).json({ message: 'Only the main administrator can launch an exam that is open for all.' })
     }
     const now = new Date().toISOString()
     response.json(await saveQuiz({ ...quiz, status: 'live', launchedAt: quiz.launchedAt || now, endedAt: null }))
@@ -749,27 +796,122 @@ export async function createApiApp(env = process.env) {
     response.json(await listAttempts(quiz.id))
   })
 
-  app.get('/api/quizzes/:quizId/student-lookup', async (request, response) => {
+  // ── Student join ───────────────────────────────────────────────
+  // Registered students are found by roll number (details auto-filled and locked; code goes to the
+  // registered email). On an "Open for all" exam, unknown roll numbers fill in their own details.
+  const ROLL_PATTERN = /^[A-Za-z]\d{2}-[A-Za-z]{2,12}-\d{3,8}$/
+  const STUDENT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  const SEMESTERS = ['1', '2', '3', '4', '5', '6', '7', '8']
+
+  async function joinOptions() {
+    const active = (await listStudents()).filter(student => student.active !== false)
+    const unique = field =>
+      [...new Map(active.map(student => String(student[field] || '').trim()).filter(Boolean).map(value => [value.toLowerCase(), value])).values()]
+        .sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))
+    return { departments: unique('department'), sessions: unique('session'), sections: unique('section'), semesters: SEMESTERS }
+  }
+
+  async function loadLiveQuiz(request, response) {
     const quiz = await getQuiz(request.params.quizId)
-    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
-    if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting students.' })
-    const rollNumber = String(request.query.rollNumber || '').trim().toLowerCase()
-    const student = (await listStudents()).find(item => item.active !== false && item.rollNumber.toLowerCase() === rollNumber)
-    if (!student || !audienceMatches(quiz, student)) {
-      return response.status(404).json({ message: 'No eligible student was found for this roll number and quiz audience.' })
+    if (!quiz) {
+      response.status(404).json({ message: 'Exam not found.' })
+      return null
     }
-    response.json({ student: maskedStudent(student) })
+    if (quiz.status !== 'live') {
+      response.status(409).json({ message: 'This exam is not accepting students right now.' })
+      return null
+    }
+    return quiz
+  }
+
+  const ALREADY_TAKEN = 'This roll number or email has already taken this exam. Each student can attempt it only once.'
+
+  // Checks a registered student. Returns an error message, or '' if they may continue.
+  async function registeredStudentProblem(quiz, student) {
+    if (student.active === false) return 'This student record is deactivated. Contact your department.'
+    if (!quiz.openForAll && !audienceMatches(quiz, student)) return 'You are not in the audience for this exam.'
+    if (await hasAttempted(quiz.id, { rollNumber: student.rollNumber, email: student.email })) return ALREADY_TAKEN
+    return ''
+  }
+
+  function lockedProfile(student) {
+    return {
+      rollNumber: student.rollNumber,
+      name: student.name,
+      email: maskEmail(student.email),
+      department: student.department,
+      semester: student.semester,
+      session: student.session,
+      section: student.section || '',
+    }
+  }
+
+  app.get('/api/quizzes/:quizId/student-lookup', async (request, response) => {
+    const quiz = await loadLiveQuiz(request, response)
+    if (!quiz) return
+    const rollNumber = String(request.query.rollNumber || '').trim().toLowerCase()
+    if (!rollNumber) return response.status(400).json({ message: 'Enter your roll number.' })
+    const student = (await listStudents()).find(item => item.rollNumber.toLowerCase() === rollNumber)
+    if (student) {
+      const problem = await registeredStudentProblem(quiz, student)
+      if (problem) return response.status(problem === ALREADY_TAKEN ? 409 : 403).json({ message: problem })
+      return response.json({ found: true, student: lockedProfile(student) })
+    }
+    if (!quiz.openForAll) {
+      return response.status(404).json({ message: "This roll number isn't registered for this exam. Contact your department." })
+    }
+    if (await hasAttempted(quiz.id, { rollNumber })) return response.status(409).json({ message: ALREADY_TAKEN })
+    response.json({ found: false, openForAll: true, options: await joinOptions() })
   })
 
   app.post('/api/quizzes/:quizId/student-verification/request', async (request, response) => {
-    const quiz = await getQuiz(request.params.quizId)
-    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
-    if (quiz.status !== 'live') return response.status(409).json({ message: 'This quiz is not accepting students.' })
-    const rollNumber = String(request.body?.rollNumber || '').trim().toLowerCase()
-    const student = (await listStudents()).find(item => item.active !== false && item.rollNumber.toLowerCase() === rollNumber)
-    if (!student || !audienceMatches(quiz, student)) {
-      return response.status(404).json({ message: 'No eligible student was found for this roll number and quiz audience.' })
+    const quiz = await loadLiveQuiz(request, response)
+    if (!quiz) return
+    const body = request.body || {}
+    const rollNumber = String(body.rollNumber || '').trim().toLowerCase()
+    if (!rollNumber) return response.status(400).json({ message: 'Enter your roll number.' })
+    const students = await listStudents()
+    const existing = students.find(item => item.rollNumber.toLowerCase() === rollNumber)
+
+    let recipient
+    let pendingStudent = null
+    if (existing) {
+      const problem = await registeredStudentProblem(quiz, existing)
+      if (problem) return response.status(problem === ALREADY_TAKEN ? 409 : 403).json({ message: problem })
+      recipient = existing
+    } else {
+      if (!quiz.openForAll) {
+        return response.status(404).json({ message: "This roll number isn't registered for this exam. Contact your department." })
+      }
+      const options = await joinOptions()
+      const clean = value => String(value || '').trim().replace(/\s+/g, ' ')
+      const pick = (list, value) => list.find(item => item.toLowerCase() === clean(value).toLowerCase())
+      const details = {
+        rollNumber,
+        name: clean(body.name),
+        email: clean(body.email).toLowerCase(),
+        department: options.departments.length ? pick(options.departments, body.department) : clean(body.department),
+        semester: pick(SEMESTERS, body.semester),
+        session: options.sessions.length ? pick(options.sessions, body.session) : clean(body.session),
+        section: clean(body.section),
+      }
+      if (!ROLL_PATTERN.test(String(body.rollNumber || '').trim())) {
+        return response.status(400).json({ message: 'Roll number format is not valid. Example: S25-DPT-300003' })
+      }
+      if (details.name.length < 3) return response.status(400).json({ message: 'Enter your full name.' })
+      if (!STUDENT_EMAIL_PATTERN.test(details.email)) return response.status(400).json({ message: 'Enter a valid email address.' })
+      if (!details.department) return response.status(400).json({ message: 'Choose your department from the list.' })
+      if (!details.semester) return response.status(400).json({ message: 'Choose your semester (1 to 8).' })
+      if (!details.session) return response.status(400).json({ message: 'Choose your session from the list.' })
+      if (students.some(item => String(item.email || '').toLowerCase() === details.email)) {
+        return response.status(409).json({ message: 'This email is already registered to another student. Use your own roll number.' })
+      }
+      if (await hasAttempted(quiz.id, { rollNumber, email: details.email })) return response.status(409).json({ message: ALREADY_TAKEN })
+      details.rollNumber = String(body.rollNumber).trim().toLowerCase()
+      pendingStudent = details
+      recipient = details
     }
+
     const waitMinutes = allowCodeRequest(`roll:${rollNumber}`, 3) || allowCodeRequest(`ip:${request.ip}`, 20)
     if (waitMinutes) {
       return response.status(429).json({ message: `Too many code requests. Please wait ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'} and try again.` })
@@ -777,26 +919,27 @@ export async function createApiApp(env = process.env) {
     const code = String(randomInt(100000, 1000000))
     const challenge = await createVerificationChallenge({
       quizId: quiz.id,
-      studentId: student.id,
+      studentId: existing?.id || null,
+      pendingStudent,
       codeHash: hashVerificationCode(code),
       expiresAt: Date.now() + 10 * 60 * 1000,
     })
     try {
-      const delivery = await sendStudentVerificationEmail({ student, quiz, code, env })
+      const delivery = await sendStudentVerificationEmail({ student: recipient, quiz, code, env })
       if (!delivery.sent) return response.status(503).json({ message: 'Email verification is not configured on the server.' })
     } catch (error) {
-      console.error(`Could not send student verification email to ${student.email}:`, error.message)
-      return response.status(502).json({ message: 'Could not send the verification email. Try again.' })
+      console.error(`Could not send student verification email to ${recipient.email}:`, error.message)
+      return response.status(502).json({ message: 'Could not send the verification email. Check the address and try again.' })
     }
-    response.json({ token: challenge.token, student: maskedStudent(student), expiresInSeconds: 600 })
+    response.json({ token: challenge.token, student: lockedProfile(recipient), expiresInSeconds: 600 })
   })
 
   app.post('/api/quizzes/:quizId/student-verification/verify', async (request, response) => {
     const quiz = await getQuiz(request.params.quizId)
-    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
+    if (!quiz) return response.status(404).json({ message: 'Exam not found.' })
     const result = await verifyVerificationChallenge(request.body?.token, hashVerificationCode(request.body?.code || ''))
     if (!result.ok) return response.status(400).json({ message: result.reason })
-    if (!audienceMatches(quiz, result.student)) return response.status(403).json({ message: 'Student is not eligible for this quiz.' })
+    if (!quiz.openForAll && !audienceMatches(quiz, result.student)) return response.status(403).json({ message: 'You are not in the audience for this exam.' })
     response.json({ verificationToken: request.body.token, student: publicStudent(result.student) })
   })
 
@@ -849,20 +992,23 @@ export async function createApiApp(env = process.env) {
     if (!completed) return response.status(404).json({ message: 'Quiz attempt was not found. Start the quiz again.' })
     if (completed.conflict) return response.status(409).json({ message: 'This quiz attempt has already ended and cannot be submitted again.' })
     const saved = completed.attempt
-    const questionKey = (quiz.questions || []).map(q => ({
-      id: q.id,
-      correct: q.correct,
-      explanation: q.explanation,
-      referenceAnswer: q.referenceAnswer,
-      keyConcepts: q.keyConcepts,
-    }))
     let emailSent = false
     try {
       emailSent = (await sendAttemptResultEmail({ attempt: saved, quiz, env })).sent
     } catch (error) {
       console.error(`Could not email result to ${saved.email}:`, error.message)
     }
-    response.status(201).json({ ...saved, questionKey, emailSent })
+    response.status(201).json({ ...studentResultView(quiz, saved), emailSent })
+  })
+
+  // A student re-opens their own result (token from when they started). Answers appear once the exam has ended.
+  app.get('/api/quizzes/:quizId/attempts/:attemptId/result', async (request, response) => {
+    const quiz = await getQuiz(request.params.quizId)
+    const attempt = quiz && (await findAttempt(quiz.id, request.params.attemptId))
+    if (!attempt || !attempt.resultToken || attempt.resultToken !== String(request.query.token || '')) {
+      return response.status(404).json({ message: 'Result not found.' })
+    }
+    response.json(studentResultView(quiz, attempt))
   })
 
   app.put('/api/quizzes/:quizId/attempts/:attemptId', requireAdmin, async (request, response) => {

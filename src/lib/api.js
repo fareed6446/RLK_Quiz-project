@@ -83,8 +83,15 @@ export const api = {
   getStudentQuiz: id => request(`/quizzes/${id}?mode=student`, { skipAuth: true }),
   lookupStudent: (quizId, rollNumber) =>
     request(`/quizzes/${quizId}/student-lookup?rollNumber=${encodeURIComponent(rollNumber)}`, { skipAuth: true }),
-  requestStudentCode: (quizId, rollNumber) =>
-    request(`/quizzes/${quizId}/student-verification/request`, { method: 'POST', body: JSON.stringify({ rollNumber }), skipAuth: true }),
+  // payload: { rollNumber } for registered students, or the full walk-in form on an open exam.
+  requestStudentCode: (quizId, payload) =>
+    request(`/quizzes/${quizId}/student-verification/request`, {
+      method: 'POST',
+      body: JSON.stringify(typeof payload === 'string' ? { rollNumber: payload } : payload),
+      skipAuth: true,
+    }),
+  getMyResult: (quizId, attemptId, token) =>
+    request(`/quizzes/${quizId}/attempts/${encodeURIComponent(attemptId)}/result?token=${encodeURIComponent(token)}`, { skipAuth: true }),
   verifyStudentCode: (quizId, payload) =>
     request(`/quizzes/${quizId}/student-verification/verify`, { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
   saveQuiz: quiz => request(`/quizzes/${quiz.id}`, { method: 'PUT', body: JSON.stringify(quiz) }),
