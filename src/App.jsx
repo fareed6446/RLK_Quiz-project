@@ -11,13 +11,13 @@ import { AuthView } from './components/AuthView'
 import { SettingsView } from './components/SettingsView'
 import { QuizzesView, confirmQuizDelete } from './components/QuizzesView'
 import { AdminsView } from './components/AdminsView'
-import { StudentDirectory } from './components/StudentDirectory'
+import { StudentDirectoryPage } from './components/StudentDirectory'
 import { InstitutionsFooter, RlkBrand } from './components/Brand'
 
 // Workspace pages work without a quiz; quiz pages act on the quiz that is currently open.
 const WORKSPACE_ITEMS = [
   { id: 'quizzes', label: 'Quizzes', icon: 'list' },
-  { id: 'students', label: 'Students', icon: 'cap' },
+  { id: 'students', label: 'Directory', icon: 'cap' },
   { id: 'admins', label: 'Admins', icon: 'shield', mainOnly: true },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ]
@@ -558,11 +558,11 @@ export default function App() {
   ) : view === 'students' ? (
     <>
       <div className="page-head">
-        <p className="eyebrow">Students</p>
-        <h1>Student directory</h1>
-        <p>Upload the student list and control who can take quizzes.</p>
+        <p className="eyebrow">Academic directory</p>
+        <h1>Academic directory</h1>
+        <p>Manage students and the departments, sessions, semesters, and sections used across assessments.</p>
       </div>
-      <StudentDirectory adminUser={adminUser} />
+      <StudentDirectoryPage adminUser={adminUser} />
     </>
   ) : view === 'admins' && isMain ? (
     <AdminsView adminUser={adminUser} />

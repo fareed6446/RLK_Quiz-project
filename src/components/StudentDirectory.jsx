@@ -98,6 +98,117 @@ function StudentEditor({ student, students, onClose, onSaved }) {
   )
 }
 
+const ACADEMIC_TABS = [
+  ['students', 'Students'],
+  ['departments', 'Departments'],
+  ['sessions', 'Sessions'],
+  ['semesters', 'Semesters'],
+  ['sections', 'Sections'],
+]
+
+const ACADEMIC_LABELS = {
+  departments: 'department',
+  sessions: 'session',
+  semesters: 'semester',
+  sections: 'section',
+}
+
+function AcademicValues({ field, adminUser }) {
+  const [values, setValues] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState(null)
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const canManage = adminUser?.role !== 'department'
+  const label = ACADEMIC_LABELS[field]
+
+  const load = () => {
+    setLoading(true)
+    api.getAcademicValues()
+      .then(result => setValues(result[field] || []))
+      .catch(err => setError(err.message || `Could not load ${label}s.`))
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(load, [field])
+
+  const save = async value => {
+    const next = draft.trim()
+    if (!next || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.updateAcademicValue(field, value, next)
+      setEditing(null)
+      load()
+    } catch (err) {
+      setError(err.message || `Could not update this ${label}.`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async value => {
+    if (busy || !window.confirm(`Delete ${label} “${value}”?`)) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.deleteAcademicValue(field, value)
+      setValues(current => current.filter(item => item !== value))
+    } catch (err) {
+      setError(err.message || `Could not delete this ${label}.`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card card-padded academic-values-card">
+      <div className="settings-card-head">
+        <div>
+          <h2>{field[0].toUpperCase() + field.slice(1)}</h2>
+          <p>Manage the {label} values used by the student directory and quiz audiences.</p>
+        </div>
+      </div>
+      {error && <div className="notice-banner error"><Icon name="alert" size={16} /><span>{error}</span></div>}
+      {!canManage && <div className="notice-banner warning">Only the main administrator can update or delete academic values.</div>}
+      {loading ? <p className="student-directory-empty">Loading {label}s…</p> : !values.length ? <p className="student-directory-empty">No {label}s found.</p> : (
+        <div className="academic-values-list">
+          {values.map(value => (
+            <div className="academic-value-row" key={value}>
+              {editing === value ? (
+                <input className="input" value={draft} autoFocus onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') save(value); if (event.key === 'Escape') setEditing(null) }} />
+              ) : <span>{field === 'semesters' ? `Semester ${value}` : value}</span>}
+              {canManage && <div className="academic-value-actions">
+                {editing === value ? <>
+                  <Button className="primary sm" onClick={() => save(value)} disabled={busy || !draft.trim()}>Save</Button>
+                  <Button className="secondary sm" onClick={() => setEditing(null)}>Cancel</Button>
+                </> : <>
+                  <Button className="secondary sm" onClick={() => { setEditing(value); setDraft(value) }}>Edit</Button>
+                  <Button className="danger sm" onClick={() => remove(value)} disabled={busy}>Delete</Button>
+                </>}
+              </div>}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function StudentDirectoryPage({ adminUser }) {
+  const [tab, setTab] = useState('students')
+  return (
+    <div className="directory-page">
+      <div className="directory-tabs" role="tablist" aria-label="Directory sections">
+        {ACADEMIC_TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-active' : ''} onClick={() => setTab(id)}>{label}</button>)}
+      </div>
+      {tab === 'students' ? <StudentDirectory adminUser={adminUser} /> : <AcademicValues field={tab} adminUser={adminUser} />}
+    </div>
+  )
+}
+
 export function StudentDirectory({ adminUser }) {
   const isDepartmentAdmin = adminUser?.role === 'department'
   const fileInput = useRef(null)

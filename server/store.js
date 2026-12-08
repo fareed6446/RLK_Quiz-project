@@ -11,6 +11,7 @@ const initial = {
   jobs: [],
   admins: [],
   students: [],
+  academicValues: { departments: [], sessions: [], semesters: [], sections: [] },
   verificationChallenges: [],
   authSecret: '',
   settings: { geminiApiKey: '', geminiModel: '' },
@@ -160,6 +161,68 @@ export function claimAttempt(quizId, attempt) {
 
 export async function listStudents() {
   return (await readDatabase()).students || []
+}
+
+const ACADEMIC_FIELDS = ['departments', 'sessions', 'semesters', 'sections']
+const STUDENT_FIELDS = { departments: 'department', sessions: 'session', semesters: 'semester', sections: 'section' }
+
+function cleanAcademicValue(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ')
+}
+
+function academicValuesFromStudents(students, field) {
+  const studentField = STUDENT_FIELDS[field]
+  return [...new Set(students.map(student => cleanAcademicValue(student[studentField])).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+}
+
+export async function listAcademicValues() {
+  const data = await readDatabase()
+  const students = data.students || []
+  const saved = data.academicValues || {}
+  return Object.fromEntries(ACADEMIC_FIELDS.map(field => [
+    field,
+    [...new Set([...(saved[field] || []), ...academicValuesFromStudents(students, field)])]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+  ]))
+}
+
+export function updateAcademicValue(field, from, to) {
+  return serializedUpdate(data => {
+    if (!ACADEMIC_FIELDS.includes(field)) throw new Error('Invalid academic field.')
+    const oldValue = cleanAcademicValue(from)
+    const newValue = cleanAcademicValue(to)
+    if (!oldValue || !newValue) throw new Error('Both the current and new values are required.')
+    const studentField = STUDENT_FIELDS[field]
+    const studentsUsingValue = (data.students || []).filter(student => cleanAcademicValue(student[studentField]).toLowerCase() === oldValue.toLowerCase())
+    for (const student of studentsUsingValue) student[studentField] = newValue
+    const replaceInAudience = audience => {
+      if (!audience || !Array.isArray(audience[field])) return
+      audience[field] = audience[field].map(value => cleanAcademicValue(value).toLowerCase() === oldValue.toLowerCase() ? newValue : value)
+    }
+    for (const quiz of data.quizzes || []) replaceInAudience(quiz.audience)
+    for (const admin of data.admins || []) replaceInAudience(admin.scope)
+    data.academicValues = data.academicValues || {}
+    data.academicValues[field] = [...new Set([...(data.academicValues[field] || []).filter(value => value.toLowerCase() !== oldValue.toLowerCase()), newValue])]
+    return { value: newValue, updatedStudents: studentsUsingValue.length }
+  })
+}
+
+export function deleteAcademicValue(field, value) {
+  return serializedUpdate(data => {
+    if (!ACADEMIC_FIELDS.includes(field)) throw new Error('Invalid academic field.')
+    const cleanValue = cleanAcademicValue(value)
+    const studentField = STUDENT_FIELDS[field]
+    const inUse = (data.students || []).some(student => cleanAcademicValue(student[studentField]).toLowerCase() === cleanValue.toLowerCase())
+    if (inUse) {
+      const error = new Error('This value is still used by one or more students. Update those students before deleting it.')
+      error.status = 409
+      throw error
+    }
+    data.academicValues = data.academicValues || {}
+    data.academicValues[field] = (data.academicValues[field] || []).filter(item => item.toLowerCase() !== cleanValue.toLowerCase())
+    return { deleted: true }
+  })
 }
 
 function cleanStudent(input) {

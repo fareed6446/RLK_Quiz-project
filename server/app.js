@@ -25,6 +25,9 @@ import {
   listAttempts,
   listDocuments,
   listStudents,
+  listAcademicValues,
+  updateAcademicValue,
+  deleteAcademicValue,
   saveStudent,
   createVerificationChallenge,
   verifyVerificationChallenge,
@@ -542,6 +545,24 @@ export async function createApiApp(env = process.env) {
   const scopedStudents = async admin => (await listStudents()).filter(student => studentInScope(admin, student))
 
   app.get('/api/students', requireAdmin, async (request, response) => response.json(await scopedStudents(request.admin)))
+  app.get('/api/academic-values', requireAdmin, async (request, response) => {
+    if (isMainAdmin(request.admin)) return response.json(await listAcademicValues())
+    const students = await scopedStudents(request.admin)
+    response.json({
+      departments: [...new Set(students.map(student => student.department).filter(Boolean))].sort(),
+      sessions: [...new Set(students.map(student => student.session).filter(Boolean))].sort(),
+      semesters: [...new Set(students.map(student => student.semester).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+      sections: [...new Set(students.map(student => student.section).filter(Boolean))].sort(),
+    })
+  })
+  app.patch('/api/academic-values/:field', requireAdmin, requireMain, async (request, response) => {
+    const result = await updateAcademicValue(request.params.field, request.body?.from, request.body?.to)
+    response.json(result)
+  })
+  app.delete('/api/academic-values/:field/:value', requireAdmin, requireMain, async (request, response) => {
+    const result = await deleteAcademicValue(request.params.field, decodeURIComponent(request.params.value))
+    response.json(result)
+  })
 
   app.post('/api/students', requireAdmin, async (request, response) => {
     try {

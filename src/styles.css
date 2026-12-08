@@ -3621,6 +3621,74 @@ body { background: var(--bg); }
   margin-top: 20px;
 }
 
+.directory-page {
+  margin-top: 20px;
+}
+
+.directory-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 18px;
+  scrollbar-width: none;
+}
+
+.directory-tabs::-webkit-scrollbar { display: none; }
+
+.directory-tabs button {
+  flex: 0 0 auto;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 11px 15px;
+  font: 700 13px var(--font-sans);
+  cursor: pointer;
+}
+
+.directory-tabs button:hover,
+.directory-tabs button.is-active {
+  color: var(--primary);
+  border-bottom-color: var(--gold);
+}
+
+.academic-values-card { margin-top: 0; }
+
+.academic-values-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.academic-value-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 50px;
+  padding: 8px 12px 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-weight: 600;
+}
+
+.academic-value-row .input { max-width: 520px; }
+
+.academic-value-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@media (max-width: 600px) {
+  .academic-value-row { align-items: stretch; flex-direction: column; }
+  .academic-value-actions { justify-content: flex-start; }
+  .academic-value-row .input { max-width: none; }
+}
+
 .student-directory-actions {
   display: flex;
   flex-wrap: wrap;

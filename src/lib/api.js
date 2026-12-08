@@ -58,6 +58,9 @@ export const api = {
 
   getSettings: () => request('/settings'),
   getStudents: () => request('/students'),
+  getAcademicValues: () => request('/academic-values'),
+  updateAcademicValue: (field, from, to) => request(`/academic-values/${field}`, { method: 'PATCH', body: JSON.stringify({ from, to }) }),
+  deleteAcademicValue: (field, value) => request(`/academic-values/${field}/${encodeURIComponent(value)}`, { method: 'DELETE' }),
   saveStudent: student => request('/students', { method: 'POST', body: JSON.stringify(student) }),
   importStudents: file =>
     request(`/students/import?fileName=${encodeURIComponent(file.name)}`, {
