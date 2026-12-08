@@ -6,6 +6,9 @@ import { Icon } from './Icons'
 import { Brand, Button } from './Shared'
 import { buildPaper, downloadResultPdf } from '../lib/resultPdf'
 
+// Session years offered to new students: next year back to 2015 (newest first).
+const SESSION_YEARS = Array.from({ length: new Date().getFullYear() + 2 - 2015 }, (_, i) => String(new Date().getFullYear() + 1 - i))
+
 // Shown after the student presses Exit, if the browser does not allow the page to close its own tab.
 function ExitScreen() {
   return (
@@ -346,6 +349,9 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
   const [joinOptions, setJoinOptions] = useState({ departments: [], sessions: [], sections: [], semesters: [] })
   const [walkIn, setWalkIn] = useState({ name: '', email: '', department: '', semester: '', session: '', section: '' })
   const lookupSeq = useRef(0)
+  const [sessionTerm, sessionYear] = (walkIn.session || ' ').split(' ')
+  // Stored as "Fall 2026" once both parts are chosen.
+  const setSessionPart = (term, year) => setWalkIn(current => ({ ...current, session: `${term || ''} ${year || ''}` }))
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState({})
   const [submitted, setSubmitted] = useState(false)
@@ -773,27 +779,28 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
                         ))}
                       </select>
                     </label>
-                    <label className="field">
+                    <div className="field">
                       <span className="field-label">Session</span>
-                      {joinOptions.sessions.length ? (
-                        <select className="input" value={walkIn.session} onChange={e => setWalkIn({ ...walkIn, session: e.target.value })} required>
-                          <option value="">Choose session</option>
-                          {joinOptions.sessions.map(option => <option key={option} value={option}>{option}</option>)}
+                      <div className="join-session">
+                        <select className="input" value={sessionTerm} onChange={e => setSessionPart(e.target.value, sessionYear)} required aria-label="Session term">
+                          <option value="">Fall / Spring</option>
+                          <option value="Fall">Fall</option>
+                          <option value="Spring">Spring</option>
                         </select>
-                      ) : (
-                        <input className="input" value={walkIn.session} onChange={e => setWalkIn({ ...walkIn, session: e.target.value })} placeholder="e.g. Fall 2025" required />
-                      )}
-                    </label>
+                        <select className="input" value={sessionYear} onChange={e => setSessionPart(sessionTerm, e.target.value)} required aria-label="Session year">
+                          <option value="">Year</option>
+                          {SESSION_YEARS.map(year => <option key={year} value={year}>{year}</option>)}
+                        </select>
+                      </div>
+                    </div>
                     <label className="field">
                       <span className="field-label">Section (optional)</span>
-                      {joinOptions.sections.length ? (
-                        <select className="input" value={walkIn.section} onChange={e => setWalkIn({ ...walkIn, section: e.target.value })}>
-                          <option value="">No section</option>
-                          {joinOptions.sections.map(option => <option key={option} value={option}>Section {option}</option>)}
-                        </select>
-                      ) : (
-                        <input className="input" value={walkIn.section} onChange={e => setWalkIn({ ...walkIn, section: e.target.value })} placeholder="e.g. A" />
-                      )}
+                      <input
+                        className="input"
+                        value={walkIn.section}
+                        onChange={e => setWalkIn({ ...walkIn, section: e.target.value.slice(0, 20) })}
+                        placeholder="e.g. A — leave empty if none"
+                      />
                     </label>
                   </div>
                 )}

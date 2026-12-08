@@ -892,9 +892,15 @@ export async function createApiApp(env = process.env) {
         email: clean(body.email).toLowerCase(),
         department: options.departments.length ? pick(options.departments, body.department) : clean(body.department),
         semester: pick(SEMESTERS, body.semester),
-        session: options.sessions.length ? pick(options.sessions, body.session) : clean(body.session),
-        section: clean(body.section),
+        session: clean(body.session),
+        section: clean(body.section).slice(0, 20),
       }
+      // Session = Fall / Spring + year (any year from 2000 to next year), e.g. "Fall 2026".
+      const sessionMatch = details.session.match(/^(fall|spring)\s+(\d{4})$/i)
+      const maxYear = new Date().getFullYear() + 1
+      details.session = sessionMatch && Number(sessionMatch[2]) >= 2000 && Number(sessionMatch[2]) <= maxYear
+        ? `${sessionMatch[1][0].toUpperCase()}${sessionMatch[1].slice(1).toLowerCase()} ${sessionMatch[2]}`
+        : ''
       if (!ROLL_PATTERN.test(String(body.rollNumber || '').trim())) {
         return response.status(400).json({ message: 'Roll number format is not valid. Example: S25-DPT-300003' })
       }
@@ -902,7 +908,7 @@ export async function createApiApp(env = process.env) {
       if (!STUDENT_EMAIL_PATTERN.test(details.email)) return response.status(400).json({ message: 'Enter a valid email address.' })
       if (!details.department) return response.status(400).json({ message: 'Choose your department from the list.' })
       if (!details.semester) return response.status(400).json({ message: 'Choose your semester (1 to 8).' })
-      if (!details.session) return response.status(400).json({ message: 'Choose your session from the list.' })
+      if (!details.session) return response.status(400).json({ message: 'Choose your session: Fall or Spring, and the year.' })
       if (students.some(item => String(item.email || '').toLowerCase() === details.email)) {
         return response.status(409).json({ message: 'This email is already registered to another student. Use your own roll number.' })
       }
