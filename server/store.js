@@ -230,6 +230,39 @@ export function setStudentActive(id, active) {
   })
 }
 
+// Edits one student's details by id. Roll number and email must stay unique.
+export function updateStudent(id, input) {
+  return serializedUpdate(data => {
+    const students = data.students || []
+    const index = students.findIndex(item => item.id === id)
+    if (index < 0) return null
+    const clean = cleanStudent(input)
+    if (!clean.rollNumber || !clean.email || !clean.name || !clean.department || !clean.session || !clean.semester) {
+      throw new Error('Roll number, name, email, department, session, and semester are required.')
+    }
+    if (students.some(item => item.id !== id && item.rollNumber === clean.rollNumber)) {
+      throw new Error('Another student already has this roll number.')
+    }
+    if (students.some(item => item.id !== id && String(item.email || '').toLowerCase() === clean.email)) {
+      throw new Error('Another student already uses this email.')
+    }
+    const current = students[index]
+    const { walkIn, joinedViaQuizId, ...rest } = current
+    const student = { ...rest, ...clean, updatedAt: new Date().toISOString() }
+    students[index] = student
+    return student
+  })
+}
+
+// Removes a student from the directory. Their past exam results are kept.
+export function deleteStudent(id) {
+  return serializedUpdate(data => {
+    const before = (data.students || []).length
+    data.students = (data.students || []).filter(item => item.id !== id)
+    return data.students.length < before
+  })
+}
+
 export function createVerificationChallenge(input) {
   return serializedUpdate(data => {
     const token = randomUUID()

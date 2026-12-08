@@ -65,6 +65,8 @@ export const api = {
       body: file,
       headers: { 'Content-Type': 'application/octet-stream' },
     }),
+  updateStudent: (studentId, student) => request(`/students/${studentId}`, { method: 'PUT', body: JSON.stringify(student) }),
+  deleteStudent: studentId => request(`/students/${studentId}`, { method: 'DELETE' }),
   setStudentActive: (studentId, active) =>
     request(`/students/${encodeURIComponent(studentId)}`, { method: 'PATCH', body: JSON.stringify({ active }) }),
   updateAiSettings: payload => request('/settings/ai', { method: 'PUT', body: JSON.stringify(payload) }),

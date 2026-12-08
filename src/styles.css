@@ -6153,3 +6153,100 @@ input[type='radio'] {
   color: var(--rose);
   vertical-align: middle;
 }
+
+/* Student directory: edit / delete */
+.sd-row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.sd-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--rlk-line);
+  background: #fff;
+  color: var(--rlk-ink, #1f1a12);
+  cursor: pointer;
+}
+
+.sd-icon-btn:hover {
+  border-color: var(--rlk-gold-line);
+  background: var(--surface-subtle);
+}
+
+.sd-icon-btn.danger {
+  color: var(--rose);
+}
+
+.sd-icon-btn.danger:hover {
+  border-color: var(--rose-border);
+  background: var(--rose-soft);
+}
+
+.sd-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(20, 16, 8, 0.45);
+}
+
+.sd-modal {
+  width: min(620px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 22px 24px;
+}
+
+.sd-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.sd-modal-head h3 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.sd-modal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 14px;
+}
+
+.sd-modal-grid .sd-span {
+  grid-column: 1 / -1;
+}
+
+.sd-modal-error {
+  margin: 12px 0 0;
+  color: var(--rose);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.sd-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+@media (max-width: 560px) {
+  .sd-modal-grid {
+    grid-template-columns: 1fr;
+  }
+}

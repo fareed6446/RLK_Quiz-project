@@ -32,8 +32,7 @@ import {
   saveQuiz,
   saveSettings,
   setStudentActive,
-  updateAttempt,
-} from './store.js'
+  updateAttempt, updateStudent, deleteStudent } from './store.js'
 import { parseStudentFile } from './studentImport.js'
 import { createResultPdf } from './pdf/serverPdf.js'
 import { createAuthService, hashPassword, publicAdmin, verifyPassword } from './auth.js'
@@ -600,6 +599,29 @@ export async function createApiApp(env = process.env) {
     }
     const student = await setStudentActive(request.params.studentId, request.body.active)
     response.json(student)
+  })
+
+  app.put('/api/students/:studentId', requireAdmin, async (request, response) => {
+    const target = (await listStudents()).find(item => item.id === request.params.studentId)
+    if (!target) return response.status(404).json({ message: 'Student not found.' })
+    if (!studentInScope(request.admin, target) || !studentInScope(request.admin, request.body || {})) {
+      return response.status(403).json({ message: 'This student is outside your assigned departments.' })
+    }
+    try {
+      response.json(await updateStudent(request.params.studentId, request.body || {}))
+    } catch (error) {
+      response.status(400).json({ message: error.message })
+    }
+  })
+
+  app.delete('/api/students/:studentId', requireAdmin, async (request, response) => {
+    const target = (await listStudents()).find(item => item.id === request.params.studentId)
+    if (!target) return response.status(404).json({ message: 'Student not found.' })
+    if (!studentInScope(request.admin, target)) {
+      return response.status(403).json({ message: 'This student is outside your assigned departments.' })
+    }
+    await deleteStudent(request.params.studentId)
+    response.json({ deleted: true })
   })
 
   app.post('/api/suggest-topics', requireAdmin, async (request, response) => {
