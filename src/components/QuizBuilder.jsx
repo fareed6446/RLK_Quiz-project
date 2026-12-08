@@ -102,7 +102,7 @@ export function TopicsSettings({ quiz, setQuiz, go }) {
   const [newTopic, setNewTopic] = useState('')
   const [newSub, setNewSub] = useState({})
   const units = poolUnits(topics)
-  const availablePerType = units.length * POOL_PER_LEVEL * LEVELS.length
+  const availableFor = typeId => units.length * POOL_PER_LEVEL[typeId] * LEVELS.length
 
   const setTopics = fn => setQuiz(q => ({ ...q, topics: fn(q.topics || []) }))
   const updateTopic = (topicId, fn) => setTopics(list => list.map(topic => (topic.id === topicId ? fn(topic) : topic)))
@@ -285,14 +285,14 @@ export function TopicsSettings({ quiz, setQuiz, go }) {
               type={type}
               config={blueprint[type.id]}
               setConfig={config => setBlueprint(type.id, config)}
-              available={availablePerType}
+              available={availableFor(type.id)}
             />
           ))}
           <div className="card card-padded pool-size-note">
             <p className="card-label">Question pool</p>
             <p>
-              The AI will write <b>{POOL_PER_LEVEL} questions per level</b> for every selected subtopic: about{' '}
-              <b>{availablePerType}</b> MCQs and <b>{availablePerType}</b> subjective questions to choose from. Large pools take a few minutes.
+              For every selected subtopic the AI writes <b>{POOL_PER_LEVEL.mcq} MCQs</b> and <b>{POOL_PER_LEVEL.written} subjective</b> questions per
+              level: about <b>{availableFor('mcq')}</b> MCQs and <b>{availableFor('written')}</b> subjective questions to choose from.
             </p>
           </div>
         </aside>
@@ -361,7 +361,7 @@ export function QuestionPool({ quiz, setQuiz, go }) {
         topic: batch.unit.topic.title,
         subtopic: batch.unit.subtopic?.title || '',
         type: batch.type,
-        perLevel: POOL_PER_LEVEL,
+        perLevel: POOL_PER_LEVEL[batch.type],
         excerpt,
       })
       const items = LEVELS.flatMap(level =>
@@ -498,7 +498,7 @@ export function QuestionPool({ quiz, setQuiz, go }) {
         <p className="eyebrow">Step 3 · Question pool</p>
         <h1>Pick the questions for this quiz</h1>
         <p>
-          The AI writes {POOL_PER_LEVEL} questions per level for every subtopic. Tick the ones you want. Once you reach your total, the
+          For every subtopic the AI writes {POOL_PER_LEVEL.mcq} MCQs and {POOL_PER_LEVEL.written} subjective questions per level. Tick the ones you want. Once you reach your total, the
           other boxes lock until you untick one.
         </p>
       </div>
@@ -587,7 +587,7 @@ export function QuestionPool({ quiz, setQuiz, go }) {
             return (
               <div className="pool-unit" key={unit.key}>
                 {unit.subtopic && <h3 className="pool-subtopic-title">{unit.subtopic.title}</h3>}
-                {running[key] && <p className="pool-unit-status">Writing {POOL_PER_LEVEL * LEVELS.length} questions…</p>}
+                {running[key] && <p className="pool-unit-status">Writing {POOL_PER_LEVEL[activeType] * LEVELS.length} questions…</p>}
                 {errors[key] && (
                   <p className="pool-unit-status error">
                     {errors[key]}{' '}

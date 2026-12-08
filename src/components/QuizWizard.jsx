@@ -19,7 +19,8 @@ export const LEVELS = [
   { id: 'intermediate', label: 'Intermediate', hint: 'Understanding & application' },
   { id: 'complex', label: 'Complex', hint: 'Conceptual reasoning' },
 ]
-export const POOL_PER_LEVEL = 5
+// Questions the AI writes per level (Simple / Intermediate / Complex) for every subtopic.
+export const POOL_PER_LEVEL = { mcq: 3, written: 2 }
 
 export function defaultBlueprint() {
   return {
@@ -505,7 +506,7 @@ function Switch({ checked, onChange, label, hint }) {
   )
 }
 
-export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSession }) {
+export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSession, isMain = true }) {
   // Questions live on the quiz itself, so every edit is auto-saved to the server.
   const questions = quiz.questions || []
   const setQuestions = fn => setQuiz(q => ({ ...q, questions: fn(q.questions || []) }))
@@ -581,7 +582,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
 
   const launch = async () => {
     if (launching) return
-    if (!audienceComplete(quiz.audience)) {
+    if (!quiz.openForAll && !audienceComplete(quiz.audience)) {
       setNotice('Choose at least one department, semester and session before launching this quiz.')
       return
     }
@@ -601,7 +602,7 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
   const totalMarks = questions.reduce((sum, q) => sum + Math.max(1, Number(q.marks ?? defaultMarksFor(q.type)) || 1), 0)
   const totalMinutes = questions.reduce((sum, q) => sum + Math.max(1, Number(q.minutes ?? defaultMinutesFor(q.type)) || 1), 0)
   const joinUrl = `${window.location.origin}/join/${quiz.id}`
-  const audienceReady = audienceComplete(quiz.audience)
+  const audienceReady = Boolean(quiz.openForAll) || audienceComplete(quiz.audience)
   const setAudience = next => setQuiz(current => ({ ...current, audience: next }))
 
   return (
@@ -654,7 +655,24 @@ export function Review({ quiz, setQuiz, go, preview, showLive, onLaunch, endSess
           </div>
           <span className="count-pill">{directory.filter(student => student.active !== false).length} students available to you</span>
         </div>
-        <AudiencePicker audience={quiz.audience} setAudience={setAudience} directory={directory} />
+        {isMain && (
+          <div className="open-for-all">
+            <Switch
+              checked={Boolean(quiz.openForAll)}
+              onChange={value => setQuiz(q => ({ ...q, openForAll: value }))}
+              label="Open for all"
+              hint="Any student with the link or QR code can join. Registered students are found by roll number; new students fill in their details and are saved to the Student Directory."
+            />
+          </div>
+        )}
+        {quiz.openForAll ? (
+          <div className="audience-count">
+            <Icon name="users" size={15} />
+            Open for all: registered and new students can join. Each roll number and email can attempt it once.
+          </div>
+        ) : (
+          <AudiencePicker audience={quiz.audience} setAudience={setAudience} directory={directory} />
+        )}
       </section>
 
       <div className="review-settings-grid">

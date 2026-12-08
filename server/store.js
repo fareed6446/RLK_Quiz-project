@@ -126,7 +126,13 @@ export function claimAttempt(quizId, attempt) {
     if (!student) return { conflict: true, reason: 'Student record is no longer active.' }
 
     const email = String(student.email || '').trim().toLowerCase()
-    const existing = data.attempts.find(item => item.quizId === quizId && (item.studentId === student.id || String(item.email || '').trim().toLowerCase() === email))
+    const roll = String(student.rollNumber || '').trim().toLowerCase()
+    const existing = data.attempts.find(
+      item => item.quizId === quizId
+        && (item.studentId === student.id
+          || String(item.email || '').trim().toLowerCase() === email
+          || String(item.rollNumber || '').trim().toLowerCase() === roll),
+    )
     if (existing) return { conflict: true, attempt: existing }
 
     const startedAt = attempt.startedAt || new Date().toISOString()
@@ -144,6 +150,8 @@ export function claimAttempt(quizId, attempt) {
       status: 'in_progress',
       startedAt,
       completedAt: null,
+      // Lets this student re-open their own result later (e.g. once answers are released).
+      resultToken: randomUUID(),
     }
     data.attempts.unshift(saved)
     return { conflict: false, attempt: saved }
@@ -222,13 +230,48 @@ export function setStudentActive(id, active) {
   })
 }
 
+// Edits one student's details by id. Roll number and email must stay unique.
+export function updateStudent(id, input) {
+  return serializedUpdate(data => {
+    const students = data.students || []
+    const index = students.findIndex(item => item.id === id)
+    if (index < 0) return null
+    const clean = cleanStudent(input)
+    if (!clean.rollNumber || !clean.email || !clean.name || !clean.department || !clean.session || !clean.semester) {
+      throw new Error('Roll number, name, email, department, session, and semester are required.')
+    }
+    if (students.some(item => item.id !== id && item.rollNumber === clean.rollNumber)) {
+      throw new Error('Another student already has this roll number.')
+    }
+    if (students.some(item => item.id !== id && String(item.email || '').toLowerCase() === clean.email)) {
+      throw new Error('Another student already uses this email.')
+    }
+    const current = students[index]
+    const { walkIn, joinedViaQuizId, ...rest } = current
+    const student = { ...rest, ...clean, updatedAt: new Date().toISOString() }
+    students[index] = student
+    return student
+  })
+}
+
+// Removes a student from the directory. Their past exam results are kept.
+export function deleteStudent(id) {
+  return serializedUpdate(data => {
+    const before = (data.students || []).length
+    data.students = (data.students || []).filter(item => item.id !== id)
+    return data.students.length < before
+  })
+}
+
 export function createVerificationChallenge(input) {
   return serializedUpdate(data => {
     const token = randomUUID()
     const challenge = {
       token,
       quizId: input.quizId,
-      studentId: input.studentId,
+      studentId: input.studentId || null,
+      // Walk-in (open-for-all) students: details are saved to the directory only after the code is verified.
+      pendingStudent: input.pendingStudent || null,
       codeHash: input.codeHash,
       expiresAt: input.expiresAt,
       attempts: 0,
@@ -252,6 +295,24 @@ export function verifyVerificationChallenge(token, codeHash) {
     }
     challenge.attempts += 1
     if (challenge.codeHash !== codeHash) return { ok: false, reason: 'Incorrect verification code.' }
+    if (challenge.pendingStudent && !challenge.studentId) {
+      data.students = data.students || []
+      const pending = challenge.pendingStudent
+      const existing = data.students.find(item => item.rollNumber === pending.rollNumber)
+      const emailOwner = data.students.find(item => String(item.email || '').toLowerCase() === pending.email && item.rollNumber !== pending.rollNumber)
+      if (emailOwner) return { ok: false, reason: 'This email is already registered to another student.' }
+      if (existing && String(existing.email || '').toLowerCase() !== pending.email) {
+        return { ok: false, reason: 'This roll number has just been registered with a different email. Enter your roll number again.' }
+      }
+      if (existing) {
+        challenge.studentId = existing.id
+      } else {
+        const now = new Date().toISOString()
+        const student = { id: randomUUID(), ...pending, active: true, walkIn: true, joinedViaQuizId: challenge.quizId, createdAt: now, updatedAt: now }
+        data.students.unshift(student)
+        challenge.studentId = student.id
+      }
+    }
     challenge.verifiedAt = Date.now()
     const student = data.students.find(item => item.id === challenge.studentId && item.active !== false)
     return student ? { ok: true, student } : { ok: false, reason: 'Student record is no longer active.' }
@@ -274,7 +335,19 @@ export function completeAttempt(quizId, attemptId, patch) {
       ...patch,
       id: current.id,
       quizId,
+      // Identity fields always come from the server record, never from the submitted copy.
       email: current.email,
+      rollNumber: current.rollNumber,
+      studentId: current.studentId,
+      name: current.name,
+      department: current.department,
+      session: current.session,
+      semester: current.semester,
+      section: current.section,
+      resultToken: current.resultToken,
+      questionOrder: current.questionOrder,
+      optionOrder: current.optionOrder,
+      startedAt: current.startedAt,
       status,
       completedAt: patch.completedAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -282,6 +355,20 @@ export function completeAttempt(quizId, attemptId, patch) {
     data.attempts[index] = saved
     return { conflict: false, attempt: saved }
   })
+}
+
+export async function findAttempt(quizId, attemptId) {
+  return ((await readDatabase()).attempts || []).find(item => item.quizId === quizId && item.id === attemptId) || null
+}
+
+// Has this roll number or email already started / submitted this quiz?
+export async function hasAttempted(quizId, { rollNumber = '', email = '' }) {
+  const roll = String(rollNumber).trim().toLowerCase()
+  const mail = String(email).trim().toLowerCase()
+  return ((await readDatabase()).attempts || []).some(
+    item => item.quizId === quizId
+      && ((roll && String(item.rollNumber || '').toLowerCase() === roll) || (mail && String(item.email || '').toLowerCase() === mail)),
+  )
 }
 
 export async function listAllAttempts() {

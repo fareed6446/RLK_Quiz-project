@@ -4,6 +4,10 @@ import { api } from '../lib/api'
 import { getQuestionMinutes, getQuizTotalMinutes } from '../lib/storage'
 import { Icon } from './Icons'
 import { Brand, Button } from './Shared'
+import { buildPaper, downloadResultPdf } from '../lib/resultPdf'
+
+// Session years offered to new students: next year back to 2015 (newest first).
+const SESSION_YEARS = Array.from({ length: new Date().getFullYear() + 2 - 2015 }, (_, i) => String(new Date().getFullYear() + 1 - i))
 
 // Shown after the student presses Exit, if the browser does not allow the page to close its own tab.
 function ExitScreen() {
@@ -24,8 +28,46 @@ function ExitScreen() {
   )
 }
 
-export function StudentResult({ result, name, questions, exit, publicMode }) {
+export function StudentResult({ result, name, questions, exit, publicMode, onRefresh, quizTitle }) {
   const [exited, setExited] = useState(false)
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [pdfError, setPdfError] = useState('')
+  // Live exams hide the answer key until the session ends (the server decides).
+  const released = result.answersReleased !== false
+  const marksById = new Map((result.questionMarks || []).map(item => [item.id, item]))
+
+  const downloadPdf = async () => {
+    if (pdfBusy) return
+    setPdfBusy(true)
+    setPdfError('')
+    try {
+      // `questions` are already in this student's order (and option order), so no reordering here.
+      const paper = buildPaper({
+        questions,
+        attempt: { ...result, questionOrder: questions.map(q => q.id), optionOrder: {} },
+        questionMarks: result.questionMarks,
+        key: result.questionKey,
+        released,
+        quizTitle: quizTitle || result.quizTitle,
+      })
+      await downloadResultPdf(paper)
+    } catch (error) {
+      setPdfError(error.message || 'Could not create the PDF.')
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
+  const checkAnswers = async () => {
+    if (!onRefresh || refreshing) return
+    setRefreshing(true)
+    try {
+      await onRefresh()
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   // Browsers only let a page close a tab it opened itself, so if closing is refused
   // the quiz is cleared from the screen and the student is told to close the tab.
@@ -56,10 +98,10 @@ export function StudentResult({ result, name, questions, exit, publicMode }) {
     id: q.id,
     topic: q.topic,
     prompt: q.prompt,
-    explanation: q.explanation,
+    explanation: released ? q.explanation : '',
     studentAnswer: answers[q.id] || 'No answer selected',
-    correct: q.correct,
-    isCorrect: Boolean(q.correct && answers[q.id] === q.correct),
+    correct: released ? q.correct : null,
+    isCorrect: marksById.has(q.id) ? Boolean(marksById.get(q.id).isCorrect) : Boolean(q.correct && answers[q.id] === q.correct),
   }))
 
   const writtenRows = writtenQuestions.map(q => {
@@ -155,6 +197,34 @@ export function StudentResult({ result, name, questions, exit, publicMode }) {
             </div>
           </div>
         </div>
+
+        {result.status === 'terminated' && (
+          <div className="notice-banner error" style={{ marginBottom: 14 }}>
+            <Icon name="stop" size={16} />
+            <span>
+              <b>Ended early.</b> {result.terminationReason || 'You left the exam window.'} Questions you answered before that were
+              marked; unanswered questions score zero. This attempt cannot be reopened.
+            </span>
+          </div>
+        )}
+        <div className="result-actions">
+          <Button className="gold" onClick={downloadPdf} disabled={pdfBusy}>
+            <Icon name="download" size={15} />
+            {pdfBusy ? 'Preparing PDF…' : 'Download result (PDF)'}
+          </Button>
+          {!released && onRefresh && (
+            <Button className="secondary" onClick={checkAnswers} disabled={refreshing}>
+              {refreshing ? 'Checking…' : 'Check for correct answers'}
+            </Button>
+          )}
+        </div>
+        {pdfError && <div className="notice-banner error" style={{ marginBottom: 12 }}><span>{pdfError}</span></div>}
+        {!released && (
+          <div className="notice-banner warning" style={{ marginBottom: 16 }}>
+            <Icon name="clock" size={16} />
+            <span>Correct answers and model answers will be shown after the exam session ends. Your marks below are final.</span>
+          </div>
+        )}
 
         {mcqRows.length > 0 && (
           <>
@@ -283,6 +353,14 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
   const [verificationCode, setVerificationCode] = useState('')
   const [verificationStage, setVerificationStage] = useState('roll')
   const [verificationBusy, setVerificationBusy] = useState(false)
+  // Roll-number lookup: 'idle' | 'checking' | 'found' (locked details) | 'new' (open exam, manual form) | 'error'
+  const [lookupState, setLookupState] = useState('idle')
+  const [joinOptions, setJoinOptions] = useState({ departments: [], sessions: [], sections: [], semesters: [] })
+  const [walkIn, setWalkIn] = useState({ name: '', email: '', department: '', semester: '', session: '', section: '' })
+  const lookupSeq = useRef(0)
+  const [sessionTerm, sessionYear] = (walkIn.session || ' ').split(' ')
+  // Stored as "Fall 2026" once both parts are chosen.
+  const setSessionPart = (term, year) => setWalkIn(current => ({ ...current, session: `${term || ''} ${year || ''}` }))
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState({})
   const [submitted, setSubmitted] = useState(false)
@@ -298,6 +376,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
   const answersRef = useRef(answers)
   const timeoutLockRef = useRef(false)
   const attemptIdRef = useRef('')
+  const resultTokenRef = useRef('')
   const securityLockRef = useRef(false)
   const fullscreenEnforcedRef = useRef(false)
   const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Live Quiz')
@@ -308,6 +387,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
       ? await onStart({ verificationToken: token, startedAt: new Date().toISOString() })
       : { id: crypto.randomUUID() }
     attemptIdRef.current = claimed.id
+    resultTokenRef.current = claimed.resultToken || ''
     if (Array.isArray(claimed.questionOrder) && claimed.questionOrder.length) {
       const byId = new Map(sourceQuestions.map(question => [question.id, question]))
       const optionOrder = claimed.optionOrder || {}
@@ -333,21 +413,58 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     }
   }
 
-  const lookupAndSendCode = async event => {
+  const resetLookup = value => {
+    setRollNumber(value)
+    setStudentProfile(null)
+    setLookupState('idle')
+    setJoinError('')
+  }
+
+  // Checks the roll number in the Student Directory as soon as it is entered.
+  const lookupRoll = async () => {
+    const roll = rollNumber.trim()
+    if (!roll || lookupState === 'checking' || lookupState === 'found' || lookupState === 'new') return
+    const seq = ++lookupSeq.current
+    setLookupState('checking')
+    setJoinError('')
+    try {
+      const lookup = await api.lookupStudent(quiz.id, roll)
+      if (seq !== lookupSeq.current) return
+      if (lookup.found) {
+        setStudentProfile(lookup.student)
+        setName(lookup.student.name)
+        setEmail(lookup.student.email)
+        setLookupState('found')
+      } else {
+        setJoinOptions(lookup.options || { departments: [], sessions: [], sections: [], semesters: [] })
+        setLookupState('new')
+      }
+    } catch (error) {
+      if (seq !== lookupSeq.current) return
+      setLookupState('error')
+      setJoinError(error.message || 'Could not check this roll number.')
+    }
+  }
+
+  const sendCode = async event => {
     event.preventDefault()
-    if (!rollNumber.trim() || verificationBusy) return
+    if (verificationBusy) return
+    if (lookupState !== 'found' && lookupState !== 'new') {
+      await lookupRoll()
+      return
+    }
     setVerificationBusy(true)
     setJoinError('')
     try {
-      const lookup = await api.lookupStudent(quiz.id, rollNumber.trim())
-      setStudentProfile(lookup.student)
-      setName(lookup.student.name)
-      setEmail(lookup.student.email)
-      const delivery = await api.requestStudentCode(quiz.id, rollNumber.trim())
+      const payload = lookupState === 'new' ? { rollNumber: rollNumber.trim(), ...walkIn } : { rollNumber: rollNumber.trim() }
+      const delivery = await api.requestStudentCode(quiz.id, payload)
+      setStudentProfile(delivery.student)
+      setName(delivery.student.name)
+      setEmail(delivery.student.email)
       setVerificationToken(delivery.token)
       setVerificationStage('code')
     } catch (error) {
-      setJoinError(error.message || 'Could not verify this roll number.')
+      setJoinError(error.message || 'Could not send the verification code.')
     } finally {
       setVerificationBusy(false)
     }
@@ -409,16 +526,26 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     securityLockRef.current = true
     setSecurityMessage(reason)
     setSecurityEnded(true)
-    void onComplete({
-      id: attemptIdRef.current || crypto.randomUUID(),
-      name,
-      email,
-      completedAt: new Date().toISOString(),
-      status: 'terminated',
-      securityViolation: true,
-      terminationReason: reason,
-      answers: answersRef.current,
-    })
+    // The answers given so far are marked; the student then sees their result (with an "Ended early" banner).
+    Promise.resolve(
+      onComplete({
+        id: attemptIdRef.current || crypto.randomUUID(),
+        name,
+        email,
+        completedAt: new Date().toISOString(),
+        status: 'terminated',
+        securityViolation: true,
+        terminationReason: reason,
+        answers: answersRef.current,
+      }),
+    )
+      .then(saved => {
+        if (saved && !saved.error) {
+          setResult({ ...saved, status: 'terminated', terminationReason: saved.terminationReason || reason })
+          setSubmitted(true)
+        }
+      })
+      .catch(() => {})
   }, [email, joined, name, onComplete, publicMode, submitted])
 
   useEffect(() => {
@@ -501,7 +628,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     )
   }
 
-  if (securityEnded) {
+  if (securityEnded && !(submitted && result)) {
     return (
       <div className="student-wrap">
         <div className="join-card" style={{ textAlign: 'center' }}>
@@ -511,7 +638,8 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
           </div>
           <h1>Assessment ended</h1>
           <p>{securityMessage}</p>
-          <p><strong>This attempt is locked and cannot be reopened.</strong> Contact your instructor if this happened by mistake.</p>
+          <p><strong>This attempt is locked and cannot be reopened.</strong> Your answers so far are being marked…</p>
+          <span className="spinner" style={{ margin: '8px auto' }} />
         </div>
       </div>
     )
@@ -525,6 +653,15 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
         questions={questions}
         exit={exit}
         publicMode={publicMode}
+        quizTitle={quizTitle}
+        onRefresh={
+          publicMode && resultTokenRef.current
+            ? async () => {
+                const fresh = await api.getMyResult(quiz.id, attemptIdRef.current, resultTokenRef.current)
+                setResult(current => ({ ...current, ...fresh }))
+              }
+            : undefined
+        }
       />
     )
   }
@@ -576,7 +713,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
             Live Assessment
           </div>
           <h1>{quizTitle}</h1>
-          <p>Enter your name and school email to begin. Write conceptual answers in your own words — AI evaluates understanding.</p>
+          <p>{publicMode ? 'Enter your roll number to begin. A verification code will be sent to your email.' : 'Enter your name and school email to begin.'}</p>
           {joinError && (
             <div className="notice-banner error" style={{ margin: '18px 0 0' }}>
               <Icon name="alert" size={17} />
@@ -591,13 +728,113 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
 
           {publicMode ? (
             verificationStage === 'roll' ? (
-              <form className="join-form" onSubmit={lookupAndSendCode}>
+              <form className="join-form" onSubmit={sendCode}>
                 <label className="field">
                   <span className="field-label">Roll number</span>
-                  <input className="input" value={rollNumber} onChange={e => setRollNumber(e.target.value)} placeholder="Enter your roll number" required autoComplete="off" />
+                  <input
+                    className="input"
+                    value={rollNumber}
+                    onChange={e => resetLookup(e.target.value)}
+                    onBlur={lookupRoll}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && lookupState !== 'found' && lookupState !== 'new') {
+                        e.preventDefault()
+                        lookupRoll()
+                      }
+                    }}
+                    placeholder="e.g. S25-DPT-300003"
+                    required
+                    autoComplete="off"
+                  />
+                  {lookupState === 'checking' && <small className="join-hint">Checking roll number…</small>}
+                  {lookupState === 'found' && <small className="join-hint ok">Registered student found. Your details are filled in below.</small>}
+                  {lookupState === 'new' && <small className="join-hint">New student: fill in your details. The code will be sent to your email.</small>}
                 </label>
-                <Button type="submit" className="primary lg full" disabled={!rollNumber.trim() || verificationBusy || !questions.length}>
-                  {verificationBusy ? 'Checking student…' : 'Find my student record'}
+
+                {lookupState === 'found' && studentProfile && (
+                  <div className="join-locked">
+                    {[
+                      ['Full name', studentProfile.name],
+                      ['Email (code is sent here)', studentProfile.email],
+                      ['Department', studentProfile.department],
+                      ['Semester', studentProfile.semester],
+                      ['Session', studentProfile.session],
+                      ['Section', studentProfile.section || '—'],
+                    ].map(([label, value]) => (
+                      <label className="field" key={label}>
+                        <span className="field-label">{label} <Icon name="lock" size={11} /></span>
+                        <input className="input" value={value || ''} readOnly disabled />
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                {lookupState === 'new' && (
+                  <div className="join-new">
+                    <label className="field">
+                      <span className="field-label">Full name</span>
+                      <input className="input" value={walkIn.name} onChange={e => setWalkIn({ ...walkIn, name: e.target.value })} placeholder="Your full name" required />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">Email (code is sent here)</span>
+                      <input className="input" type="email" value={walkIn.email} onChange={e => setWalkIn({ ...walkIn, email: e.target.value })} placeholder="you@example.com" required />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">Department</span>
+                      {joinOptions.departments.length ? (
+                        <select className="input" value={walkIn.department} onChange={e => setWalkIn({ ...walkIn, department: e.target.value })} required>
+                          <option value="">Choose department</option>
+                          {joinOptions.departments.map(option => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      ) : (
+                        <input className="input" value={walkIn.department} onChange={e => setWalkIn({ ...walkIn, department: e.target.value })} required />
+                      )}
+                    </label>
+                    <label className="field">
+                      <span className="field-label">Semester</span>
+                      <select className="input" value={walkIn.semester} onChange={e => setWalkIn({ ...walkIn, semester: e.target.value })} required>
+                        <option value="">Choose semester</option>
+                        {(joinOptions.semesters.length ? joinOptions.semesters : ['1', '2', '3', '4', '5', '6', '7', '8']).map(option => (
+                          <option key={option} value={option}>Semester {option}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="field">
+                      <span className="field-label">Session</span>
+                      <div className="join-session">
+                        <select className="input" value={sessionTerm} onChange={e => setSessionPart(e.target.value, sessionYear)} required aria-label="Session term">
+                          <option value="">Fall / Spring</option>
+                          <option value="Fall">Fall</option>
+                          <option value="Spring">Spring</option>
+                        </select>
+                        <select className="input" value={sessionYear} onChange={e => setSessionPart(sessionTerm, e.target.value)} required aria-label="Session year">
+                          <option value="">Year</option>
+                          {SESSION_YEARS.map(year => <option key={year} value={year}>{year}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                    <label className="field">
+                      <span className="field-label">Section (optional)</span>
+                      <input
+                        className="input"
+                        value={walkIn.section}
+                        onChange={e => setWalkIn({ ...walkIn, section: e.target.value.slice(0, 20) })}
+                        placeholder="e.g. A — leave empty if none"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <Button
+                  type="submit"
+                  className="primary lg full"
+                  disabled={!rollNumber.trim() || verificationBusy || lookupState === 'checking' || lookupState === 'error' || !questions.length}
+                >
+                  {verificationBusy
+                    ? 'Sending code…'
+                    : lookupState === 'found' || lookupState === 'new'
+                      ? 'Send verification code'
+                      : 'Continue'}
                   <Icon name="arrowRight" size={16} />
                 </Button>
               </form>
@@ -617,7 +854,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
                   {verificationBusy ? 'Verifying…' : 'Verify & start assessment'}
                   <Icon name="arrowRight" size={16} />
                 </Button>
-                <Button type="button" className="ghost full" onClick={() => { setVerificationStage('roll'); setVerificationCode(''); setJoinError('') }}>
+                <Button type="button" className="ghost full" onClick={() => { setVerificationStage('roll'); setVerificationCode(''); setJoinError(''); resetLookup('') }}>
                   Use a different roll number
                 </Button>
               </form>

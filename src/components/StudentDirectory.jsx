@@ -6,6 +6,97 @@ import { Button } from './Shared'
 import { MultiSelect, SelectionChips } from './MultiSelect'
 
 const PAGE_SIZE = 25
+const SEMESTERS = ['1', '2', '3', '4', '5', '6', '7', '8']
+
+// Pop-up form to correct one student's details.
+function StudentEditor({ student, students, onClose, onSaved }) {
+  const [form, setForm] = useState({
+    rollNumber: String(student.rollNumber || '').toUpperCase(),
+    name: student.name || '',
+    email: student.email || '',
+    department: student.department || '',
+    session: student.session || '',
+    semester: String(student.semester || ''),
+    section: student.section || '',
+  })
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const options = field => [...new Set(students.map(item => String(item[field] || '').trim()).filter(Boolean))].sort()
+  const set = field => event => setForm(current => ({ ...current, [field]: event.target.value }))
+
+  useEffect(() => {
+    const onKey = event => event.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const save = async event => {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      onSaved(await api.updateStudent(student.id, form))
+    } catch (err) {
+      setError(err.message || 'Could not save this student.')
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="sd-modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+      <form className="sd-modal card" onSubmit={save}>
+        <div className="sd-modal-head">
+          <h3>Edit student</h3>
+          <button type="button" className="sd-icon-btn" onClick={onClose} aria-label="Close">
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+        <div className="sd-modal-grid">
+          <label className="field">
+            <span className="field-label">Roll number</span>
+            <input className="input" value={form.rollNumber} onChange={set('rollNumber')} required />
+          </label>
+          <label className="field">
+            <span className="field-label">Name</span>
+            <input className="input" value={form.name} onChange={set('name')} required />
+          </label>
+          <label className="field sd-span">
+            <span className="field-label">Email (quiz codes are sent here)</span>
+            <input className="input" type="email" value={form.email} onChange={set('email')} required />
+          </label>
+          <label className="field sd-span">
+            <span className="field-label">Department</span>
+            <input className="input" list="sd-departments" value={form.department} onChange={set('department')} required />
+            <datalist id="sd-departments">{options('department').map(item => <option key={item} value={item} />)}</datalist>
+          </label>
+          <label className="field">
+            <span className="field-label">Session</span>
+            <input className="input" list="sd-sessions" value={form.session} onChange={set('session')} placeholder="e.g. Fall 2025" required />
+            <datalist id="sd-sessions">{options('session').map(item => <option key={item} value={item} />)}</datalist>
+          </label>
+          <label className="field">
+            <span className="field-label">Semester</span>
+            <select className="input" value={form.semester} onChange={set('semester')} required>
+              <option value="">Choose semester</option>
+              {[...new Set([...SEMESTERS, form.semester].filter(Boolean))].map(item => (
+                <option key={item} value={item}>Semester {item}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field-label">Section (optional)</span>
+            <input className="input" value={form.section} onChange={set('section')} />
+          </label>
+        </div>
+        {error && <p className="sd-modal-error">{error}</p>}
+        <div className="sd-modal-actions">
+          <Button className="secondary" type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
+        </div>
+      </form>
+    </div>
+  )
+}
 
 export function StudentDirectory({ adminUser }) {
   const isDepartmentAdmin = adminUser?.role === 'department'
@@ -20,6 +111,7 @@ export function StudentDirectory({ adminUser }) {
   const [fieldFilters, setFieldFilters] = useState({ department: [], session: [], semester: [], section: [] })
   const [page, setPage] = useState(1)
   const [busyId, setBusyId] = useState('')
+  const [editing, setEditing] = useState(null)
 
   useEffect(() => {
     api
@@ -115,8 +207,35 @@ export function StudentDirectory({ adminUser }) {
     }
   }
 
+  const removeStudent = async student => {
+    if (busyId) return
+    const label = `${student.name} (${String(student.rollNumber || '').toUpperCase()})`
+    if (!window.confirm(`Delete ${label} from the student directory?\n\nTheir past exam results are kept. This cannot be undone.`)) return
+    setBusyId(student.id)
+    setError('')
+    try {
+      await api.deleteStudent(student.id)
+      setStudents(current => current.filter(item => item.id !== student.id))
+    } catch (err) {
+      setError(err.message || 'Could not delete this student.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
   return (
     <section className="card card-padded student-directory">
+      {editing && (
+        <StudentEditor
+          student={editing}
+          students={students}
+          onClose={() => setEditing(null)}
+          onSaved={updated => {
+            setStudents(current => current.map(item => (item.id === updated.id ? updated : item)))
+            setEditing(null)
+          }}
+        />
+      )}
       <div className="settings-card-head">
         <div>
           <h2>Student Directory</h2>
@@ -228,6 +347,7 @@ export function StudentDirectory({ adminUser }) {
                 <th>Sem.</th>
                 <th>Sec.</th>
                 <th>Status</th>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -236,7 +356,9 @@ export function StudentDirectory({ adminUser }) {
                 return (
                   <tr key={student.id} className={active ? '' : 'is-inactive'}>
                     <td className="mono">{String(student.rollNumber || '').toUpperCase()}</td>
-                    <td>{student.name}</td>
+                    <td>
+                      {student.name}
+                    </td>
                     <td>{student.email}</td>
                     <td>{student.department}</td>
                     <td>{student.session}</td>
@@ -252,6 +374,16 @@ export function StudentDirectory({ adminUser }) {
                       >
                         {busyId === student.id ? '…' : active ? 'Active' : 'Inactive'}
                       </button>
+                    </td>
+                    <td>
+                      <div className="sd-row-actions">
+                        <button type="button" className="sd-icon-btn" onClick={() => setEditing(student)} title="Edit student" aria-label={`Edit ${student.name}`}>
+                          <Icon name="edit" size={15} />
+                        </button>
+                        <button type="button" className="sd-icon-btn danger" onClick={() => removeStudent(student)} disabled={busyId === student.id} title="Delete student" aria-label={`Delete ${student.name}`}>
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )
