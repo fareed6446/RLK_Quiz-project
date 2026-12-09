@@ -1,0 +1,64 @@
+# Learning Management engineering handoff
+
+The 8 December 2026 specification supplied product requirements. The current repository and the user's compatibility rules control implementation.
+
+## Discovery checks
+
+### Architecture and frontend
+
+This is one React/Vite single-page app in `src/App.jsx`. The navy RLKG admin shell, quiz pages and public `/join/:id` exam entry are retained. `/learning` is a public library for published, approved lessons and needs no sign-in. Staff Learning Management remains in the existing authenticated workspace navigation. The separate personalized learner portal remains at `/study`.
+
+### Backend and authentication
+
+`server/app.js` serves Express routes. Existing main and department admin bearer sessions remain authoritative for staff. Learning provisions separate password-hashed credentials for directory students and signs learner-only bearer tokens. Department staff need an explicit subject assignment, in addition to existing department scope. Learning routes are isolated under `/api/learning`.
+
+### Database and deployment
+
+`server/store.js` now uses indexed SQLite tables in `server/data/quizora.db`. The first database access imports any existing `server/data/quizora.json` transactionally and leaves the JSON untouched as a backup. Separate legacy and learning tables hold exams, curriculum, content versions, accounts, enrollments, attempts, plans and personal data. Learning source files live under `server/data/learning-sources`, outside the legacy static `/uploads`. Docker already persists `server/data`. Corrupt JSON or SQLite fails closed instead of silently resetting data.
+
+### Gemini and examination workflows
+
+The existing PDF/DOCX/TXT extraction and Gemini adapter are reused. Learning adds source-limited lesson/question/card generation and a source-grounded tutor. Generated output stays draft until reviewed. Existing exam create, launch, key-free public read, attempt-list and end routes are covered by the regression test. Email verification, student claim, submission and result email were inspected but have not been exercised end to end by this suite.
+
+### Baseline
+
+Before changes, `node --test` found zero tests. The build failed because the checked-out dependencies lacked `jspdf`. A locked `pnpm install --frozen-lockfile --ignore-scripts` completed and the build now passes. There are no lint or typecheck scripts in this repository.
+
+## Phase status
+
+- **Foundation (P0 core):** additive store, feature flag, learner sign-in, scoped program/cohort/subject creation, reviewer assignment, individual/cohort enrollment and admin navigation implemented.
+- **Content (P0 core):** authorized upload, background extraction, draft lessons and questions, Gemini generation, review, versioned publish, protected file streaming and reader implemented.
+- **Assessment (P0 core):** approved MCQ/written items, blueprints, diagnostic/practice/review, resume, revisioned autosave, server scoring, manual written review and expiry autosubmit implemented.
+- **Adaptive (P0 core):** recent distinct-question mastery, provisional evidence, parent coverage, reading activity, persisted study tasks/preferences and scoped staff analytics implemented.
+- **Reinforcement (P1 core):** review intervals, approved flashcards, private notes/bookmarks and source-grounded tutor implemented.
+- **Hardening:** incomplete; the gaps below are release blockers for claiming the full specification is done.
+
+## Remaining requirements
+
+- Scanned PDF OCR fallback, automatic hierarchy detection, full factual provenance validation, and durable worker leases across process restarts. Failed extraction and generation jobs have bounded manual retry endpoints, but in-flight jobs cannot resume automatically after a restart. Unreadable material is flagged and publication blocked.
+- Full academic metadata edit/archive, node merge/split, blueprint editing, and source removal. Draft lessons and questions can be edited before approval, and staff can see version history. New versions are copied as drafts for fresh review.
+- Diagnostics distribute questions across root topics when the approved pool allows it. Difficulty-mix selection, strict prerequisite gating, configurable per-item feedback, and automated rubric-based subjective grading remain open. The staff UI provides guarded manual written review.
+- Explicit progress carry-forward maps between versioned node keys, scheduled evidence expiry recomputation, and full study-day/target-date planning. Learners can navigate active bookmarks and export private notes.
+- Cohort comparison and trend charts, comprehensive mobile/keyboard audit, production load test and backup/restore drill. Scoped analytics and CSV export are implemented, but no performance target has been measured.
+
+## Route and access map
+
+Public read-only endpoints are `/api/learning/public/books`, `/public/books/:id/structure`, and `/public/nodes/:id/content`. They return only active published books and approved visible lessons, without source files, answer keys or personal data. Staff endpoints include `/api/learning/programs`, `/cohorts`, `/subjects`, `/reviewers`, `/assignments`, `/students/:id/account`, `/books`, `/books/:id/versions`, `/books/:id/sources`, `/books/:id/nodes`, `/nodes/:id`, `/nodes/:id/resources`, `/resources/:id` and `/resources/:id/review`, `/books/:id/generate`, `/jobs/:id` and `/jobs/:id/retry`, `/books/:id/publish`, `/books/:id/unpublish`, `/books/:id/questions`, `/questions/:id` and `/questions/:id/review`, `/blueprints`, `/practice/pending`, `/enrollments`, `/enrollments/cohort`, `/analytics` and `/analytics/export`, and flashcard review. Learner endpoints include login, books, structure, reader/content, protected source file, blueprint list, practice lifecycle, progress, mastery, study plan/preferences/tasks, revision, flashcards, notes and `/notes/export`, bookmarks and tutor. Legacy `/api/quizzes` routes and `/join/:id` are unchanged.
+
+## Configuration and recovery
+
+Use `pnpm install --frozen-lockfile`, then `node --test` and `node node_modules/vite/bin/vite.js build`. The host pnpm wrapper attempted an interactive dependency purge when running scripts, so direct Node commands were used for the final checks. Configure existing `SECRET_KEY` and optional server-side `GEMINI_API_KEY`/`GEMINI_MODEL`. `LEARNING_ENABLED=true` enables the API. Production Docker defaults this flag to `false` for staging. `DATABASE_PATH` defaults to `server/data/quizora.db`. Before enabling a real cohort, stop the service and back up `server/data/quizora.db`, `server/data/learning-sources`, and `server/uploads` together. Verify the copied database with `PRAGMA integrity_check` and compare table counts. The old `quizora.json` is a pre-migration snapshot only; edits after migration are in SQLite. Setting `LEARNING_ENABLED=false` disables learning access without deleting records. No production deployment or credential rotation was performed.
+
+## Requirement-to-test mapping
+
+| Requirement | Automated evidence | Outstanding check |
+| --- | --- | --- |
+| Legacy exam compatibility | `test/learning.test.js`: create, launch, public key-free read, lookup, verification, claim, submit, result, attempt list, end; legacy arrays unaffected by learning | SMTP delivery of verification and result emails |
+| Permissions | Unenrolled learner, protected source, private notes/cards, revoked reviewer | Broader multi-institution policy if introduced |
+| Content and versioning | Extraction, draft edit/review, publish, new version/history, hidden node, historical result | PDF OCR and remaining editor operations |
+| Gemini jobs | Stubbed provider, invalid evidence filtered, review-only draft | 429/timeout and restart/retry |
+| Practice | Revision conflict, duplicate submit, expiry, scoring | Automated subjective rubric and feedback policy variants |
+| Mastery and plan | 1/1 insufficient, 4/5 proficient, repeat/weighted/expired evidence, parent coverage, task completion/replan, interval advance | Policy and timezone boundary matrix |
+| P1 privacy | Key-free cards before reveal, private notes and export, tutor cohort denial, archived note and bookmark | Broader adversarial tests |
+
+Last local checks: `node --test` passed 5 tests; the Vite build passed with existing bundle-size and ineffective dynamic import warnings. `node server/check-db.js` reported SQLite integrity `ok`, schema version 1, 31 collection tables, and 47 indexes for the local database. `git diff --check` passed with a line-ending notice. No staging load or restore test was run.

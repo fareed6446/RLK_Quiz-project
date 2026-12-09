@@ -1,5 +1,7 @@
 # 🎓 RLKG Exams — Rashid Latif Khan Group assessment system
 
+Learning Management implementation and rollout status: [engineering handoff](docs/learning-handoff.md).
+
 **Create. Learn. Test. Improve.**
 
 RLKG Exams (originally Quizora) is a web-based quiz management platform built with React and Node.js. It helps educators create, manage, and conduct timed quizzes from study materials such as PDF, DOCX, PPT, TXT, and Markdown documents.
@@ -71,7 +73,8 @@ Quizora/
 │
 ├── server/
 │   ├── data/
-│   │   └── quizora.json
+│   │   ├── quizora.db
+│   │   └── quizora.json  (pre-migration backup)
 │   ├── pipeline/
 │   │   └── gemini.js
 │   ├── uploads/
@@ -302,22 +305,26 @@ The Vite development server proxies `/api` requests to the backend on port `3001
 
 ## 💾 Data Storage
 
-In the current development implementation, Quizora stores application data in:
+Quizora stores exam, student, admin, and learning records in indexed SQLite tables at:
 
 ```text
-server/data/quizora.json
+server/data/quizora.db
 ```
 
-This includes development data such as:
+On first access, an existing `server/data/quizora.json` is imported in one SQLite transaction. The JSON file remains untouched as a migration backup. After import, only the `.db` file is authoritative. Set `DATABASE_PATH` to change the SQLite file location; the legacy JSON is read from the same directory during migration.
+
+The database includes:
 
 - Quiz information.
 - Document metadata.
 - Extracted pages and elements.
 - Topic and subtopic maps.
 - Processing job progress.
-- Quiz attempts.
+- Quiz attempts and learning module records.
 
-For production deployment, a proper database and object storage solution should replace local JSON persistence and local file storage.
+The existing `server/data` Docker volume persists the database and learning sources. Back up `quizora.db` together with `server/data/learning-sources` and `server/uploads`; stop the service or use a SQLite-aware backup to obtain a consistent snapshot. The original JSON is only a pre-migration backup.
+
+Run `node server/check-db.js` to check SQLite integrity, schema version, table counts, and indexes.
 
 ---
 

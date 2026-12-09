@@ -12,12 +12,15 @@ import { SettingsView } from './components/SettingsView'
 import { QuizzesView, confirmQuizDelete } from './components/QuizzesView'
 import { AdminsView } from './components/AdminsView'
 import { StudentDirectory } from './components/StudentDirectory'
+import { StaffLearning, StudentLearning } from './components/LearningViews'
+import { PublicLearning } from './components/PublicLearning'
 import { InstitutionsFooter, RlkBrand } from './components/Brand'
 
 // Workspace pages work without a quiz; quiz pages act on the quiz that is currently open.
 const WORKSPACE_ITEMS = [
   { id: 'quizzes', label: 'Quizzes', icon: 'list' },
   { id: 'students', label: 'Students', icon: 'cap' },
+  { id: 'learning', label: 'Learning Management', icon: 'bank' },
   { id: 'admins', label: 'Admins', icon: 'shield', mainOnly: true },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ]
@@ -30,6 +33,8 @@ const QUIZ_ITEMS = [
 ]
 const QUIZ_VIEWS = new Set(QUIZ_ITEMS.map(item => item.id))
 const MOBILE_ITEMS = ['quizzes', 'create', 'live', 'results', 'students', 'settings']
+const onLearningPath = () => /^\/learning\/?$/.test(window.location.pathname)
+const onStudyPath = () => /^\/study\/?$/.test(window.location.pathname)
 
 function getInitials(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -106,7 +111,7 @@ function NavButton({ item, view, setView, badge }) {
   )
 }
 
-function Sidebar({ view, setView, quiz, hasQuiz, attemptsCount, isMain, adminUser, onLogout }) {
+function Sidebar({ view, setView, quiz, hasQuiz, attemptsCount, isMain, adminUser, onLogout, learningEnabled }) {
   const questionTotal = quiz.questions?.length || 0
   const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Untitled quiz')
   const badgeFor = item =>
@@ -119,7 +124,7 @@ function Sidebar({ view, setView, quiz, hasQuiz, attemptsCount, isMain, adminUse
         <RlkBrand dark />
         <div className="rlk-nav">
           <div className="rlk-nav__label">Admin workspace</div>
-          {WORKSPACE_ITEMS.filter(item => !item.mainOnly || isMain).map(item => (
+          {WORKSPACE_ITEMS.filter(item => (!item.mainOnly || isMain) && (item.id !== 'learning' || learningEnabled)).map(item => (
             <NavButton key={item.id} item={item} view={view} setView={setView} />
           ))}
           {hasQuiz && (
@@ -240,8 +245,8 @@ function Topbar({ view, quiz, hasQuiz, preview, endSession, adminUser, onLogout,
 }
 
 // Phones: dark header with the brand and a swipeable menu row (replaces the sidebar).
-function MobileHeader({ view, setView, hasQuiz, isMain, adminUser, onLogout, openSettings }) {
-  const items = [...WORKSPACE_ITEMS.filter(item => !item.mainOnly || isMain), ...(hasQuiz ? QUIZ_ITEMS : [])]
+function MobileHeader({ view, setView, hasQuiz, isMain, adminUser, onLogout, openSettings, learningEnabled }) {
+  const items = [...WORKSPACE_ITEMS.filter(item => (!item.mainOnly || isMain) && (item.id !== 'learning' || learningEnabled)), ...(hasQuiz ? QUIZ_ITEMS : [])]
   return (
     <header className="rlk-mhead">
       <div className="rlk-mhead__row">
@@ -283,6 +288,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true)
   const [hasAdmin, setHasAdmin] = useState(false)
   const [adminUser, setAdminUser] = useState(null)
+  const [learningEnabled, setLearningEnabled] = useState(false)
 
   const publicMatch = window.location.pathname.match(/^\/join\/([^/]+)\/?$/)
   const publicJoin = Boolean(publicMatch)
@@ -310,14 +316,13 @@ export default function App() {
       setAuthLoading(false)
       return
     }
-    api
-      .authStatus()
-      .then(status => {
-        setHasAdmin(Boolean(status.hasAdmin))
-        setAdminUser(status.user || null)
-      })
-      .catch(() => {
-        setAdminUser(null)
+    Promise.allSettled([api.authStatus(), api.health()])
+      .then(([authResult, healthResult]) => {
+        if (authResult.status === 'fulfilled') {
+          setHasAdmin(Boolean(authResult.value.hasAdmin))
+          setAdminUser(authResult.value.user || null)
+        } else setAdminUser(null)
+        setLearningEnabled(healthResult.status === 'fulfilled' && Boolean(healthResult.value.learningEnabled))
       })
       .finally(() => setAuthLoading(false))
   }, [publicJoin])
@@ -528,10 +533,14 @@ export default function App() {
     )
   }
 
+  if (onStudyPath()) return learningEnabled ? <StudentLearning /> : <div className="auth-shell"><div className="card auth-card"><Brand /><h1>Learning is unavailable</h1><p>Please contact your administrator.</p></div></div>
+  if (onLearningPath()) return learningEnabled ? <PublicLearning /> : <div className="auth-shell"><div className="card auth-card"><Brand /><h1>Learning is unavailable</h1><p>Please contact your administrator.</p></div></div>
+
   if (!adminUser) {
     return (
       <AuthView
         hasAdmin={hasAdmin}
+        learningEnabled={learningEnabled}
         onAuthenticated={user => {
           setAdminUser(user)
           setHasAdmin(true)
@@ -564,6 +573,8 @@ export default function App() {
       </div>
       <StudentDirectory adminUser={adminUser} />
     </>
+  ) : view === 'learning' ? (
+    <StaffLearning adminUser={adminUser} />
   ) : view === 'admins' && isMain ? (
     <AdminsView adminUser={adminUser} />
   ) : view === 'settings' || view === 'admins' ? (
@@ -626,6 +637,7 @@ export default function App() {
         isMain={isMain}
         adminUser={adminUser}
         onLogout={handleLogout}
+        learningEnabled={learningEnabled}
       />
       <div className="rlk-mainwrap">
         <Topbar
@@ -646,6 +658,7 @@ export default function App() {
           adminUser={adminUser}
           onLogout={handleLogout}
           openSettings={() => setView('settings')}
+          learningEnabled={learningEnabled}
         />
         <div className="rlk-scroll">
           <img src="/brand/rlk-logo-gold.png" alt="" aria-hidden="true" className="rlk-scroll__watermark" />

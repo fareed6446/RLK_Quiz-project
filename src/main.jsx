@@ -2,6 +2,7 @@ import { Component, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './styles.css'
+import './learning.css'
 import './responsive.css'
 
 class ErrorBoundary extends Component {

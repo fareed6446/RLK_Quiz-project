@@ -49,6 +49,7 @@ import {
 import { sendAttemptResultEmail, sendStudentVerificationEmail } from './email.js'
 import { createGeminiService, evaluateQuizAttempt } from './pipeline/gemini.js'
 import { createDocumentJob, runQuestionPipeline } from './pipeline/processor.js'
+import { createLearningRouter } from './learning.js'
 
 // What a student may see of their attempt. Correct answers, explanations and model answers
 // are released only after the exam session has ended, so they can't be passed to classmates mid-exam.
@@ -341,10 +342,11 @@ export async function createApiApp(env = process.env) {
   app.use((request, response, next) =>
     request.headers['content-type']?.startsWith('application/json') ? jsonParser(request, response, next) : next(),
   )
+  app.use('/api/learning', createLearningRouter({ authService, env, getActiveGemini }))
 
   app.get('/api/health', async (_, response) => {
     const active = await getActiveGemini()
-    response.json({ ok: true, service: 'quizora-api', aiConfigured: active.service.configured, model: active.model })
+    response.json({ ok: true, service: 'quizora-api', aiConfigured: active.service.configured, model: active.model, learningEnabled: env.LEARNING_ENABLED !== 'false' })
   })
 
   // ── Admin Authentication ─────────────────────────────────────────────────

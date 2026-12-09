@@ -6,9 +6,11 @@
 | Docker project | `app` | `quiz` |
 | Local port | `127.0.0.1:8080` | `127.0.0.1:3001` |
 | Address | `https://31-97-44-171.sslip.io` | `https://quiz.31-97-44-171.sslip.io` |
-| Data | Postgres volume | `/root/quiz/server/data/quizora.json` + `/root/quiz/server/uploads/` |
+| Data | Postgres volume | `/root/quiz/server/data/quizora.db` + learning sources + `/root/quiz/server/uploads/` |
 
 Both apps sit behind the same Caddy. No new firewall ports are needed (80/443 are already open).
+
+Before upgrading an installation that still uses `quizora.json`, stop Quizora and back up `server/data` and `server/uploads`. On first startup the new code imports the JSON into `server/data/quizora.db` in a transaction, then keeps the JSON file unchanged as a pre-migration backup. Subsequent writes go only to SQLite. Verify with `docker compose exec quizora node server/check-db.js` before retiring any backup. For later backups, stop the container or use a SQLite-aware backup so the database and WAL are consistent.
 
 Code is deployed from the GitHub branch **`vps-deploy`** of `fareed6446/RLK_Quiz-project`.
 
@@ -89,5 +91,6 @@ docker compose up -d --build
 ```
 docker compose logs -f quizora        # live logs
 docker compose restart quizora        # restart
-ls -lh server/data/quizora.json       # data file size
+ls -lh server/data/quizora.db         # SQLite database size
+docker compose exec quizora node server/check-db.js  # integrity and table counts
 ```

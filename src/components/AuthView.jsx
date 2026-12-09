@@ -5,7 +5,7 @@ import { InstitutionsFooter, RlkBrand } from './Brand'
 
 // Sign-in only. Main admins are created on the server (node server/create-admin.js);
 // department admins are created by a main admin on the Admins page.
-export function AuthView({ hasAdmin, onAuthenticated }) {
+export function AuthView({ hasAdmin, onAuthenticated, learningEnabled = true }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -110,6 +110,7 @@ export function AuthView({ hasAdmin, onAuthenticated }) {
             <p className="rlk-auth__help">
               Forgot your password? <b>Contact IT to reset it.</b>
             </p>
+            {learningEnabled && <p className="rlk-auth__help"><a href="/study">Student study portal</a></p>}
           </div>
         </main>
       </div>

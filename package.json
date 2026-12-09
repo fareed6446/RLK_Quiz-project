@@ -3,9 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22.18.0" },
   "scripts": {
     "dev": "vite",
     "server": "node server/index.js",
+    "test": "node --test",
+    "db:check": "node server/check-db.js",
     "dev:full": "node server/index.js",
     "build": "vite build",
     "preview": "vite preview"

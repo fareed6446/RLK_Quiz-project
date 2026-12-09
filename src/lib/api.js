@@ -1,5 +1,6 @@
 const apiBase = import.meta.env.VITE_API_URL || '/api'
 const TOKEN_KEY = 'quizora:auth_token'
+const LEARNING_TOKEN_KEY = 'quizora:learning_token'
 
 let unauthorizedHandler = null
 
@@ -29,9 +30,9 @@ export function setUnauthorizedHandler(fn) {
 }
 
 async function request(path, options = {}) {
-  const { skipAuth = false, ...fetchOptions } = options
+  const { skipAuth = false, learningAuth = false, ...fetchOptions } = options
   const isFormData = fetchOptions.body instanceof FormData
-  const token = !skipAuth ? getAuthToken() : ''
+  const token = learningAuth ? (localStorage.getItem(LEARNING_TOKEN_KEY) || '') : !skipAuth ? getAuthToken() : ''
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -39,7 +40,8 @@ async function request(path, options = {}) {
   }
 
   const response = await fetch(`${apiBase}${path}`, { ...fetchOptions, headers })
-  if (response.status === 401 && !skipAuth && !path.startsWith('/auth/login')) {
+  if (response.status === 401 && learningAuth) localStorage.removeItem(LEARNING_TOKEN_KEY)
+  if (response.status === 401 && !skipAuth && !learningAuth && !path.startsWith('/auth/login')) {
     clearAuthToken()
     unauthorizedHandler?.()
   }
@@ -47,6 +49,37 @@ async function request(path, options = {}) {
     throw new Error((await response.json().catch(() => ({}))).message || `API request failed (${response.status})`)
   }
   return response.status === 204 ? null : response.json()
+}
+
+export const learningApi = {
+  public: path => request(`/learning/public${path}`, { skipAuth: true }),
+  token: () => localStorage.getItem(LEARNING_TOKEN_KEY) || '',
+  setToken: token => token ? localStorage.setItem(LEARNING_TOKEN_KEY, token) : localStorage.removeItem(LEARNING_TOKEN_KEY),
+  staff: (path, method = 'GET', payload) => request(`/learning${path}`, { method, ...(payload === undefined ? {} : { body: payload instanceof File ? payload : JSON.stringify(payload) }), ...(payload instanceof File ? { headers: { 'Content-Type': 'application/octet-stream' } } : {}) }),
+  student: (path, method = 'GET', payload) => request(`/learning${path}`, { method, learningAuth: true, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) }),
+  login: payload => request('/learning/auth/login', { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
+  file: async (sourceId, student = true) => {
+    const token = student ? localStorage.getItem(LEARNING_TOKEN_KEY) : getAuthToken()
+    const response = await fetch(`${apiBase}/learning/sources/${sourceId}/file`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!response.ok) throw new Error('Could not open source file.')
+    return URL.createObjectURL(await response.blob())
+  },
+  staffDownload: async (path, fileName) => {
+    const response = await fetch(`${apiBase}/learning${path}`, { headers: { Authorization: `Bearer ${getAuthToken()}` } })
+    if (!response.ok) throw new Error('Could not download learning report.')
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url; link.download = fileName; link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
+  studentDownload: async (path, fileName) => {
+    const response = await fetch(`${apiBase}/learning${path}`, { headers: { Authorization: `Bearer ${localStorage.getItem(LEARNING_TOKEN_KEY) || ''}` } })
+    if (!response.ok) throw new Error('Could not download learning notes.')
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url; link.download = fileName; link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
 }
 
 export const api = {

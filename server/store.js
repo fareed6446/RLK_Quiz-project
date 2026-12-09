@@ -1,9 +1,8 @@
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { randomBytes, randomUUID } from 'node:crypto'
 import path from 'node:path'
+import { createSqliteStore } from './sqlite-store.js'
 
-const dataDirectory = path.resolve('server/data')
-const databasePath = path.join(dataDirectory, 'quizora.json')
+const databasePath = path.resolve(process.env.DATABASE_PATH || 'server/data/quizora.db')
 const initial = {
   quizzes: [],
   attempts: [],
@@ -14,64 +13,45 @@ const initial = {
   verificationChallenges: [],
   authSecret: '',
   settings: { geminiApiKey: '', geminiModel: '' },
+  learning: null,
+}
+
+export const emptyLearning = () => ({
+  programs: [], cohorts: [], subjects: [], books: [], versions: [], nodes: [],
+  teachingAssignments: [],
+  sources: [], resources: [], questions: [], blueprints: [], enrollments: [],
+  accounts: [], attempts: [], progress: [], preferences: [], tasks: [],
+  reviews: [], flashcards: [], flashcardProgress: [], notes: [], bookmarks: [],
+  jobs: [], audit: [],
+})
+
+export async function readLearning() {
+  return database.readLearning()
+}
+
+export function updateLearning(fn) {
+  return serializedUpdate(data => {
+    data.learning = { ...emptyLearning(), ...(data.learning || {}) }
+    return fn(data.learning, data)
+  })
 }
 
 let writeChain = Promise.resolve()
-
-async function readDatabase() {
-  await mkdir(dataDirectory, { recursive: true })
-  try {
-    return { ...structuredClone(initial), ...JSON.parse(await readFile(databasePath, 'utf8')) }
-  } catch {
-    return structuredClone(initial)
-  }
-}
-
-async function writeDatabase(data) {
-  await mkdir(dataDirectory, { recursive: true })
-  const payload = JSON.stringify(data, null, 2)
-  const temporary = `${databasePath}.${randomUUID()}.tmp`
-  try {
-    await writeFile(temporary, payload, 'utf8')
-    const delays = [25, 50, 100, 150]
-    for (let attempt = 0; attempt <= delays.length; attempt += 1) {
-      try {
-        await rename(temporary, databasePath)
-        return
-      } catch (error) {
-        const retryable = error?.code === 'EPERM' || error?.code === 'EBUSY' || error?.code === 'EACCES'
-        if (!retryable || attempt === delays.length) {
-          if (retryable) {
-            await writeFile(databasePath, payload, 'utf8')
-            return
-          }
-          throw error
-        }
-        await new Promise(resolve => setTimeout(resolve, delays[attempt]))
-      }
-    }
-  } finally {
-    await unlink(temporary).catch(() => {})
-  }
-}
+const database = createSqliteStore(databasePath, initial, emptyLearning)
+const readDatabase = () => database.read()
 
 function serializedUpdate(fn) {
-  const next = writeChain.then(async () => {
-    const data = await readDatabase()
-    const result = await fn(data)
-    await writeDatabase(data)
-    return result
-  })
+  const next = writeChain.then(() => database.update(fn))
   writeChain = next.catch(() => {})
   return next
 }
 
 export async function listQuizzes() {
-  return (await readDatabase()).quizzes
+  return database.listLegacy('quizzes')
 }
 
 export async function getQuiz(id) {
-  return (await readDatabase()).quizzes.find(quiz => quiz.id === id) || null
+  return database.getLegacy('quizzes', id)
 }
 
 export function saveQuiz(input) {
@@ -159,7 +139,7 @@ export function claimAttempt(quizId, attempt) {
 }
 
 export async function listStudents() {
-  return (await readDatabase()).students || []
+  return database.listLegacy('students')
 }
 
 function cleanStudent(input) {
@@ -358,25 +338,23 @@ export function completeAttempt(quizId, attemptId, patch) {
 }
 
 export async function findAttempt(quizId, attemptId) {
-  return ((await readDatabase()).attempts || []).find(item => item.quizId === quizId && item.id === attemptId) || null
+  const attempt = await database.getLegacy('attempts', attemptId)
+  return attempt?.quizId === quizId ? attempt : null
 }
 
 // Has this roll number or email already started / submitted this quiz?
 export async function hasAttempted(quizId, { rollNumber = '', email = '' }) {
   const roll = String(rollNumber).trim().toLowerCase()
   const mail = String(email).trim().toLowerCase()
-  return ((await readDatabase()).attempts || []).some(
-    item => item.quizId === quizId
-      && ((roll && String(item.rollNumber || '').toLowerCase() === roll) || (mail && String(item.email || '').toLowerCase() === mail)),
-  )
+  return database.hasLegacyAttempt(quizId, roll, mail)
 }
 
 export async function listAllAttempts() {
-  return (await readDatabase()).attempts || []
+  return database.listLegacy('attempts')
 }
 
 export async function listAttempts(quizId) {
-  return (await readDatabase()).attempts.filter(attempt => attempt.quizId === quizId)
+  return database.listLegacy('attempts', 'quiz_id=?', [quizId])
 }
 
 export function updateAttempt(quizId, attemptId, patch) {
@@ -389,11 +367,11 @@ export function updateAttempt(quizId, attemptId, patch) {
 }
 
 export async function getDocument(id) {
-  return (await readDatabase()).documents.find(document => document.id === id) || null
+  return database.getLegacy('documents', id)
 }
 
 export async function listDocuments() {
-  return (await readDatabase()).documents
+  return database.listLegacy('documents')
 }
 
 export function saveDocument(input) {
@@ -407,7 +385,7 @@ export function saveDocument(input) {
 }
 
 export async function getJob(id) {
-  return (await readDatabase()).jobs.find(job => job.id === id) || null
+  return database.getLegacy('jobs', id)
 }
 
 export function saveJob(input) {
@@ -421,16 +399,16 @@ export function saveJob(input) {
 }
 
 export async function listAdmins() {
-  return (await readDatabase()).admins || []
+  return database.listLegacy('admins')
 }
 
 export async function findAdminByEmail(email) {
   const normalized = String(email || '').trim().toLowerCase()
-  return ((await readDatabase()).admins || []).find(a => a.email.toLowerCase() === normalized) || null
+  return (await database.listLegacy('admins', 'email=?', [normalized]))[0] || null
 }
 
 export async function findAdminById(id) {
-  return ((await readDatabase()).admins || []).find(a => a.id === id) || null
+  return database.getLegacy('admins', id)
 }
 
 export function addAdmin({ name, email, passwordHash, salt, role = 'main', scope = null, createdBy = null }) {

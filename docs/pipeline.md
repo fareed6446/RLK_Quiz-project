@@ -37,7 +37,7 @@ Teacher creates quiz
 - `server/pipeline/analyzer.js`: local topic fallback with teacher-review flag.
 - `server/pipeline/gemini.js`: one server-side Gemini adapter for structured topic extraction. The API key never reaches the browser.
 - `server/pipeline/processor.js`: stage transitions, server source persistence, OCR gate, and failure handling.
-- `server/store.js`: development JSON persistence for documents and jobs; source text is stored in `server/data/sources`; replace with PostgreSQL/Prisma/object storage for production.
+- `server/store.js` and `server/sqlite-store.js`: indexed SQLite persistence for documents, jobs, exams, and learning records; source text remains in `server/data/sources`.
 
 ## API contract
 
@@ -49,7 +49,7 @@ Teacher creates quiz
 ## Production hardening sequence
 
 1. Add authentication, teacher/student roles, tenant isolation, and signed join tokens.
-2. Move files to object storage and JSON persistence to PostgreSQL.
+2. If scaling beyond one container, evaluate object storage and a shared database in place of local files and SQLite.
 3. Run processor jobs in Redis-backed workers so OCR and generation survive restarts.
 4. Add server-side OCR (for example, a managed OCR service or a worker with Tesseract) and return source-page citations.
 5. Add question-generation, independent verification, deduplication, export, and audit-log jobs.
