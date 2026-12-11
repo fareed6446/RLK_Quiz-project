@@ -21,6 +21,12 @@ app.use((request, response, next) => {
 })
 
 const server = app.listen(port, () => console.log(`Quizora API listening on http://localhost:${port}`))
+if (process.env.LEARNING_ENABLED !== 'false') {
+  const refresh = () => app.locals.refreshLearningEvidence().catch(error => console.error('Learning evidence refresh failed:', error))
+  refresh()
+  const evidenceTimer = setInterval(refresh, 60 * 60 * 1000)
+  evidenceTimer.unref()
+}
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {

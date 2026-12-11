@@ -342,7 +342,9 @@ export async function createApiApp(env = process.env) {
   app.use((request, response, next) =>
     request.headers['content-type']?.startsWith('application/json') ? jsonParser(request, response, next) : next(),
   )
-  app.use('/api/learning', createLearningRouter({ authService, env, getActiveGemini }))
+  const learningRouter = createLearningRouter({ authService, env, getActiveGemini })
+  app.use('/api/learning', learningRouter)
+  app.locals.refreshLearningEvidence = learningRouter.refreshEvidence
 
   app.get('/api/health', async (_, response) => {
     const active = await getActiveGemini()

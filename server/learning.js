@@ -12,6 +12,24 @@ import { suggestOutline } from './learning-outline.js'
 const id = () => randomUUID()
 const now = () => new Date().toISOString()
 const clean = value => String(value ?? '').trim()
+export const learningLocalDate = (timezone, at = new Date()) => {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at) }
+  catch { throw http(400, 'Invalid timezone.') }
+}
+const learningAddDays = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
+export function scheduleLearningTasks(tasks, preferences, today) {
+  let date = today, capacity = preferences.dailyMinutes
+  const deadline = preferences.targetDate || learningAddDays(today, 365)
+  for (const task of tasks) {
+    task.scheduledDate = null
+    if (task.status !== 'OPEN' || task.estimatedMinutes > preferences.dailyMinutes) continue
+    if (capacity < task.estimatedMinutes) { date = learningAddDays(date, 1); capacity = preferences.dailyMinutes }
+    if (date > deadline) continue
+    task.scheduledDate = date; capacity -= task.estimatedMinutes
+  }
+  for (const task of tasks) task.scheduledToday = task.scheduledDate === today
+  return { unmetMinutes: tasks.filter(task => task.status === 'OPEN' && !task.scheduledToday).reduce((sum, task) => sum + task.estimatedMinutes, 0), unmetByTargetMinutes: tasks.filter(task => task.status === 'OPEN' && !task.scheduledDate).reduce((sum, task) => sum + task.estimatedMinutes, 0) }
+}
 const http = (status, message) => Object.assign(new Error(message), { status })
 const requireText = (value, label, max = 200) => {
   const text = clean(value)
@@ -68,16 +86,20 @@ const descendants = (db, versionId, nodeId) => {
 export function masteryFor(db, studentId, nodeId, { days = 30, minEvidence = 5 } = {}) {
   const since = Date.now() - days * 86400000
   const target = byId(db, 'nodes', nodeId)
-  const tree = target ? descendants(db, target.versionId, nodeId) : []
+  const tree = target ? descendants(db, target.versionId, nodeId).filter(node => visibleNode(db, node)) : []
   const nodeIds = new Set(tree.length ? tree.map(node => node.id) : [nodeId])
+  const carry = (byId(db, 'versions', target?.versionId)?.progressCarryMap || []).filter(row => row.carryMastery && nodeIds.has(row.toNodeId))
+  const carriedQuestions = new Map(carry.map(row => [row.fromNodeId, { toNodeId: row.toNodeId, ids: new Set(db.questions.filter(question => question.nodeId === row.toNodeId && question.status === 'APPROVED').map(question => question.logicalQuestionId)) }]))
   const latest = new Map()
   for (const attempt of list(db, 'attempts')) {
     if (attempt.studentId !== studentId || attempt.status !== 'GRADED' || Date.parse(attempt.submittedAt) < since) continue
     for (const item of attempt.items) {
-      if (!nodeIds.has(item.nodeId)) continue
+      const mapped = carriedQuestions.get(item.nodeId)
+      const evidenceNodeId = nodeIds.has(item.nodeId) ? item.nodeId : mapped?.ids.has(item.logicalQuestionId) ? mapped.toNodeId : null
+      if (!evidenceNodeId) continue
       const key = item.logicalQuestionId
       if (!latest.has(key) || Date.parse(latest.get(key).at) <= Date.parse(attempt.submittedAt)) {
-        latest.set(key, { earned: item.earned || 0, possible: item.points, at: attempt.submittedAt, nodeId: item.nodeId })
+        latest.set(key, { earned: item.earned || 0, possible: item.points, at: attempt.submittedAt, nodeId: evidenceNodeId })
       }
     }
   }
@@ -90,6 +112,25 @@ export function masteryFor(db, studentId, nodeId, { days = 30, minEvidence = 5 }
   const status = !evidence.length ? 'NOT_ASSESSED' : evidence.length < minEvidence || (leaves.length > 0 && coveredLeaves < leaves.length) ? 'INSUFFICIENT' : score < 50 ? 'WEAK' : score < 80 ? 'DEVELOPING' : score < 90 ? 'PROFICIENT' : 'MASTERED'
   return { nodeId, score, evidenceCount: evidence.length, status, earnedPoints: earned, possiblePoints: possible, assessedLeafNodes: coveredLeaves, requiredLeafNodes: leaves.length, calculatedAt: now(), policyVersion: 1 }
 }
+
+const coverageFor = (db, studentId, books) => books.map(book => {
+  const version = byId(db, 'versions', book.activeVersionId)
+  const nodes = db.nodes.filter(node => node.versionId === version.id && visibleNode(db, node))
+  const mastery = new Map(nodes.map(node => [node.id, masteryFor(db, studentId, node.id)]))
+  const read = new Set(db.progress.filter(row => row.studentId === studentId && row.readAt).map(row => row.nodeId))
+  const summary = members => ({ requiredNodes: members.length, readNodes: members.filter(node => read.has(node.id)).length, assessedNodes: members.filter(node => mastery.get(node.id).evidenceCount > 0).length, adequateEvidenceNodes: members.filter(node => !['NOT_ASSESSED', 'INSUFFICIENT'].includes(mastery.get(node.id).status)).length, weakNodes: members.filter(node => mastery.get(node.id).status === 'WEAK').length, coveragePercent: members.length ? Math.round(100 * members.filter(node => read.has(node.id)).length / members.length) : 0 })
+  const weekOf = node => {
+    let root = node
+    while (root.parentId) {
+      const parent = byId(db, 'nodes', root.parentId)
+      if (!parent) break
+      root = parent
+    }
+    return root.weekNumber ?? null
+  }
+  const weeks = weeksFor(version).map(week => ({ number: week.number, title: week.title, ...summary(nodes.filter(node => weekOf(node) === week.number)) }))
+  return { bookId: book.id, title: book.title, versionId: version.id, ...summary(nodes), weeks }
+})
 
 function signStudent(studentId, secret, tokenVersion) {
   const body = Buffer.from(JSON.stringify({ sub: studentId, role: 'learner', tv: tokenVersion, exp: Date.now() + 7 * 86400000 })).toString('base64url')
@@ -471,6 +512,13 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     checkBook(db, request, book)
     response.json(db.versions.filter(version => version.bookId === book.id).sort((a, b) => b.number - a.number))
   })
+  router.get('/books/:bookId/versions/:versionId/structure', staff, async (request, response) => {
+    const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
+    checkBook(db, request, book)
+    const version = byId(db, 'versions', request.params.versionId)
+    if (!version || version.bookId !== book.id) throw http(404, 'Version not found.')
+    response.json({ version, nodes: db.nodes.filter(node => node.versionId === version.id).sort((a, b) => a.sortOrder - b.sortOrder) })
+  })
   router.post('/books/:bookId/versions', staff, async (request, response) => {
     const version = await updateLearning(db => {
       const book = byId(db, 'books', request.params.bookId)
@@ -492,6 +540,33 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       book.draftVersionId = next.id; audit(db, request, 'VERSION_CREATED', next.id); return next
     })
     response.status(201).json(version)
+  })
+  router.put('/books/:bookId/versions/:versionId/progress-map', staff, async (request, response) => {
+    const version = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const draft = byId(db, 'versions', request.params.versionId)
+      if (!draft || draft.id !== book.draftVersionId) throw http(404, 'Draft version not found.')
+      requireRevision(draft, request.body)
+      const previous = db.versions.filter(row => row.bookId === book.id && row.number < draft.number).sort((a, b) => b.number - a.number)[0]
+      if (!previous) throw http(409, 'There is no earlier version to map.')
+      const input = request.body?.mappings
+      if (!Array.isArray(input)) throw http(400, 'Provide a list of progress mappings.')
+      const from = new Set(), to = new Set()
+      const mappings = input.map(row => {
+        if (!row || typeof row !== 'object') throw http(400, 'Each progress mapping needs two topics and carry choices.')
+        const oldNode = byId(db, 'nodes', row.fromNodeId), newNode = byId(db, 'nodes', row.toNodeId)
+        if (oldNode?.versionId !== previous.id || newNode?.versionId !== draft.id || !visibleNode(db, newNode)) throw http(400, 'Mapping nodes must belong to adjacent book versions.')
+        if (from.has(oldNode.id) || to.has(newNode.id)) throw http(400, 'Each topic can have only one progress mapping.')
+        if (typeof row.carryRead !== 'boolean' || typeof row.carryMastery !== 'boolean') throw http(400, 'Choose whether to carry reading and mastery.')
+        from.add(oldNode.id); to.add(newNode.id)
+        return { fromNodeId: oldNode.id, toNodeId: newNode.id, carryRead: row.carryRead, carryMastery: row.carryMastery }
+      })
+      draft.progressCarryMap = mappings; draft.revision++; draft.updatedAt = now()
+      audit(db, request, 'PROGRESS_MAP_APPROVED', draft.id)
+      return draft
+    })
+    response.json(version)
   })
   router.post('/books/:bookId/nodes', staff, async (request, response) => {
     const row = await updateLearning(db => {
@@ -1033,6 +1108,18 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       }
       nodes.forEach(walk)
       const previous = byId(db, 'versions', book.activeVersionId)
+      if (version.progressCarryMap?.length) {
+        if (!previous) throw http(409, 'Progress mapping requires a published previous version.')
+        for (const mapping of version.progressCarryMap) {
+          const oldNode = byId(db, 'nodes', mapping.fromNodeId), newNode = byId(db, 'nodes', mapping.toNodeId)
+          if (oldNode?.versionId !== previous.id || newNode?.versionId !== version.id || !nodes.some(node => node.id === newNode.id)) throw http(409, 'Review progress mappings before publication.')
+          if (!mapping.carryRead) continue
+          for (const old of db.progress.filter(row => row.nodeId === oldNode.id && row.readAt)) {
+            if (db.progress.some(row => row.studentId === old.studentId && row.nodeId === newNode.id)) continue
+            db.progress.push({ id: id(), studentId: old.studentId, nodeId: newNode.id, versionId: version.id, readAt: old.readAt, activeSeconds: 0, lastPage: 1, eventIds: [], carriedFrom: old.id, createdAt: now(), updatedAt: now() })
+          }
+        }
+      }
       if (previous) previous.status = 'ARCHIVED'
       version.status = 'PUBLISHED'; version.publishedAt = now(); version.publishedBy = request.learningActor.admin.id
       book.activeVersionId = version.id; book.draftVersionId = null; book.updatedAt = now()
@@ -1397,14 +1484,11 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const read = db.progress.filter(row => row.studentId === studentId && row.readAt && nodes.some(node => node.id === row.nodeId))
     const graded = db.attempts.filter(row => row.studentId === studentId && row.status === 'GRADED')
     const mastery = nodes.map(node => masteryFor(db, studentId, node.id))
-    response.json({ requiredNodes: nodes.length, readNodes: read.length, assessedNodes: mastery.filter(row => row.evidenceCount > 0).length, adequateEvidenceNodes: mastery.filter(row => !['NOT_ASSESSED', 'INSUFFICIENT'].includes(row.status)).length, weakNodes: mastery.filter(row => row.status === 'WEAK').length, activeSeconds: db.progress.filter(row => row.studentId === studentId).reduce((sum, row) => sum + row.activeSeconds, 0), gradedAttempts: graded.length, latestScore: graded.at(-1)?.score ?? null, mastery })
+    response.json({ requiredNodes: nodes.length, readNodes: read.length, assessedNodes: mastery.filter(row => row.evidenceCount > 0).length, adequateEvidenceNodes: mastery.filter(row => !['NOT_ASSESSED', 'INSUFFICIENT'].includes(row.status)).length, weakNodes: mastery.filter(row => row.status === 'WEAK').length, coveragePercent: nodes.length ? Math.round(100 * read.length / nodes.length) : 0, books: coverageFor(db, studentId, activeBooks), activeSeconds: db.progress.filter(row => row.studentId === studentId).reduce((sum, row) => sum + row.activeSeconds, 0), gradedAttempts: graded.length, latestScore: graded.at(-1)?.score ?? null, mastery })
   })
-  const localDate = (timezone, at = new Date()) => {
-    try { return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at) }
-    catch { throw http(400, 'Invalid timezone.') }
-  }
+  const localDate = learningLocalDate
   const getPreferences = (db, studentId) => db.preferences.find(row => row.studentId === studentId) || { studentId, dailyMinutes: 45, timezone: 'Asia/Karachi', targetDate: null }
-  const addDays = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
+  const addDays = learningAddDays
   const advanceReview = (db, attempt) => {
     if (attempt.status !== 'GRADED') return
     const today = localDate(getPreferences(db, attempt.studentId).timezone)
@@ -1436,11 +1520,10 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const blocker = blockingKeys.has(node.nodeKey) && !['PROFICIENT', 'MASTERED'].includes(mastery.status)
       const priority = blocker ? 0 : due ? 1 : mastery.status === 'WEAK' ? 2 : mastery.status === 'NOT_ASSESSED' ? 3 : mastery.status === 'INSUFFICIENT' ? 4 : mastery.status === 'DEVELOPING' ? 5 : 6
       const taskId = `${studentId}:${node.id}:${type}`, previous = db.tasks.find(row => row.id === taskId)
-      return { id: taskId, studentId, nodeId: node.id, bookId: byId(db, 'versions', node.versionId)?.bookId, title: node.title, type, priority, estimatedMinutes: type === 'READ' ? node.estimatedMinutes : 10, reason: blocker ? 'Required by a later topic' : due ? `Review due ${review.dueDate}` : mastery.status === 'NOT_ASSESSED' ? 'No assessment evidence yet' : mastery.status === 'INSUFFICIENT' ? 'More distinct questions needed' : `${mastery.status.toLowerCase().replace('_', ' ')} topic`, dueDate: review?.dueDate || null, score: mastery.score, status: previous?.status === 'COMPLETED' ? 'COMPLETED' : previous?.snoozedUntil > today ? 'SNOOZED' : 'OPEN', completedAt: previous?.completedAt || null, snoozedUntil: previous?.snoozedUntil || null }
+      const evidenceChanged = previous && (previous.masteryStatus !== mastery.status || previous.evidenceCount !== mastery.evidenceCount)
+      return { id: taskId, studentId, nodeId: node.id, bookId: byId(db, 'versions', node.versionId)?.bookId, title: node.title, type, priority, estimatedMinutes: type === 'READ' ? node.estimatedMinutes : 10, reason: blocker ? 'Required by a later topic' : due ? `Review due ${review.dueDate}` : mastery.status === 'NOT_ASSESSED' ? 'No assessment evidence yet' : mastery.status === 'INSUFFICIENT' ? 'More distinct questions needed' : `${mastery.status.toLowerCase().replace('_', ' ')} topic`, dueDate: review?.dueDate || null, score: mastery.score, masteryStatus: mastery.status, evidenceCount: mastery.evidenceCount, status: previous?.status === 'COMPLETED' && !evidenceChanged ? 'COMPLETED' : previous?.snoozedUntil > today ? 'SNOOZED' : 'OPEN', completedAt: evidenceChanged ? null : previous?.completedAt || null, snoozedUntil: previous?.snoozedUntil || null }
     }).sort((a, b) => a.priority - b.priority || String(a.dueDate || '').localeCompare(String(b.dueDate || '')) || (a.score ?? -1) - (b.score ?? -1) || a.title.localeCompare(b.title))
-    let remaining = preferences.dailyMinutes
-    for (const task of tasks) { task.scheduledToday = task.status === 'OPEN' && remaining >= task.estimatedMinutes; if (task.scheduledToday) remaining -= task.estimatedMinutes }
-    return { preferences, today, tasks, unmetMinutes: tasks.filter(task => task.status === 'OPEN' && !task.scheduledToday).reduce((sum, task) => sum + task.estimatedMinutes, 0) }
+    return { preferences, today, tasks, ...scheduleLearningTasks(tasks, preferences, today) }
   }
   const syncPlan = (db, studentId) => {
     const plan = makePlan(db, studentId)
@@ -1451,6 +1534,11 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     }
     return plan
   }
+  router.refreshEvidence = async () => updateLearning(db => {
+    const students = new Set(db.enrollments.filter(row => row.active).map(row => row.studentId))
+    for (const studentId of students) syncPlan(db, studentId)
+    return { refreshedStudents: students.size, refreshedAt: now() }
+  })
   router.get('/study-plan', learner, async (request, response) => response.json(await updateLearning(db => syncPlan(db, request.learningActor.student.id))))
   router.patch('/study-plan/preferences', learner, async (request, response) => {
     const result = await updateLearning(db => {
@@ -1460,7 +1548,8 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const timezone = requireText(request.body?.timezone, 'Timezone', 80)
       localDate(timezone)
       const targetDate = request.body?.targetDate || null
-      if (targetDate && !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) throw http(400, 'Target date must be YYYY-MM-DD.')
+      const today = localDate(timezone)
+      if (targetDate && (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || Number.isNaN(Date.parse(`${targetDate}T12:00:00Z`)) || new Date(`${targetDate}T12:00:00Z`).toISOString().slice(0, 10) !== targetDate || targetDate < today || targetDate > addDays(today, 730))) throw http(400, 'Target date must be within the next two years in your timezone.')
       const old = db.preferences.find(row => row.studentId === studentId)
       const row = { studentId, dailyMinutes, timezone, targetDate, updatedAt: now() }
       if (old) Object.assign(old, row); else db.preferences.push(row)
@@ -1514,7 +1603,8 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const pending = db.attempts.filter(row => row.studentId === student.id && bookIds.has(row.bookId) && row.status === 'REVIEW_REQUIRED')
       const recent = graded.filter(row => Date.parse(row.submittedAt) >= Date.now() - 30 * 86400000)
       const possible = recent.reduce((sum, row) => sum + row.possiblePoints, 0)
-      return { student: publicAccount(student), enrolledBooks: enrollments.length, requiredNodes: nodes.length, readNodes: db.progress.filter(row => row.studentId === student.id && row.readAt && nodes.some(node => node.id === row.nodeId)).length, assessedNodes: mastery.filter(row => row.evidenceCount > 0).length, weakNodes: mastery.filter(row => row.status === 'WEAK').length, gradedAttempts: graded.length, pendingGrades: pending.length, latestScore: graded.at(-1)?.score ?? null, recentAccuracy: possible ? 100 * recent.reduce((sum, row) => sum + row.earnedPoints, 0) / possible : null, recentAttemptCount: recent.length }
+      const readNodes = db.progress.filter(row => row.studentId === student.id && row.readAt && nodes.some(node => node.id === row.nodeId)).length
+      return { student: publicAccount(student), enrolledBooks: enrollments.length, requiredNodes: nodes.length, readNodes, coveragePercent: nodes.length ? Math.round(100 * readNodes / nodes.length) : 0, books: coverageFor(db, student.id, [...bookIds].map(id => byId(db, 'books', id)).filter(book => published(db, book))), assessedNodes: mastery.filter(row => row.evidenceCount > 0).length, adequateEvidenceNodes: mastery.filter(row => !['NOT_ASSESSED', 'INSUFFICIENT'].includes(row.status)).length, weakNodes: mastery.filter(row => row.status === 'WEAK').length, gradedAttempts: graded.length, pendingGrades: pending.length, latestScore: graded.at(-1)?.score ?? null, recentAccuracy: possible ? 100 * recent.reduce((sum, row) => sum + row.earnedPoints, 0) / possible : null, recentAttemptCount: recent.length }
     })
   }
   router.get('/analytics', staff, async (request, response) => {
@@ -1528,8 +1618,8 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const safe = /^[=+@-]/.test(text) ? `'${text}` : text
       return `"${safe.replace(/"/g, '""')}"`
     }
-    const columns = ['Student', 'Roll number', 'Enrolled books', 'Read nodes', 'Required nodes', 'Assessed nodes', 'Weak nodes', 'Graded attempts', 'Pending grades', 'Recent accuracy %', 'Recent attempt count']
-    const lines = [columns.map(csv).join(','), ...rows.map(row => [row.student.name, row.student.rollNumber, row.enrolledBooks, row.readNodes, row.requiredNodes, row.assessedNodes, row.weakNodes, row.gradedAttempts, row.pendingGrades, row.recentAccuracy ?? '', row.recentAttemptCount].map(csv).join(','))]
+    const columns = ['Student', 'Roll number', 'Enrolled books', 'Read nodes', 'Required nodes', 'Coverage %', 'Assessed nodes', 'Adequate evidence nodes', 'Weak nodes', 'Graded attempts', 'Pending grades', 'Recent accuracy %', 'Recent attempt count']
+    const lines = [columns.map(csv).join(','), ...rows.map(row => [row.student.name, row.student.rollNumber, row.enrolledBooks, row.readNodes, row.requiredNodes, row.coveragePercent, row.assessedNodes, row.adequateEvidenceNodes, row.weakNodes, row.gradedAttempts, row.pendingGrades, row.recentAccuracy ?? '', row.recentAttemptCount].map(csv).join(','))]
     response.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="learning-analytics.csv"', 'Cache-Control': 'private, no-store' })
     response.send(`\uFEFF${lines.join('\r\n')}\r\n`)
   })
