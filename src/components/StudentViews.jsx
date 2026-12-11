@@ -28,7 +28,7 @@ function ExitScreen() {
   )
 }
 
-export function StudentResult({ result, name, questions, exit, publicMode, onRefresh, quizTitle }) {
+export function StudentResult({ result, name, questions, exit, publicMode, onRefresh, quizTitle, onLeave }) {
   const [exited, setExited] = useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -36,6 +36,19 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
   // Live exams hide the answer key until the session ends (the server decides).
   const released = result.answersReleased !== false
   const marksById = new Map((result.questionMarks || []).map(item => [item.id, item]))
+  // Subjective answers still waiting in the marking queue: MCQ marks are final, the rest arrives shortly.
+  const pending = result.gradingStatus === 'pending'
+
+  // Keeps checking every 10 s until marking is done (the ref keeps the timer stable across re-renders).
+  const refreshRef = useRef(onRefresh)
+  refreshRef.current = onRefresh
+  useEffect(() => {
+    if (!pending) return undefined
+    const timer = window.setInterval(() => {
+      refreshRef.current?.().catch(() => {})
+    }, 10000)
+    return () => window.clearInterval(timer)
+  }, [pending])
 
   const downloadPdf = async () => {
     if (pdfBusy) return
@@ -72,6 +85,7 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
   // Browsers only let a page close a tab it opened itself, so if closing is refused
   // the quiz is cleared from the screen and the student is told to close the tab.
   const exitQuiz = () => {
+    onLeave?.()
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
     window.close()
     window.setTimeout(() => {
@@ -126,7 +140,7 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
       ? Math.round(writtenRows.reduce((s, r) => s + (r.similarity ?? 0), 0) / writtenRows.length)
       : null)
 
-  const score = result.score ?? 0
+  const score = pending ? 0 : result.score ?? 0
   const scoreColor = score >= 70 ? '#059669' : score >= 50 ? '#d97706' : '#dc2626'
   const grade =
     score >= 90 ? 'Excellent' : score >= 70 ? 'Proficient' : score >= 50 ? 'Developing' : 'Needs review'
@@ -163,8 +177,17 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
               />
             </svg>
             <div className="ring-label">
-              <b style={{ color: scoreColor }}>{score}%</b>
-              <span>{grade}</span>
+              {pending ? (
+                <>
+                  <b style={{ color: 'var(--rlk-gold-deep)', fontSize: 18 }}>Marking</b>
+                  <span>in progress</span>
+                </>
+              ) : (
+                <>
+                  <b style={{ color: scoreColor }}>{score}%</b>
+                  <span>{grade}</span>
+                </>
+              )}
             </div>
           </div>
 
@@ -184,20 +207,30 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
                   <span>Concept match</span>
                 </div>
               )}
-              {result.totalMarks > 0 && (
+              {result.totalMarks > 0 && !pending && (
                 <div>
                   <b>{result.earnedMarks}/{result.totalMarks}</b>
                   <span>Marks earned</span>
                 </div>
               )}
               <div>
-                <b>{score}%</b>
+                <b>{pending ? '…' : `${score}%`}</b>
                 <span>Final score</span>
               </div>
             </div>
           </div>
         </div>
 
+        {pending && (
+          <div className="notice-banner" style={{ marginBottom: 14 }}>
+            <span className="spinner" style={{ width: 16, height: 16 }} />
+            <span>
+              <b>Your answers are saved.</b> Many students submitted at the same time, so your subjective answers are still being
+              marked. This page updates by itself, and your full result with the PDF will also be emailed to you. You can safely close
+              this page.
+            </span>
+          </div>
+        )}
         {result.status === 'terminated' && (
           <div className="notice-banner error" style={{ marginBottom: 14 }}>
             <Icon name="stop" size={16} />
@@ -208,10 +241,12 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
           </div>
         )}
         <div className="result-actions">
-          <Button className="gold" onClick={downloadPdf} disabled={pdfBusy}>
-            <Icon name="download" size={15} />
-            {pdfBusy ? 'Preparing PDF…' : 'Download result (PDF)'}
-          </Button>
+          {!pending && (
+            <Button className="gold" onClick={downloadPdf} disabled={pdfBusy}>
+              <Icon name="download" size={15} />
+              {pdfBusy ? 'Preparing PDF…' : 'Download result (PDF)'}
+            </Button>
+          )}
           {!released && onRefresh && (
             <Button className="secondary" onClick={checkAnswers} disabled={refreshing}>
               {refreshing ? 'Checking…' : 'Check for correct answers'}
@@ -222,7 +257,7 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
         {!released && (
           <div className="notice-banner warning" style={{ marginBottom: 16 }}>
             <Icon name="clock" size={16} />
-            <span>Correct answers and model answers will be shown after the exam session ends. Your marks below are final.</span>
+            <span>Correct answers and model answers will be shown after the exam session ends. {pending ? 'Your MCQ marks below are final.' : 'Your marks below are final.'}</span>
           </div>
         )}
 
@@ -340,6 +375,41 @@ export function StudentResult({ result, name, questions, exit, publicMode, onRef
   )
 }
 
+// The running exam is remembered in this browser tab (sessionStorage), so a reload continues it.
+// A new tab or another device continues it after the student verifies their email code again.
+const examKey = quizId => `rlkg-exam-${quizId}`
+function readStoredExam(quizId) {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(examKey(quizId)) || 'null')
+  } catch {
+    return null
+  }
+}
+function storeExam(quizId, value) {
+  try {
+    if (value) window.sessionStorage.setItem(examKey(quizId), JSON.stringify(value))
+    else window.sessionStorage.removeItem(examKey(quizId))
+  } catch {
+    // storage blocked (private mode): resume by email code still works
+  }
+}
+
+// Applies this student's question order and option order (both decided by the server).
+function orderQuestions(sourceQuestions, questionOrder, optionOrder = {}) {
+  if (!Array.isArray(questionOrder) || !questionOrder.length) return sourceQuestions
+  const byId = new Map(sourceQuestions.map(question => [question.id, question]))
+  return questionOrder
+    .map(id => byId.get(id))
+    .filter(Boolean)
+    .map(question => {
+      const order = optionOrder?.[question.id]
+      if (question.type !== 'mcq' || !Array.isArray(order) || order.length !== (question.options || []).length) return question
+      return { ...question, options: order.map(index => question.options[index]) }
+    })
+}
+
+const formatClock = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+
 export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError }) {
   const sourceQuestions = quiz.questions?.length ? quiz.questions : buildQuizQuestions(quiz)
   const [orderedQuestions, setOrderedQuestions] = useState(sourceQuestions)
@@ -374,7 +444,22 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
   const [secondsLeft, setSecondsLeft] = useState(() => getQuestionMinutes(quiz, questions[0]) * 60)
 
   const answersRef = useRef(answers)
-  const timeoutLockRef = useRef(false)
+  const questionsRef = useRef(questions)
+  questionsRef.current = questions
+  // Timer: each question has an absolute deadline; the clock shows deadline - now.
+  const indexRef = useRef(0)
+  const deadlineRef = useRef(0)
+  const timedOutRef = useRef(-1)
+  const goToNextRef = useRef(() => {})
+  const unloadingRef = useRef(false)
+  // Reload resume: 'none' | 'checking' | 'ready'
+  const [resumeState, setResumeState] = useState(() => (publicMode && readStoredExam(quiz.id) ? 'checking' : 'none'))
+  const [resumeInfo, setResumeInfo] = useState(null)
+  const pendingResumeRef = useRef(null)
+  // Verification code countdown / resend
+  const [codeExpiresAt, setCodeExpiresAt] = useState(0)
+  const [codeSentAt, setCodeSentAt] = useState(0)
+  const [clockNow, setClockNow] = useState(() => Date.now())
   const attemptIdRef = useRef('')
   const resultTokenRef = useRef('')
   const securityLockRef = useRef(false)
@@ -382,27 +467,41 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
   const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Live Quiz')
   const totalMinutes = getQuizTotalMinutes(quiz, questions)
 
-  const startClaimedQuiz = async token => {
-    const claimed = onStart
-      ? await onStart({ verificationToken: token, startedAt: new Date().toISOString() })
-      : { id: crypto.randomUUID() }
-    attemptIdRef.current = claimed.id
-    resultTokenRef.current = claimed.resultToken || ''
-    if (Array.isArray(claimed.questionOrder) && claimed.questionOrder.length) {
-      const byId = new Map(sourceQuestions.map(question => [question.id, question]))
-      const optionOrder = claimed.optionOrder || {}
-      setOrderedQuestions(
-        claimed.questionOrder
-          .map(id => byId.get(id))
-          .filter(Boolean)
-          .map(question => {
-            const order = optionOrder[question.id]
-            if (question.type !== 'mcq' || !Array.isArray(order) || order.length !== (question.options || []).length) return question
-            return { ...question, options: order.map(index => question.options[index]) }
-          }),
-      )
+  // Shows question `nextIndex` with `remainingSeconds` on its clock (full time when not given).
+  const startQuestion = (nextIndex, remainingSeconds = null) => {
+    const question = questionsRef.current[nextIndex]
+    const seconds = remainingSeconds != null ? Math.max(0, Math.round(remainingSeconds)) : Math.round(getQuestionMinutes(quiz, question) * 60)
+    indexRef.current = nextIndex
+    deadlineRef.current = Date.now() + seconds * 1000
+    setSecondsLeft(seconds)
+    setIndex(nextIndex)
+  }
+
+  const rememberExam = () => {
+    if (publicMode && attemptIdRef.current && resultTokenRef.current) {
+      storeExam(quiz.id, { attemptId: attemptIdRef.current, token: resultTokenRef.current, answers: answersRef.current })
     }
+  }
+
+  // Puts the student into the exam (new start or resumed).
+  const enterExam = (claimed, { startIndex = 0, remainingSeconds = null, savedAnswers = {} } = {}) => {
+    attemptIdRef.current = claimed.id
+    if (claimed.resultToken) resultTokenRef.current = claimed.resultToken
+    const ordered = orderQuestions(sourceQuestions, claimed.questionOrder, claimed.optionOrder)
+    questionsRef.current = ordered
+    setOrderedQuestions(ordered)
+    const merged = { ...(claimed.answers || {}), ...savedAnswers }
+    answersRef.current = merged
+    setAnswers(merged)
+    if (claimed.name) setName(claimed.name)
+    if (claimed.email) setEmail(claimed.email)
+    rememberExam()
+    timedOutRef.current = -1
+    startQuestion(Math.min(startIndex, Math.max(0, ordered.length - 1)), remainingSeconds)
     setJoined(true)
+  }
+
+  const enterFullscreen = async () => {
     if (publicMode && document.fullscreenEnabled && document.documentElement.requestFullscreen) {
       try {
         await document.documentElement.requestFullscreen()
@@ -411,6 +510,85 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
         fullscreenEnforcedRef.current = false
       }
     }
+  }
+
+  const showFinishedResult = (finishedResult, token) => {
+    if (token) resultTokenRef.current = token
+    attemptIdRef.current = finishedResult.id || attemptIdRef.current
+    if (finishedResult.name) setName(finishedResult.name)
+    if (Array.isArray(finishedResult.questionOrder) && finishedResult.questionOrder.length) {
+      setOrderedQuestions(orderQuestions(sourceQuestions, finishedResult.questionOrder, finishedResult.optionOrder))
+    }
+    rememberExam()
+    setResult(finishedResult)
+    setSubmitted(true)
+  }
+
+  const startClaimedQuiz = async token => {
+    const claimed = onStart
+      ? await onStart({ verificationToken: token, startedAt: new Date().toISOString() })
+      : { id: crypto.randomUUID() }
+    if (claimed.finished) {
+      // Their time had already run out: show the (now marked) result.
+      showFinishedResult(claimed.result, claimed.resultToken)
+      return
+    }
+    if (claimed.resumed) {
+      setResumeInfo({ index: claimed.index, total: (claimed.questionOrder || []).length, reloadsLeft: claimed.reloadsLeft, viaCode: true })
+    }
+    enterExam(claimed, {
+      startIndex: claimed.resumed ? claimed.index : 0,
+      remainingSeconds: claimed.resumed ? claimed.remainingSeconds : null,
+    })
+    await enterFullscreen()
+  }
+
+  // After a reload: ask the server where this exam stands (the clock kept running on the server).
+  useEffect(() => {
+    if (resumeState !== 'checking') return
+    const stored = readStoredExam(quiz.id)
+    if (!stored?.attemptId || !stored?.token) {
+      setResumeState('none')
+      return
+    }
+    api
+      .resumeAttempt(quiz.id, stored.attemptId, stored.token)
+      .then(response => {
+        resultTokenRef.current = stored.token
+        attemptIdRef.current = stored.attemptId
+        if (response.finished) {
+          showFinishedResult(response.result, stored.token)
+          setResumeState('none')
+          return
+        }
+        pendingResumeRef.current = {
+          response,
+          savedAnswers: stored.answers || {},
+          deadlineAt: Date.now() + response.remainingSeconds * 1000,
+        }
+        setResumeInfo({ index: response.index, total: response.attempt.questionOrder.length, reloadsLeft: response.reloadsLeft })
+        setResumeState('ready')
+      })
+      .catch(error => {
+        // Not found / wrong token: forget it and show the normal join page. Network error: let them retry by reloading.
+        if (error?.status === 404) storeExam(quiz.id, null)
+        setJoinError(error?.status === 404 ? '' : 'Could not restore your exam. Check your connection and reload the page.')
+        setResumeState('none')
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const continueResumedExam = async () => {
+    const pending = pendingResumeRef.current
+    if (!pending) return
+    pendingResumeRef.current = null
+    setResumeState('none')
+    enterExam(pending.response.attempt, {
+      startIndex: pending.response.index,
+      remainingSeconds: Math.max(0, (pending.deadlineAt - Date.now()) / 1000),
+      savedAnswers: pending.savedAnswers,
+    })
+    await enterFullscreen()
   }
 
   const resetLookup = value => {
@@ -447,7 +625,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
   }
 
   const sendCode = async event => {
-    event.preventDefault()
+    event?.preventDefault()
     if (verificationBusy) return
     if (lookupState !== 'found' && lookupState !== 'new') {
       await lookupRoll()
@@ -462,6 +640,10 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
       setName(delivery.student.name)
       setEmail(delivery.student.email)
       setVerificationToken(delivery.token)
+      setVerificationCode('')
+      setCodeSentAt(Date.now())
+      setCodeExpiresAt(Date.now() + (Number(delivery.expiresInSeconds) || 600) * 1000)
+      setClockNow(Date.now())
       setVerificationStage('code')
     } catch (error) {
       setJoinError(error.message || 'Could not send the verification code.')
@@ -495,6 +677,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     setAnswers(items => {
       const next = { ...items, [current.id]: value }
       answersRef.current = next
+      rememberExam()
       return next
     })
   }
@@ -505,6 +688,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     setSubmitError('')
     const attempt = {
       id: attemptIdRef.current || crypto.randomUUID(),
+      token: resultTokenRef.current,
       name,
       email,
       completedAt: new Date().toISOString(),
@@ -512,7 +696,11 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     }
     const saved = await onComplete(attempt)
     if (saved?.error) {
-      setSubmitError(saved.error)
+      setSubmitError(
+        saved.retryable
+          ? `Your answers could not be submitted yet (${saved.error}). They are saved on this device. Check your connection and press "Submit again".`
+          : saved.error,
+      )
       setGrading(false)
       return
     }
@@ -522,7 +710,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
   }, [email, grading, name, onComplete, submitted])
 
   const terminateForSecurity = useCallback(reason => {
-    if (!publicMode || !joined || submitted || securityLockRef.current) return
+    if (!publicMode || !joined || submitted || securityLockRef.current || unloadingRef.current) return
     securityLockRef.current = true
     setSecurityMessage(reason)
     setSecurityEnded(true)
@@ -530,6 +718,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     Promise.resolve(
       onComplete({
         id: attemptIdRef.current || crypto.randomUUID(),
+        token: resultTokenRef.current,
         name,
         email,
         completedAt: new Date().toISOString(),
@@ -551,14 +740,24 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
   useEffect(() => {
     if (!publicMode || !joined || submitted || securityEnded) return undefined
 
+    // Waits briefly before ending the exam: during a reload the page is gone by then, so a reload never
+    // counts as leaving; switching to another app/tab still does.
+    const pendingChecks = []
+    const endLater = (reason, stillTrue) => {
+      pendingChecks.push(
+        window.setTimeout(() => {
+          if (!unloadingRef.current && stillTrue()) terminateForSecurity(reason)
+        }, 500),
+      )
+    }
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        terminateForSecurity('The quiz ended because the quiz tab was hidden or another tab/window was opened.')
+        endLater('The quiz ended because the quiz tab was hidden or another tab/window was opened.', () => true)
       }
     }
     const handleBlur = () => {
       if (document.visibilityState !== 'hidden') {
-        terminateForSecurity('The quiz ended because the quiz window lost focus.')
+        endLater('The quiz ended because the quiz window lost focus.', () => !document.hasFocus())
       }
     }
     const handleFullscreenChange = () => {
@@ -569,18 +768,33 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     const handleKeyDown = event => {
       const key = String(event.key || '').toLowerCase()
       const browserShortcut = event.ctrlKey || event.metaKey || event.altKey
-      const restricted = key === 'escape' || key === 'f5' || key === 'f11' || (browserShortcut && ['l', 'r', 't', 'w', 'n'].includes(key))
+      // Reload (F5 / Ctrl+R) is allowed: the exam continues after it (limited number of times).
+      const restricted = key === 'escape' || key === 'f11' || (browserShortcut && ['l', 't', 'w', 'n'].includes(key))
       if (restricted) {
         event.preventDefault()
         terminateForSecurity('The quiz ended because a browser navigation or window shortcut was used.')
       }
     }
 
+    // A reload / closing the page is not cheating: the page goes away and the exam continues on return.
+    // The latest answers are sent to the server as the page unloads.
+    const handleUnload = () => {
+      unloadingRef.current = true
+      if (attemptIdRef.current && resultTokenRef.current && navigator.sendBeacon) {
+        const body = JSON.stringify({ token: resultTokenRef.current, answers: answersRef.current, index: indexRef.current })
+        navigator.sendBeacon(`/api/quizzes/${quiz.id}/attempts/${encodeURIComponent(attemptIdRef.current)}/progress`, new Blob([body], { type: 'application/json' }))
+      }
+    }
+    window.addEventListener('beforeunload', handleUnload)
+    window.addEventListener('pagehide', handleUnload)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     window.addEventListener('blur', handleBlur)
     document.addEventListener('fullscreenchange', handleFullscreenChange)
     window.addEventListener('keydown', handleKeyDown, true)
     return () => {
+      pendingChecks.forEach(timer => window.clearTimeout(timer))
+      window.removeEventListener('beforeunload', handleUnload)
+      window.removeEventListener('pagehide', handleUnload)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('blur', handleBlur)
       document.removeEventListener('fullscreenchange', handleFullscreenChange)
@@ -588,30 +802,57 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
     }
   }, [joined, publicMode, securityEnded, submitted, terminateForSecurity])
 
-  useEffect(() => {
-    timeoutLockRef.current = false
-    setSecondsLeft(getQuestionMinutes(quiz, current) * 60)
-  }, [index, current, quiz.minutesPerQuestion, quiz.writtenMinutesPerQuestion])
+  // Saves answers + the question the student is on, so a reload continues from here.
+  const saveProgress = nextIndex => {
+    rememberExam()
+    if (!publicMode || !attemptIdRef.current || !resultTokenRef.current) return
+    api
+      .saveProgress(quiz.id, attemptIdRef.current, { token: resultTokenRef.current, answers: answersRef.current, index: nextIndex })
+      .then(position => {
+        // The server's clock is the reference: correct small differences.
+        if (position && position.index === indexRef.current && Number.isFinite(position.remainingSeconds)) {
+          deadlineRef.current = Date.now() + position.remainingSeconds * 1000
+        }
+      })
+      .catch(() => {})
+  }
 
-  useEffect(() => {
-    if (!joined || submitted || grading || !current) return undefined
-    const timer = window.setInterval(() => {
-      setSecondsLeft(value => (value > 0 ? value - 1 : 0))
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [joined, submitted, grading, current])
-
-  useEffect(() => {
-    if (!joined || submitted || grading || !current || secondsLeft > 0 || timeoutLockRef.current) return
-    timeoutLockRef.current = true
-    if (index >= questions.length - 1) {
+  // Moves forward exactly one question (or submits after the last one).
+  const goToNext = () => {
+    const next = indexRef.current + 1
+    if (next >= questionsRef.current.length) {
       submit()
-    } else {
-      setIndex(v => v + 1)
+      return
     }
-  }, [secondsLeft, joined, submitted, grading, current, index, questions.length, submit])
+    startQuestion(next)
+    saveProgress(next)
+  }
+  goToNextRef.current = goToNext
 
-  const timerLabel = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`
+  // One clock for the whole exam. Each question can time out only once (timedOutRef),
+  // which fixes the old bug where a timeout skipped the following question too.
+  useEffect(() => {
+    if (!joined || submitted || grading) return undefined
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000))
+      setSecondsLeft(remaining)
+      if (remaining > 0 || timedOutRef.current === indexRef.current) return
+      timedOutRef.current = indexRef.current
+      goToNextRef.current()
+    }
+    tick()
+    const timer = window.setInterval(tick, 500)
+    return () => window.clearInterval(timer)
+  }, [joined, submitted, grading])
+
+  // Countdown on the verification-code screen.
+  useEffect(() => {
+    if (verificationStage !== 'code' || joined || submitted) return undefined
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [verificationStage, joined, submitted])
+
+  const timerLabel = formatClock(secondsLeft)
 
   if (grading) {
     return (
@@ -654,6 +895,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
         exit={exit}
         publicMode={publicMode}
         quizTitle={quizTitle}
+        onLeave={() => storeExam(quiz.id, null)}
         onRefresh={
           publicMode && resultTokenRef.current
             ? async () => {
@@ -663,6 +905,47 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
             : undefined
         }
       />
+    )
+  }
+
+  if (resumeState === 'checking') {
+    return (
+      <div className="student-wrap">
+        <div className="join-card" style={{ textAlign: 'center' }}>
+          <Brand />
+          <div className="upload-badge" style={{ margin: '28px auto 18px' }}>
+            <span className="spinner" />
+          </div>
+          <h1>Restoring your exam…</h1>
+          <p>Please wait a moment.</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (resumeState === 'ready' && resumeInfo) {
+    return (
+      <div className="student-wrap">
+        <div className="join-card" style={{ textAlign: 'center' }}>
+          <Brand />
+          <div className="empty-state-icon" style={{ margin: '26px auto 12px' }}>
+            <Icon name="clock" size={22} />
+          </div>
+          <h1>Continue your exam</h1>
+          <p>
+            You are on <b>question {resumeInfo.index + 1} of {resumeInfo.total}</b>. Your answers are saved, and the timer kept
+            running while the page was closed.
+          </p>
+          <p style={{ fontSize: 13 }}>
+            {resumeInfo.reloadsLeft > 0
+              ? `You can reload or reopen the exam ${resumeInfo.reloadsLeft} more time${resumeInfo.reloadsLeft === 1 ? '' : 's'}; after that the exam ends.`
+              : 'This is your last reload: if the page is reloaded or closed again, the exam ends.'}
+          </p>
+          <Button className="primary lg full" onClick={continueResumedExam}>
+            Continue exam <Icon name="arrowRight" size={16} />
+          </Button>
+        </div>
+      </div>
     )
   }
 
@@ -850,10 +1133,42 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
                   <span className="field-label">Verification code sent to your email</span>
                   <input className="input" value={verificationCode} onChange={e => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" inputMode="numeric" autoComplete="one-time-code" required />
                 </label>
-                <Button type="submit" className="primary lg full" disabled={verificationCode.length !== 6 || verificationBusy}>
-                  {verificationBusy ? 'Verifying…' : 'Verify & start assessment'}
-                  <Icon name="arrowRight" size={16} />
-                </Button>
+                {codeExpiresAt > 0 && clockNow >= codeExpiresAt ? (
+                  <div className="notice-banner error" style={{ margin: 0 }}>
+                    <Icon name="alert" size={17} />
+                    <span>This code has expired. Press <b>Send new code</b> and use the newest email.</span>
+                  </div>
+                ) : (
+                  codeExpiresAt > 0 && (
+                    <small className="code-countdown">
+                      Code expires in <b>{formatClock(Math.max(0, Math.ceil((codeExpiresAt - clockNow) / 1000)))}</b>. Check your spam folder if
+                      you can’t find the email.
+                    </small>
+                  )
+                )}
+                {codeExpiresAt > 0 && clockNow >= codeExpiresAt ? (
+                  <Button type="button" className="primary lg full" onClick={() => sendCode()} disabled={verificationBusy}>
+                    {verificationBusy ? 'Sending code…' : 'Send new code'}
+                    <Icon name="arrowRight" size={16} />
+                  </Button>
+                ) : (
+                  <>
+                    <Button type="submit" className="primary lg full" disabled={verificationCode.length !== 6 || verificationBusy}>
+                      {verificationBusy ? 'Verifying…' : 'Verify & start assessment'}
+                      <Icon name="arrowRight" size={16} />
+                    </Button>
+                    <Button
+                      type="button"
+                      className="secondary full"
+                      onClick={() => sendCode()}
+                      disabled={verificationBusy || clockNow - codeSentAt < 60000}
+                    >
+                      {clockNow - codeSentAt < 60000
+                        ? `Didn’t get it? Resend in ${Math.ceil((60000 - (clockNow - codeSentAt)) / 1000)}s`
+                        : 'Resend code'}
+                    </Button>
+                  </>
+                )}
                 <Button type="button" className="ghost full" onClick={() => { setVerificationStage('roll'); setVerificationCode(''); setJoinError(''); resetLookup('') }}>
                   Use a different roll number
                 </Button>
@@ -920,6 +1235,23 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
             <div className="notice-banner error" style={{ marginBottom: 18 }}>
               <Icon name="alert" size={17} />
               <span>{submitError}</span>
+              <Button className="primary sm" onClick={() => submit()} style={{ marginLeft: 'auto', flexShrink: 0 }}>
+                Submit again
+              </Button>
+            </div>
+          )}
+          {resumeInfo && !submitError && (
+            <div className="notice-banner" style={{ marginBottom: 18 }}>
+              <Icon name="clock" size={17} />
+              <span>
+                <b>Welcome back.</b> Your answers were restored and the timer kept running while you were away.{' '}
+                {resumeInfo.reloadsLeft > 0
+                  ? `If the page is reloaded or closed ${resumeInfo.reloadsLeft} more time${resumeInfo.reloadsLeft === 1 ? '' : 's'}, it will still continue; after that the exam ends.`
+                  : 'If the page is reloaded or closed again, the exam will end.'}
+              </span>
+              <button type="button" className="sd-icon-btn" style={{ marginLeft: 'auto', flexShrink: 0 }} onClick={() => setResumeInfo(null)} aria-label="Dismiss">
+                <Icon name="close" size={14} />
+              </button>
             </div>
           )}
           <div className="question-card-top">
@@ -977,7 +1309,7 @@ export function Student({ quiz, onStart, onComplete, exit, publicMode, loadError
             <Button
               className="primary lg"
               disabled={!currentAnswer.trim()}
-              onClick={() => (index === questions.length - 1 ? submit() : setIndex(index + 1))}
+              onClick={() => goToNext()}
             >
               {index === questions.length - 1 ? 'Submit & view results' : 'Save & next'}
               <Icon name={index === questions.length - 1 ? 'check' : 'arrowRight'} size={15} />

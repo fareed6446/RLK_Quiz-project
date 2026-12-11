@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { watchFile } from 'node:fs'
 import { randomBytes, randomUUID } from 'node:crypto'
 import path from 'node:path'
 
@@ -16,20 +17,54 @@ const initial = {
   settings: { geminiApiKey: '', geminiModel: '' },
 }
 
+// ---------------------------------------------------------------------------
+// Storage: all data is kept in memory (fast) and saved to quizora.json in the background.
+//  - Reads never touch the disk; they return copies, so callers can't change the stored data by accident.
+//  - Changes are applied one at a time (a queue), then the file is written at most every SAVE_DELAY_MS,
+//    atomically (write a temp file, then rename), so a crash never leaves a half-written file.
+//  - On shutdown (docker stop / restart) pending changes are written before the process exits.
+//  - If the file is changed by another process (e.g. `node server/create-admin.js`), it is reloaded.
+// ---------------------------------------------------------------------------
+const SAVE_DELAY_MS = Number(process.env.SAVE_DELAY_MS) || 400
+let memory = null
+let loading = null
 let writeChain = Promise.resolve()
+let saveTimer = null
+let saving = Promise.resolve()
+let dirty = false
+let lastSavedMtime = 0
 
-async function readDatabase() {
+const clone = value => (value === undefined ? undefined : structuredClone(value))
+
+async function loadFromDisk() {
   await mkdir(dataDirectory, { recursive: true })
   try {
-    return { ...structuredClone(initial), ...JSON.parse(await readFile(databasePath, 'utf8')) }
-  } catch {
-    return structuredClone(initial)
+    const text = await readFile(databasePath, 'utf8')
+    memory = { ...structuredClone(initial), ...JSON.parse(text) }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      // A corrupt file must never be silently replaced with an empty database.
+      throw new Error(`Could not read ${databasePath}: ${error.message}`)
+    }
+    memory = structuredClone(initial)
   }
+  try {
+    lastSavedMtime = (await stat(databasePath)).mtimeMs
+  } catch {
+    lastSavedMtime = 0
+  }
+  return memory
+}
+
+async function readDatabase() {
+  if (memory) return memory
+  if (!loading) loading = loadFromDisk().finally(() => { loading = null })
+  return loading
 }
 
 async function writeDatabase(data) {
   await mkdir(dataDirectory, { recursive: true })
-  const payload = JSON.stringify(data, null, 2)
+  const payload = JSON.stringify(data)
   const temporary = `${databasePath}.${randomUUID()}.tmp`
   try {
     await writeFile(temporary, payload, 'utf8')
@@ -37,41 +72,98 @@ async function writeDatabase(data) {
     for (let attempt = 0; attempt <= delays.length; attempt += 1) {
       try {
         await rename(temporary, databasePath)
-        return
+        break
       } catch (error) {
         const retryable = error?.code === 'EPERM' || error?.code === 'EBUSY' || error?.code === 'EACCES'
         if (!retryable || attempt === delays.length) {
           if (retryable) {
             await writeFile(databasePath, payload, 'utf8')
-            return
+            break
           }
           throw error
         }
         await new Promise(resolve => setTimeout(resolve, delays[attempt]))
       }
     }
+    lastSavedMtime = (await stat(databasePath)).mtimeMs
   } finally {
     await unlink(temporary).catch(() => {})
   }
+}
+
+function saveNow() {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  saving = saving.then(async () => {
+    if (!dirty || !memory) return
+    dirty = false
+    try {
+      await writeDatabase(memory)
+    } catch (error) {
+      dirty = true
+      console.error('Could not save data file (will retry):', error.message)
+      scheduleSave()
+    }
+  })
+  return saving
+}
+
+function scheduleSave() {
+  dirty = true
+  if (!saveTimer) saveTimer = setTimeout(saveNow, SAVE_DELAY_MS)
+}
+
+// Writes any pending changes immediately (used on shutdown and by the admin CLI).
+export async function flushDatabase() {
+  await writeChain.catch(() => {})
+  await saveNow()
+}
+
+// Picks up changes made to the file by another process (the admin CLI), when nothing is pending here.
+export function watchDatabaseFile() {
+  watchFile(databasePath, { interval: 2000 }, async current => {
+    if (!memory || !current.mtimeMs || Math.abs(current.mtimeMs - lastSavedMtime) < 1) return
+    await writeChain.catch(() => {})
+    await saving
+    if (dirty) return
+    try {
+      await loadFromDisk()
+      console.log('Data file changed on disk; reloaded.')
+    } catch (error) {
+      console.error(error.message)
+    }
+  })
 }
 
 function serializedUpdate(fn) {
   const next = writeChain.then(async () => {
     const data = await readDatabase()
     const result = await fn(data)
-    await writeDatabase(data)
-    return result
+    scheduleSave()
+    return clone(result)
   })
   writeChain = next.catch(() => {})
   return next
 }
 
+// Removes verification codes that can no longer be used (runs every few minutes).
+export function pruneVerificationChallenges() {
+  return serializedUpdate(data => {
+    const cutoff = Date.now() - 30 * 60 * 1000
+    const before = (data.verificationChallenges || []).length
+    data.verificationChallenges = (data.verificationChallenges || []).filter(item => item.expiresAt > cutoff && !item.claimedAt)
+    return before - data.verificationChallenges.length
+  })
+}
+
 export async function listQuizzes() {
-  return (await readDatabase()).quizzes
+  return clone((await readDatabase()).quizzes)
 }
 
 export async function getQuiz(id) {
-  return (await readDatabase()).quizzes.find(quiz => quiz.id === id) || null
+  return clone((await readDatabase()).quizzes.find(quiz => quiz.id === id) || null)
 }
 
 export function saveQuiz(input) {
@@ -150,6 +242,10 @@ export function claimAttempt(quizId, attempt) {
       status: 'in_progress',
       startedAt,
       completedAt: null,
+      // Server-side exam position: used to resume after a reload with the clock still running.
+      currentIndex: 0,
+      questionStartedAt: Date.now(),
+      resumeCount: 0,
       // Lets this student re-open their own result later (e.g. once answers are released).
       resultToken: randomUUID(),
     }
@@ -158,8 +254,25 @@ export function claimAttempt(quizId, attempt) {
   })
 }
 
+// Finds one student without copying the whole list (used on every student join request).
+export async function findStudent(predicate) {
+  return clone(((await readDatabase()).students || []).find(predicate) || null)
+}
+
+// Distinct values for the walk-in form (departments, sessions, sections), cached for 30 seconds.
+let joinOptionCache = { at: 0, value: null }
+export async function studentFieldOptions() {
+  if (joinOptionCache.value && Date.now() - joinOptionCache.at < 30000) return clone(joinOptionCache.value)
+  const active = ((await readDatabase()).students || []).filter(student => student.active !== false)
+  const unique = field =>
+    [...new Map(active.map(student => String(student[field] || '').trim()).filter(Boolean).map(value => [value.toLowerCase(), value])).values()]
+      .sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))
+  joinOptionCache = { at: Date.now(), value: { departments: unique('department'), sessions: unique('session'), sections: unique('section') } }
+  return clone(joinOptionCache.value)
+}
+
 export async function listStudents() {
-  return (await readDatabase()).students || []
+  return clone((await readDatabase()).students || [])
 }
 
 function cleanStudent(input) {
@@ -358,25 +471,36 @@ export function completeAttempt(quizId, attemptId, patch) {
 }
 
 export async function findAttempt(quizId, attemptId) {
-  return ((await readDatabase()).attempts || []).find(item => item.quizId === quizId && item.id === attemptId) || null
+  return clone(((await readDatabase()).attempts || []).find(item => item.quizId === quizId && item.id === attemptId) || null)
 }
 
-// Has this roll number or email already started / submitted this quiz?
+// Has this roll number or email already FINISHED this quiz? (An unfinished attempt can be continued.)
 export async function hasAttempted(quizId, { rollNumber = '', email = '' }) {
   const roll = String(rollNumber).trim().toLowerCase()
   const mail = String(email).trim().toLowerCase()
   return ((await readDatabase()).attempts || []).some(
     item => item.quizId === quizId
+      && item.status !== 'in_progress'
       && ((roll && String(item.rollNumber || '').toLowerCase() === roll) || (mail && String(item.email || '').toLowerCase() === mail)),
   )
 }
 
 export async function listAllAttempts() {
-  return (await readDatabase()).attempts || []
+  return clone((await readDatabase()).attempts || [])
 }
 
 export async function listAttempts(quizId) {
-  return (await readDatabase()).attempts.filter(attempt => attempt.quizId === quizId)
+  return clone((await readDatabase()).attempts.filter(attempt => attempt.quizId === quizId))
+}
+
+// Saves answers / position of an exam that is still in progress (ignored once it has been submitted).
+export function saveAttemptProgress(quizId, attemptId, patch) {
+  return serializedUpdate(data => {
+    const attempt = data.attempts.find(item => item.quizId === quizId && item.id === attemptId)
+    if (!attempt || attempt.status !== 'in_progress') return null
+    Object.assign(attempt, patch, { progressSavedAt: new Date().toISOString() })
+    return { currentIndex: attempt.currentIndex, questionStartedAt: attempt.questionStartedAt, resumeCount: attempt.resumeCount }
+  })
 }
 
 export function updateAttempt(quizId, attemptId, patch) {
@@ -389,11 +513,11 @@ export function updateAttempt(quizId, attemptId, patch) {
 }
 
 export async function getDocument(id) {
-  return (await readDatabase()).documents.find(document => document.id === id) || null
+  return clone((await readDatabase()).documents.find(document => document.id === id) || null)
 }
 
 export async function listDocuments() {
-  return (await readDatabase()).documents
+  return clone((await readDatabase()).documents)
 }
 
 export function saveDocument(input) {
@@ -407,7 +531,7 @@ export function saveDocument(input) {
 }
 
 export async function getJob(id) {
-  return (await readDatabase()).jobs.find(job => job.id === id) || null
+  return clone((await readDatabase()).jobs.find(job => job.id === id) || null)
 }
 
 export function saveJob(input) {
@@ -421,16 +545,16 @@ export function saveJob(input) {
 }
 
 export async function listAdmins() {
-  return (await readDatabase()).admins || []
+  return clone((await readDatabase()).admins || [])
 }
 
 export async function findAdminByEmail(email) {
   const normalized = String(email || '').trim().toLowerCase()
-  return ((await readDatabase()).admins || []).find(a => a.email.toLowerCase() === normalized) || null
+  return clone(((await readDatabase()).admins || []).find(a => a.email.toLowerCase() === normalized) || null)
 }
 
 export async function findAdminById(id) {
-  return ((await readDatabase()).admins || []).find(a => a.id === id) || null
+  return clone(((await readDatabase()).admins || []).find(a => a.id === id) || null)
 }
 
 export function addAdmin({ name, email, passwordHash, salt, role = 'main', scope = null, createdBy = null }) {
@@ -520,7 +644,7 @@ export function getOrCreateAuthSecret() {
 }
 
 export async function getSettings() {
-  return (await readDatabase()).settings || { geminiApiKey: '', geminiModel: '' }
+  return clone((await readDatabase()).settings || { geminiApiKey: '', geminiModel: '' })
 }
 
 export function saveSettings(patch) {

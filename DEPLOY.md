@@ -91,3 +91,21 @@ docker compose logs -f quizora        # live logs
 docker compose restart quizora        # restart
 ls -lh server/data/quizora.json       # data file size
 ```
+
+## Capacity, logs and safe updates
+
+- Designed and load-tested for **500 students starting at the same moment** (all 500 completed, no failures).
+- Settings in `.env` (all optional, see `.env.docker.example`): `CODE_LIMIT_PER_IP`, `CODE_LIMIT_PER_ROLL`,
+  `CODE_LIMIT_PER_EMAIL`, `SMTP_MAX_CONNECTIONS`, `MARKING_CONCURRENCY`, `MARKING_WAIT_SECONDS`, `MAX_EXAM_RELOADS`.
+  After changing `.env`: `docker compose up -d` (only when no exam is running).
+- Activity log (survives rebuilds): `tail -100 /root/quiz/server/data/app.log`
+  Useful filters: `grep CODE_REFUSED`, `grep EMAIL_FAILED`, `grep EXAM_RESUMED`, `grep MARKING`.
+- Update / restart only when no exam is live. On restart the app saves its data first (up to 15 s).
+- Optional, recommended: compress responses in Caddy. In `/etc/caddy/Caddyfile` change the quiz block to
+  ```
+  quiz.31-97-44-171.sslip.io {
+      encode zstd gzip
+      reverse_proxy 127.0.0.1:3001
+  }
+  ```
+  then `caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy` (reload is graceful; PMS keeps running).

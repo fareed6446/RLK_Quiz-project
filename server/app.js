@@ -32,9 +32,11 @@ import {
   saveQuiz,
   saveSettings,
   setStudentActive,
-  updateAttempt, updateStudent, deleteStudent } from './store.js'
+  updateAttempt, updateStudent, deleteStudent, saveAttemptProgress, findStudent, studentFieldOptions } from './store.js'
 import { parseStudentFile } from './studentImport.js'
 import { createResultPdf } from './pdf/serverPdf.js'
+import { logEvent } from './log.js'
+import { createQueue } from './queue.js'
 import { createAuthService, hashPassword, publicAdmin, verifyPassword } from './auth.js'
 import {
   adminScope,
@@ -54,7 +56,7 @@ import { createDocumentJob, runQuestionPipeline } from './pipeline/processor.js'
 // are released only after the exam session has ended, so they can't be passed to classmates mid-exam.
 function studentResultView(quiz, attempt) {
   const released = quiz.status === 'ended'
-  const { resultToken, ...rest } = attempt
+  const { resultToken, questionStartedAt, currentIndex, resumeCount, progressSavedAt, ...rest } = attempt
   const answers = attempt.answers || {}
   const grades = new Map((attempt.writtenGrading || []).map(item => [item.questionId, item]))
   // Marks per question (shows right / wrong without revealing the correct option while the exam is live).
@@ -64,6 +66,7 @@ function studentResultView(quiz, attempt) {
       const isCorrect = answers[q.id] != null && answers[q.id] === q.correct
       return { id: q.id, max, earned: isCorrect ? max : 0, isCorrect }
     }
+    if (attempt.gradingStatus === 'pending') return { id: q.id, max, earned: null, pending: true }
     const similarity = grades.get(q.id)?.similarity ?? 0
     return { id: q.id, max, earned: Math.round(((similarity / 100) * max) * 10) / 10, similarity }
   })
@@ -123,8 +126,12 @@ function maskedStudent(student) {
   return { ...publicStudent(student), email: maskEmail(student.email) }
 }
 
-// At most 3 code emails per roll number, and 20 per IP address, in 10 minutes.
+// Code-email limits per 10 minutes. The per-roll and per-email limits stop abuse of one student;
+// the per-address limit is high because a whole campus shares one public address on Wi-Fi.
 const CODE_WINDOW_MS = 10 * 60 * 1000
+const CODE_LIMIT_PER_ROLL = Number(process.env.CODE_LIMIT_PER_ROLL) || 3
+const CODE_LIMIT_PER_EMAIL = Number(process.env.CODE_LIMIT_PER_EMAIL) || 3
+const CODE_LIMIT_PER_IP = Number(process.env.CODE_LIMIT_PER_IP) || 2000
 const codeRequests = new Map()
 function allowCodeRequest(key, limit) {
   const now = Date.now()
@@ -827,11 +834,7 @@ export async function createApiApp(env = process.env) {
   const SEMESTERS = ['1', '2', '3', '4', '5', '6', '7', '8']
 
   async function joinOptions() {
-    const active = (await listStudents()).filter(student => student.active !== false)
-    const unique = field =>
-      [...new Map(active.map(student => String(student[field] || '').trim()).filter(Boolean).map(value => [value.toLowerCase(), value])).values()]
-        .sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))
-    return { departments: unique('department'), sessions: unique('session'), sections: unique('section'), semesters: SEMESTERS }
+    return { ...(await studentFieldOptions()), semesters: SEMESTERS }
   }
 
   async function loadLiveQuiz(request, response) {
@@ -874,7 +877,7 @@ export async function createApiApp(env = process.env) {
     if (!quiz) return
     const rollNumber = String(request.query.rollNumber || '').trim().toLowerCase()
     if (!rollNumber) return response.status(400).json({ message: 'Enter your roll number.' })
-    const student = (await listStudents()).find(item => item.rollNumber.toLowerCase() === rollNumber)
+    const student = await findStudent(item => item.rollNumber.toLowerCase() === rollNumber)
     if (student) {
       const problem = await registeredStudentProblem(quiz, student)
       if (problem) return response.status(problem === ALREADY_TAKEN ? 409 : 403).json({ message: problem })
@@ -893,8 +896,7 @@ export async function createApiApp(env = process.env) {
     const body = request.body || {}
     const rollNumber = String(body.rollNumber || '').trim().toLowerCase()
     if (!rollNumber) return response.status(400).json({ message: 'Enter your roll number.' })
-    const students = await listStudents()
-    const existing = students.find(item => item.rollNumber.toLowerCase() === rollNumber)
+    const existing = await findStudent(item => item.rollNumber.toLowerCase() === rollNumber)
 
     let recipient
     let pendingStudent = null
@@ -932,7 +934,7 @@ export async function createApiApp(env = process.env) {
       if (!details.department) return response.status(400).json({ message: 'Choose your department from the list.' })
       if (!details.semester) return response.status(400).json({ message: 'Choose your semester (1 to 8).' })
       if (!details.session) return response.status(400).json({ message: 'Choose your session: Fall or Spring, and the year.' })
-      if (students.some(item => String(item.email || '').toLowerCase() === details.email)) {
+      if (await findStudent(item => String(item.email || '').toLowerCase() === details.email)) {
         return response.status(409).json({ message: 'This email is already registered to another student. Use your own roll number.' })
       }
       if (await hasAttempted(quiz.id, { rollNumber, email: details.email })) return response.status(409).json({ message: ALREADY_TAKEN })
@@ -941,7 +943,19 @@ export async function createApiApp(env = process.env) {
       recipient = details
     }
 
-    const waitMinutes = allowCodeRequest(`roll:${rollNumber}`, 3) || allowCodeRequest(`ip:${request.ip}`, 20)
+    const limitChecks = [
+      ['roll', `roll:${rollNumber}`, CODE_LIMIT_PER_ROLL],
+      ['email', `email:${String(recipient.email || '').toLowerCase()}`, CODE_LIMIT_PER_EMAIL],
+      ['ip', `ip:${request.ip}`, CODE_LIMIT_PER_IP],
+    ]
+    let waitMinutes = 0
+    for (const [kind, key, limit] of limitChecks) {
+      waitMinutes = allowCodeRequest(key, limit)
+      if (waitMinutes) {
+        logEvent('CODE_REFUSED', { quiz: quiz.id, roll: rollNumber, reason: `${kind} limit (${limit}/10min)`, ip: request.ip })
+        break
+      }
+    }
     if (waitMinutes) {
       return response.status(429).json({ message: `Too many code requests. Please wait ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'} and try again.` })
     }
@@ -957,9 +971,10 @@ export async function createApiApp(env = process.env) {
       const delivery = await sendStudentVerificationEmail({ student: recipient, quiz, code, env })
       if (!delivery.sent) return response.status(503).json({ message: 'Email verification is not configured on the server.' })
     } catch (error) {
-      console.error(`Could not send student verification email to ${recipient.email}:`, error.message)
+      logEvent('CODE_EMAIL_FAILED', { quiz: quiz.id, roll: rollNumber, email: recipient.email, error: error.message })
       return response.status(502).json({ message: 'Could not send the verification email. Check the address and try again.' })
     }
+    logEvent('CODE_SENT', { quiz: quiz.id, roll: rollNumber, email: recipient.email, ip: request.ip })
     response.json({ token: challenge.token, student: lockedProfile(recipient), expiresInSeconds: 600 })
   })
 
@@ -992,73 +1007,321 @@ export async function createApiApp(env = process.env) {
       startedAt: request.body?.startedAt,
     })
     if (claimed.conflict) {
-      return response.status(409).json({ message: claimed.reason || 'This student has already started or submitted this quiz and cannot open it again.' })
+      // The student proved who they are with the email code and has an unfinished attempt
+      // (closed tab, phone died, other device): continue it instead of locking them out.
+      if (claimed.attempt?.status === 'in_progress') {
+        const resumed = await resumeAttempt(quiz, claimed.attempt, 'code')
+        if (resumed.finished) return response.status(200).json({ finished: true, result: resumed.result, resultToken: claimed.attempt.resultToken })
+        return response.status(200).json({
+          ...resumed.attempt,
+          resumed: true,
+          index: resumed.index,
+          remainingSeconds: resumed.remainingSeconds,
+          reloadsLeft: resumed.reloadsLeft,
+        })
+      }
+      return response.status(409).json({ message: claimed.reason || 'This student has already submitted this quiz and cannot open it again.' })
     }
+    logEvent('EXAM_STARTED', { quiz: quiz.id, roll: claimed.attempt.rollNumber, ip: request.ip })
     response.status(201).json({ ...claimed.attempt, questionOrder, optionOrder })
   })
 
-  // Whole-exam time limit (sum of per-question times), used for late submissions.
-  function examMinutes(quiz) {
-    return (quiz.questions || []).reduce((sum, q) => {
-      const fallback = q.type === 'written' ? Number(quiz.writtenMinutesPerQuestion || 3) : Number(quiz.minutesPerQuestion || 1)
-      return sum + Math.max(1, Number(q.minutes) || fallback)
-    }, 0)
+  // ---------------------------------------------------------------------------
+  // Exam timing on the server. Each question has its own time; the server remembers which question the
+  // student is on (currentIndex) and when it started (questionStartedAt). After a reload, questions whose
+  // time fully ran out while the student was away are skipped, so reloading never gives extra time.
+  // Must match getQuestionMinutes() in src/lib/storage.js.
+  // ---------------------------------------------------------------------------
+  function questionSeconds(quiz, question) {
+    if (Number(question?.minutes) > 0) return Number(question.minutes) * 60
+    if (question?.type === 'written') return Math.max(1, Number(quiz?.writtenMinutesPerQuestion ?? 3)) * 60
+    return Math.max(1, Number(quiz?.minutesPerQuestion || 1)) * 60
   }
 
-  app.post('/api/quizzes/:quizId/attempts', async (request, response) => {
-    const quiz = await getQuiz(request.params.quizId)
-    if (!quiz) return response.status(404).json({ message: 'Quiz not found.' })
-    const attempt = request.body || {}
-    if (!attempt.id) return response.status(400).json({ message: 'A claimed attempt is required before submitting.' })
+  function examMinutes(quiz) {
+    return (quiz.questions || []).reduce((sum, q) => sum + questionSeconds(quiz, q) / 60, 0)
+  }
 
-    if (quiz.status !== 'live') {
-      // Students who started before the session was ended may still submit, within their exam time + 10 minutes.
-      const existing = await findAttempt(quiz.id, attempt.id)
-      const startedAt = Date.parse(existing?.startedAt || '')
-      const endedAt = Date.parse(quiz.endedAt || '')
-      const deadline = startedAt + (examMinutes(quiz) + 10) * 60 * 1000
-      const lateAllowed = quiz.status === 'ended' && existing?.status === 'in_progress' && startedAt <= endedAt && Date.now() <= deadline
-      if (!lateAllowed) {
-        return response.status(409).json({ message: 'This exam session has ended and is no longer accepting submissions.' })
-      }
+  function attemptOrder(quiz, attempt) {
+    const ids = new Set((quiz.questions || []).map(q => q.id))
+    const order = (attempt.questionOrder || []).filter(id => ids.has(id))
+    return order.length ? order : (quiz.questions || []).map(q => q.id)
+  }
+
+  function examPosition(quiz, attempt, now = Date.now()) {
+    const order = attemptOrder(quiz, attempt)
+    const byId = new Map((quiz.questions || []).map(q => [q.id, q]))
+    let index = Math.max(0, Math.min(Number(attempt.currentIndex) || 0, order.length - 1))
+    let startedAt = Number(attempt.questionStartedAt) || Date.parse(attempt.startedAt || '') || now
+    for (;;) {
+      const end = startedAt + questionSeconds(quiz, byId.get(order[index])) * 1000
+      if (now < end) return { index, startedAt, remainingSeconds: Math.ceil((end - now) / 1000), finished: false, total: order.length }
+      if (index >= order.length - 1) return { index, startedAt, remainingSeconds: 0, finished: true, total: order.length }
+      index += 1
+      startedAt = end
     }
+  }
 
-    // Every attempt is marked, including ones ended early by the anti-cheating check
-    // (questions answered before that point count; unanswered ones score zero).
-    const { service: geminiService } = await getActiveGemini()
-    const evaluation = await evaluateQuizAttempt({
-      questions: quiz.questions || [],
-      answers: attempt.answers || {},
-      geminiService,
+  // Only answers to this quiz's questions are kept, as text, with a size cap.
+  function cleanAnswers(quiz, answers) {
+    const ids = new Set((quiz.questions || []).map(q => q.id))
+    const clean = {}
+    for (const [id, value] of Object.entries(answers && typeof answers === 'object' ? answers : {})) {
+      if (ids.has(id) && value != null) clean[id] = String(value).slice(0, 20000)
+    }
+    return clean
+  }
+
+  // Students who started before the admin pressed End session may still finish (exam time + 10 minutes).
+  function lateFinishAllowed(quiz, attempt) {
+    if (quiz.status === 'live') return true
+    const startedAt = Date.parse(attempt?.startedAt || '')
+    const endedAt = Date.parse(quiz.endedAt || '')
+    return quiz.status === 'ended' && attempt?.status === 'in_progress' && startedAt <= endedAt
+      && Date.now() <= startedAt + (examMinutes(quiz) + 10) * 60 * 1000
+  }
+
+  // ---------------------------------------------------------------------------
+  // Marking and result emails go through queues (see server/queue.js).
+  //  - MCQ-only exams are marked instantly.
+  //  - Subjective answers go to the AI a few at a time (MARKING_CONCURRENCY). If marking takes longer than
+  //    MARKING_WAIT_SECONDS, the student sees MCQ marks now and the full result arrives by email
+  //    (and on the result screen) when marking finishes.
+  //  - Result emails (with the PDF) are sent in the background, so nobody waits for the mail server.
+  // ---------------------------------------------------------------------------
+  const markingQueue = createQueue(Number(env.MARKING_CONCURRENCY) || 4)
+  const emailQueue = createQueue(Number(env.SMTP_MAX_CONNECTIONS) || 5)
+  const MARKING_WAIT_MS = (Number(env.MARKING_WAIT_SECONDS) || 20) * 1000
+  const MAX_RESUMES = Number(env.MAX_EXAM_RELOADS) || 3
+
+  function markAnswers(quiz, answers) {
+    const questions = quiz.questions || []
+    if (!questions.some(q => q.type === 'written')) {
+      return evaluateQuizAttempt({ questions, answers, geminiService: null })
+    }
+    return markingQueue.run(async () => {
+      const { service } = await getActiveGemini()
+      return evaluateQuizAttempt({ questions, answers, geminiService: service })
     })
-    if (attempt.status === 'terminated') evaluation.status = 'terminated'
-    const completed = await completeAttempt(request.params.quizId, attempt.id, { ...attempt, ...evaluation })
-    if (!completed) return response.status(404).json({ message: 'Quiz attempt was not found. Start the quiz again.' })
-    if (completed.conflict) return response.status(409).json({ message: 'This quiz attempt has already ended and cannot be submitted again.' })
-    const saved = completed.attempt
-    let emailSent = false
-    try {
-      let pdf = null
-      try {
-        pdf = await createResultPdf({ quiz, attempt: saved })
-      } catch (error) {
-        console.error('Could not create the result PDF for the email:', error.message)
-      }
-      emailSent = (await sendAttemptResultEmail({ attempt: saved, quiz, env, pdf })).sent
-    } catch (error) {
-      console.error(`Could not email result to ${saved.email}:`, error.message)
+  }
+
+  // Provisional marks while subjective answers are still being marked: MCQs only.
+  function mcqOnlyMarks(quiz, answers) {
+    const questions = quiz.questions || []
+    const mcqs = questions.filter(q => q.type === 'mcq')
+    const totalMarks = questions.reduce((sum, q) => sum + (Number(q.marks) || (q.type === 'written' ? 3 : 1)), 0)
+    const earned = mcqs.reduce((sum, q) => sum + (answers[q.id] != null && answers[q.id] === q.correct ? Number(q.marks) || 1 : 0), 0)
+    const mcqCorrect = mcqs.filter(q => answers[q.id] != null && answers[q.id] === q.correct).length
+    return {
+      score: null,
+      earnedMarks: earned,
+      totalMarks,
+      mcqCorrect,
+      mcqTotal: mcqs.length,
+      writtenScore: null,
+      writtenGrading: [],
+      feedback: mcqs.length ? `MCQs: ${mcqCorrect}/${mcqs.length} correct · subjective answers are being marked` : 'Subjective answers are being marked',
     }
-    response.status(201).json({ ...studentResultView(quiz, saved), emailSent })
+  }
+
+  function queueResultEmail(quizId, attemptId) {
+    emailQueue
+      .run(async () => {
+        const quiz = await getQuiz(quizId)
+        const attempt = quiz && (await findAttempt(quizId, attemptId))
+        if (!attempt) return
+        let pdf = null
+        try {
+          pdf = await createResultPdf({ quiz, attempt })
+        } catch (error) {
+          logEvent('RESULT_PDF_FAILED', { quiz: quizId, roll: attempt.rollNumber, error: error.message })
+        }
+        try {
+          const { sent } = await sendAttemptResultEmail({ attempt, quiz, env, pdf })
+          await updateAttempt(quizId, attemptId, { resultEmailSent: sent })
+          if (sent) logEvent('RESULT_EMAIL_SENT', { quiz: quizId, roll: attempt.rollNumber })
+        } catch (error) {
+          logEvent('RESULT_EMAIL_FAILED', { quiz: quizId, roll: attempt.rollNumber, email: attempt.email, error: error.message })
+        }
+      })
+      .catch(() => {})
+  }
+
+  async function applyLateMarking(quizId, attemptId, evaluation) {
+    const { status, ...marks } = evaluation
+    await updateAttempt(quizId, attemptId, { ...marks, gradingStatus: 'done' })
+    logEvent('MARKING_DONE', { quiz: quizId, attempt: attemptId, score: `${marks.score ?? 0}%` })
+    queueResultEmail(quizId, attemptId)
+  }
+
+  function markInBackground(quiz, attemptId, answers, running = null) {
+    ;(running || markAnswers(quiz, answers))
+      .then(evaluation => applyLateMarking(quiz.id, attemptId, evaluation))
+      .catch(error => logEvent('MARKING_FAILED', { quiz: quiz.id, attempt: attemptId, error: error.message }))
+  }
+
+  // Ends an attempt (submitted, ended early, or time ran out) and starts marking + the result email.
+  async function finishAttempt(quiz, attemptId, { answers, status = 'submitted', terminationReason = '', completedAt }) {
+    const clean = cleanAnswers(quiz, answers)
+    const marking = markAnswers(quiz, clean)
+    const evaluation = await Promise.race([marking, new Promise(resolve => setTimeout(() => resolve(null), MARKING_WAIT_MS))])
+    const marks = evaluation ? { ...evaluation, gradingStatus: 'done' } : { ...mcqOnlyMarks(quiz, clean), gradingStatus: 'pending' }
+    const completed = await completeAttempt(quiz.id, attemptId, {
+      ...marks,
+      answers: clean,
+      completedAt: completedAt || new Date().toISOString(),
+      securityViolation: status === 'terminated',
+      terminationReason: status === 'terminated' ? String(terminationReason || '').slice(0, 300) : '',
+      status,
+    })
+    if (!completed || completed.conflict) return completed
+    const saved = completed.attempt
+    logEvent(status === 'terminated' ? 'EXAM_ENDED_EARLY' : 'EXAM_SUBMITTED', {
+      quiz: quiz.id,
+      roll: saved.rollNumber,
+      score: saved.gradingStatus === 'pending' ? 'marking' : `${saved.score ?? 0}%`,
+      reason: status === 'terminated' ? saved.terminationReason : '',
+    })
+    if (saved.gradingStatus === 'pending') markInBackground(quiz, saved.id, clean, marking)
+    else queueResultEmail(quiz.id, saved.id)
+    return completed
+  }
+
+  // Every minute: exams whose time has fully run out (student closed the page, phone died, network lost)
+  // are finished with the answers saved so far, so every student who started gets a marked result.
+  setInterval(async () => {
+    try {
+      const quizzes = new Map((await listQuizzes()).map(quiz => [quiz.id, quiz]))
+      for (const attempt of await listAllAttempts()) {
+        if (attempt.status !== 'in_progress') continue
+        const quiz = quizzes.get(attempt.quizId)
+        if (!quiz) continue
+        const position = examPosition(quiz, attempt, Date.now() - 2 * 60 * 1000)
+        if (position.finished || !lateFinishAllowed(quiz, attempt)) {
+          logEvent('EXAM_AUTO_FINISHED', { quiz: quiz.id, roll: attempt.rollNumber })
+          await finishAttempt(quiz, attempt.id, { answers: attempt.answers || {}, status: 'submitted' })
+        }
+      }
+    } catch (error) {
+      console.error('Auto-finish check failed:', error.message)
+    }
+  }, 60 * 1000).unref()
+
+  // After a restart, finish any marking that was still waiting.
+  for (const attempt of await listAllAttempts()) {
+    if (attempt.gradingStatus !== 'pending') continue
+    const quiz = await getQuiz(attempt.quizId)
+    if (quiz) markInBackground(quiz, attempt.id, attempt.answers || {})
+  }
+
+  async function loadOwnAttempt(request, response) {
+    const quiz = await getQuiz(request.params.quizId)
+    const attempt = quiz && (await findAttempt(quiz.id, request.params.attemptId))
+    const token = String(request.body?.token || request.query.token || '')
+    if (!attempt || !attempt.resultToken || attempt.resultToken !== token) {
+      response.status(404).json({ message: 'This exam attempt was not found.' })
+      return null
+    }
+    return { quiz, attempt }
+  }
+
+  // Student submits (or the anti-cheating check ends) the exam.
+  app.post('/api/quizzes/:quizId/attempts', async (request, response) => {
+    const body = request.body || {}
+    if (!body.id) return response.status(400).json({ message: 'A claimed attempt is required before submitting.' })
+    request.params.attemptId = String(body.id)
+    const found = await loadOwnAttempt(request, response)
+    if (!found) return
+    const { quiz, attempt } = found
+    if (attempt.status !== 'in_progress') {
+      // Already finished (e.g. a double click or a retry after a slow network): just return the result.
+      return response.status(200).json(studentResultView(quiz, attempt))
+    }
+    if (!lateFinishAllowed(quiz, attempt)) {
+      return response.status(409).json({ message: 'This exam session has ended and is no longer accepting submissions.' })
+    }
+    const completed = await finishAttempt(quiz, attempt.id, {
+      answers: body.answers,
+      status: body.status === 'terminated' ? 'terminated' : 'submitted',
+      terminationReason: body.terminationReason,
+      completedAt: body.completedAt,
+    })
+    if (!completed) return response.status(404).json({ message: 'Quiz attempt was not found. Start the quiz again.' })
+    response.status(201).json(studentResultView(quiz, completed.attempt))
+  })
+
+  // Saves answers and the current question while the exam is running (called on "Save & next").
+  async function saveProgressHandler(request, response) {
+    const found = await loadOwnAttempt(request, response)
+    if (!found) return
+    const { quiz, attempt } = found
+    if (attempt.status !== 'in_progress') return response.status(409).json({ message: 'This exam has already finished.', finished: true })
+    const position = examPosition(quiz, attempt)
+    let { index, startedAt } = position
+    const requested = Number(request.body?.index)
+    // Students can only move forward; going back to an earlier question is ignored.
+    if (Number.isInteger(requested) && requested > index && requested < position.total) {
+      index = requested
+      startedAt = Date.now()
+    }
+    await saveAttemptProgress(quiz.id, attempt.id, {
+      answers: cleanAnswers(quiz, request.body?.answers),
+      currentIndex: index,
+      questionStartedAt: startedAt,
+    })
+    const now = examPosition(quiz, { ...attempt, currentIndex: index, questionStartedAt: startedAt })
+    response.json({ index: now.index, remainingSeconds: now.remainingSeconds })
+  }
+  app.put('/api/quizzes/:quizId/attempts/:attemptId/progress', saveProgressHandler)
+  // Same, sent by the browser with navigator.sendBeacon (always POST) while the page is closing / reloading.
+  app.post('/api/quizzes/:quizId/attempts/:attemptId/progress', saveProgressHandler)
+
+  // Continue an unfinished attempt (after a reload, a closed tab, or on another device), clock still running.
+  // Returns { finished: true, result } if time ran out / the session ended / too many reloads,
+  // otherwise { finished: false, attempt, index, remainingSeconds, reloadsLeft }.
+  async function resumeAttempt(quiz, attempt, how) {
+    const finishWith = async (status, reason) => {
+      const done = await finishAttempt(quiz, attempt.id, { answers: attempt.answers || {}, status, terminationReason: reason })
+      const latest = done?.attempt || (await findAttempt(quiz.id, attempt.id))
+      return { finished: true, result: studentResultView(quiz, latest) }
+    }
+    if (attempt.status !== 'in_progress') return { finished: true, result: studentResultView(quiz, attempt) }
+    if (!lateFinishAllowed(quiz, attempt)) return finishWith('submitted')
+    const position = examPosition(quiz, attempt)
+    if (position.finished) return finishWith('submitted')
+    const resumeCount = (Number(attempt.resumeCount) || 0) + 1
+    if (resumeCount > MAX_RESUMES) {
+      logEvent('EXAM_RELOAD_LIMIT', { quiz: quiz.id, roll: attempt.rollNumber })
+      return finishWith('terminated', `The exam page was reloaded or closed more than ${MAX_RESUMES} times`)
+    }
+    await saveAttemptProgress(quiz.id, attempt.id, { currentIndex: position.index, questionStartedAt: position.startedAt, resumeCount })
+    logEvent('EXAM_RESUMED', { quiz: quiz.id, roll: attempt.rollNumber, question: position.index + 1, reload: resumeCount, via: how })
+    return {
+      finished: false,
+      attempt: { ...attempt, questionOrder: attemptOrder(quiz, attempt) },
+      index: position.index,
+      remainingSeconds: position.remainingSeconds,
+      reloadsLeft: MAX_RESUMES - resumeCount,
+    }
+  }
+
+  // After a reload in the same tab (the browser kept the attempt id + token).
+  app.post('/api/quizzes/:quizId/attempts/:attemptId/resume', async (request, response) => {
+    const found = await loadOwnAttempt(request, response)
+    if (!found) return
+    const resumed = await resumeAttempt(found.quiz, found.attempt, 'reload')
+    if (!resumed.finished) {
+      const { resultToken, ...attempt } = resumed.attempt
+      resumed.attempt = attempt
+    }
+    response.json(resumed)
   })
 
   // A student re-opens their own result (token from when they started). Answers appear once the exam has ended.
   app.get('/api/quizzes/:quizId/attempts/:attemptId/result', async (request, response) => {
-    const quiz = await getQuiz(request.params.quizId)
-    const attempt = quiz && (await findAttempt(quiz.id, request.params.attemptId))
-    if (!attempt || !attempt.resultToken || attempt.resultToken !== String(request.query.token || '')) {
-      return response.status(404).json({ message: 'Result not found.' })
-    }
-    response.json(studentResultView(quiz, attempt))
+    const found = await loadOwnAttempt(request, response)
+    if (!found) return
+    response.json(studentResultView(found.quiz, found.attempt))
   })
 
   app.put('/api/quizzes/:quizId/attempts/:attemptId', requireAdmin, async (request, response) => {

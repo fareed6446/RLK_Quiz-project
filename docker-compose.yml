@@ -29,6 +29,16 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      # Capacity settings (defaults suit 500+ students; see .env.docker.example)
+      SMTP_MAX_CONNECTIONS: ${SMTP_MAX_CONNECTIONS:-5}
+      CODE_LIMIT_PER_IP: ${CODE_LIMIT_PER_IP:-2000}
+      CODE_LIMIT_PER_ROLL: ${CODE_LIMIT_PER_ROLL:-3}
+      CODE_LIMIT_PER_EMAIL: ${CODE_LIMIT_PER_EMAIL:-3}
+      MARKING_CONCURRENCY: ${MARKING_CONCURRENCY:-4}
+      MARKING_WAIT_SECONDS: ${MARKING_WAIT_SECONDS:-20}
+      MAX_EXAM_RELOADS: ${MAX_EXAM_RELOADS:-3}
+    # On restart / update, give the app time to finish requests and save its data.
+    stop_grace_period: 15s
     volumes:
       # Data lives on the VPS disk, outside the container: rebuilds never delete it.
       - ./server/data:/app/server/data

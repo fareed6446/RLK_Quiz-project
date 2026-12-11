@@ -6,7 +6,7 @@
 //   docker compose exec quizora node server/create-admin.js list
 //   docker compose exec quizora node server/create-admin.js remove email@example.com
 import { hashPassword } from './auth.js'
-import { addAdmin, listAdmins, removeAdmin, updateAdminPassword } from './store.js'
+import { addAdmin, flushDatabase, listAdmins, removeAdmin, updateAdminPassword } from './store.js'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD = 8
@@ -73,3 +73,6 @@ try {
   console.error(`Error: ${error.message}`)
   process.exit(1)
 }
+
+// Write the change to the data file now; the running server notices it within a few seconds.
+await flushDatabase()

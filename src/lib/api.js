@@ -44,7 +44,11 @@ async function request(path, options = {}) {
     unauthorizedHandler?.()
   }
   if (!response.ok) {
-    throw new Error((await response.json().catch(() => ({}))).message || `API request failed (${response.status})`)
+    const body = await response.json().catch(() => ({}))
+    const error = new Error(body.message || `API request failed (${response.status})`)
+    error.status = response.status
+    error.body = body
+    throw error
   }
   return response.status === 204 ? null : response.json()
 }
@@ -92,6 +96,10 @@ export const api = {
       body: JSON.stringify(typeof payload === 'string' ? { rollNumber: payload } : payload),
       skipAuth: true,
     }),
+  saveProgress: (quizId, attemptId, body) =>
+    request(`/quizzes/${quizId}/attempts/${encodeURIComponent(attemptId)}/progress`, { method: 'PUT', body: JSON.stringify(body), skipAuth: true }),
+  resumeAttempt: (quizId, attemptId, token) =>
+    request(`/quizzes/${quizId}/attempts/${encodeURIComponent(attemptId)}/resume`, { method: 'POST', body: JSON.stringify({ token }), skipAuth: true }),
   getMyResult: (quizId, attemptId, token) =>
     request(`/quizzes/${quizId}/attempts/${encodeURIComponent(attemptId)}/result?token=${encodeURIComponent(token)}`, { skipAuth: true }),
   verifyStudentCode: (quizId, payload) =>

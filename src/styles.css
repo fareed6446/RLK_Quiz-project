@@ -6250,3 +6250,10 @@ input[type='radio'] {
     grid-template-columns: 1fr;
   }
 }
+
+.code-countdown {
+  display: block;
+  color: var(--rlk-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}

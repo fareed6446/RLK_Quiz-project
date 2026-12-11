@@ -13,18 +13,45 @@ function configured(env, recipient) {
   return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS && recipient)
 }
 
+// One shared, pooled SMTP connection set (instead of a new connection per email).
+// Gmail / Google Workspace refuse too many parallel connections, so at most SMTP_MAX_CONNECTIONS (default 5)
+// are open; extra emails wait in nodemailer's queue instead of failing.
+let pooled = null
 function createTransporter(env) {
   const port = Number(env.SMTP_PORT || 587)
   const secure = String(env.SMTP_SECURE || '').toLowerCase() === 'true' || port === 465
-  return nodemailer.createTransport({
+  const key = [env.SMTP_HOST, port, secure, env.SMTP_USER, env.SMTP_PASS].join('|')
+  if (pooled?.key === key) return pooled.transporter
+  pooled?.transporter.close()
+  const transporter = nodemailer.createTransport({
+    pool: true,
+    maxConnections: Number(env.SMTP_MAX_CONNECTIONS) || 5,
+    maxMessages: 100,
     host: env.SMTP_HOST,
     port,
     secure,
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 10000,
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000,
   })
+  pooled = { key, transporter }
+  return transporter
+}
+
+const TEMPORARY_SMTP_ERROR = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|ESOCKET|EPIPE|^4\d\d|\b4\d\d\b|timeout/i
+
+// Sends with up to `tries` attempts when the failure looks temporary (busy server, dropped connection).
+async function sendWithRetry(transporter, message, tries = 3) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await transporter.sendMail(message)
+    } catch (error) {
+      const temporary = TEMPORARY_SMTP_ERROR.test(`${error.code || ''} ${error.responseCode || ''} ${error.message || ''}`)
+      if (!temporary || attempt >= tries) throw error
+      await new Promise(resolve => setTimeout(resolve, attempt * 3000))
+    }
+  }
 }
 
 export async function sendAttemptResultEmail({ attempt, quiz, env = process.env, pdf = null }) {
@@ -73,7 +100,7 @@ export async function sendAttemptResultEmail({ attempt, quiz, env = process.env,
       ? 'Your full checked paper (with correct answers) is attached as a PDF.'
       : 'Your checked paper is attached as a PDF. Correct answers are added after the exam session ends.'
     : ''
-  await transporter.sendMail({
+  await sendWithRetry(transporter, {
     from: env.MAIL_FROM || env.SMTP_USER,
     to: recipient,
     subject,
@@ -91,12 +118,12 @@ export async function sendStudentVerificationEmail({ student, quiz, code, env = 
   const subject = `Your verification code for ${title}`
   const text = `Hello ${student.name},\n\nYour verification code for "${title}" is: ${code}\n\nThis code expires in 10 minutes. If you did not request this code, ignore this email.`
   const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;color:#17324d"><h2>${escapeHtml(title)}</h2><p>Hello ${escapeHtml(student.name)},</p><p>Your verification code is:</p><p style="font-size:30px;letter-spacing:8px;font-weight:700">${escapeHtml(code)}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p><p style="color:#718096;font-size:12px">Sent by RLKG Exams · Rashid Latif Khan Group</p></div>`
-  await createTransporter(env).sendMail({
+  await sendWithRetry(createTransporter(env), {
     from: env.MAIL_FROM || env.SMTP_USER,
     to: recipient,
     subject,
     text,
     html,
-  })
+  }, 2)
   return { sent: true, configured: true }
 }

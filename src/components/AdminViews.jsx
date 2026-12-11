@@ -6,11 +6,20 @@ import { Icon } from './Icons'
 import { buildPaper } from '../lib/resultPdf'
 import { Button, CopyButton } from './Shared'
 
+// "In progress" while the student is still answering, "Marking…" while subjective answers are queued.
+function scoreLabel(item) {
+  if (item.status === 'in_progress') return 'In progress'
+  if (item.gradingStatus === 'pending' || typeof item.score !== 'number') return 'Marking…'
+  return `${item.score}%`
+}
+
 export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSession, reopenSession, onDelete }) {
   const questions = quiz.questions || []
   const total = questions.length || (quiz.mcqCount || 0) + (quiz.writtenCount || 0)
-  const average = attempts.length
-    ? Math.round(attempts.reduce((sum, item) => sum + (item.score || 0), 0) / attempts.length)
+  // Only finished, fully marked attempts count towards averages.
+  const scored = attempts.filter(item => typeof item.score === 'number')
+  const average = scored.length
+    ? Math.round(scored.reduce((sum, item) => sum + item.score, 0) / scored.length)
     : null
   const quizTitle = quiz.title?.trim() || (quiz.materialName ? quiz.materialName.replace(/\.[^.]+$/, '') : 'Untitled Assessment')
   const statusLabel = quiz.status === 'live' ? 'Live' : quiz.status === 'ended' ? 'Ended' : 'Draft'
@@ -151,7 +160,7 @@ export function Overview({ quiz, attempts, go, setView, preview, newQuiz, endSes
                   {new Date(item.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
                 <span className={`score-badge ${item.score >= 70 ? 'high' : item.score >= 50 ? 'mid' : 'low'}`}>
-                  {item.score}%
+                  {scoreLabel(item)}
                 </span>
                 <div className="result-feedback-cell">{item.feedback || 'Graded'}</div>
                 <Button className="ghost sm" onClick={() => setView('results')}>Inspect</Button>
@@ -462,11 +471,13 @@ export function Results({ attempts, quiz }) {
   const questions = quiz.questions || []
   const writtenQuestions = questions.filter(q => q.type === 'written')
 
-  const average = attempts.length
-    ? Math.round(attempts.reduce((sum, item) => sum + (item.score || 0), 0) / attempts.length)
+  // Only finished, fully marked attempts count towards averages.
+  const scored = attempts.filter(item => typeof item.score === 'number')
+  const average = scored.length
+    ? Math.round(scored.reduce((sum, item) => sum + item.score, 0) / scored.length)
     : 0
-  const highest = attempts.length
-    ? Math.max(...attempts.map(item => item.score || 0))
+  const highest = scored.length
+    ? Math.max(...scored.map(item => item.score))
     : null
 
   return (
@@ -544,7 +555,7 @@ export function Results({ attempts, quiz }) {
                 <span className="result-time">
                   {new Date(item.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
-                <span className={`score-badge ${tone}`}>{item.score}%</span>
+                <span className={`score-badge ${typeof item.score === 'number' ? tone : 'mid'}`}>{scoreLabel(item)}</span>
                 <div className="result-feedback-cell">
                   {item.feedback || 'Grading complete'}
                   {item.writtenScore != null && (

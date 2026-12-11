@@ -385,6 +385,24 @@ export default function App() {
   }, [publicJoin, adminUser, hasQuiz, quiz.id, quiz.status, view])
 
   const saveAttempt = async attempt => {
+    // Students: the result must be saved on the server. Retry a few times on network / busy-server errors;
+    // never show a result that only exists in the browser.
+    if (publicJoin) {
+      const delays = [0, 2000, 4000, 8000, 12000]
+      let lastError = null
+      for (const delay of delays) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+        try {
+          return await api.addAttempt(quiz.id, attempt)
+        } catch (error) {
+          lastError = error
+          const status = Number(error?.status) || 0
+          // 4xx (except 408/429) means the server refused it: retrying won't help.
+          if (status >= 400 && status < 500 && status !== 408 && status !== 429) break
+        }
+      }
+      return { error: lastError?.message || 'Could not reach the server.', retryable: true }
+    }
     try {
       const saved = await api.addAttempt(quiz.id, attempt)
       setAttempts(items => [saved, ...items.filter(item => item.id !== attempt.id)])
