@@ -29,6 +29,13 @@ const visibleNode = (db, node) => {
 const publicAccount = student => ({ id: student.id, name: student.name, email: student.email, rollNumber: student.rollNumber })
 const safeQuestion = question => ({ id: question.id, nodeId: question.nodeId, type: question.type, prompt: question.prompt, options: question.options.map(option => ({ id: option.id, text: option.text })), points: question.points })
 const published = (db, book) => !book?.archived && book?.activeVersionId && byId(db, 'versions', book.activeVersionId)?.status === 'PUBLISHED'
+const weeksFor = version => [...(version?.weekPlan || [])].sort((a, b) => a.number - b.number)
+const weekNumberFor = (version, value) => {
+  if (value === null || value === '') return null
+  const number = Number(value)
+  if (!Number.isInteger(number) || !weeksFor(version).some(week => week.number === number)) throw http(400, 'Choose an existing week in this book version.')
+  return number
+}
 const descendants = (db, versionId, nodeId) => {
   const nodes = list(db, 'nodes').filter(node => node.versionId === versionId)
   if (!nodeId) return nodes
@@ -93,14 +100,14 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   // version. Enrollment, source files, answer keys, and personal data stay gated.
   router.get('/public/books', async (_request, response) => {
     const db = await readLearning()
-    const items = db.books.filter(book => published(db, book)).map(book => ({ id: book.id, title: book.title, author: book.author || '', subject: byId(db, 'subjects', book.subjectId)?.name || '', lessonCount: publicNodes(db, book).length })).sort((a, b) => a.title.localeCompare(b.title))
+    const items = db.books.filter(book => published(db, book)).map(book => ({ id: book.id, title: book.title, author: book.author || '', subject: byId(db, 'subjects', book.subjectId)?.name || '', lessonCount: publicNodes(db, book).length, weekCount: weeksFor(byId(db, 'versions', book.activeVersionId)).length })).sort((a, b) => a.title.localeCompare(b.title))
     response.json({ items, total: items.length })
   })
   router.get('/public/books/:bookId/structure', async (request, response) => {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
     if (!published(db, book)) throw http(404, 'Published book not found.')
     const nodes = publicNodes(db, book).sort((a, b) => a.sortOrder - b.sortOrder)
-    response.json({ book: { id: book.id, title: book.title, author: book.author || '' }, nodes: nodes.map(node => ({ id: node.id, parentId: node.parentId, title: node.title, type: node.type, sortOrder: node.sortOrder, objectives: node.objectives || [], estimatedMinutes: node.estimatedMinutes })) })
+    response.json({ book: { id: book.id, title: book.title, author: book.author || '' }, weeks: weeksFor(byId(db, 'versions', book.activeVersionId)), nodes: nodes.map(node => ({ id: node.id, parentId: node.parentId, weekNumber: node.weekNumber ?? null, title: node.title, type: node.type, sortOrder: node.sortOrder, objectives: node.objectives || [], estimatedMinutes: node.estimatedMinutes })) })
   })
   router.get('/public/nodes/:nodeId/content', async (request, response) => {
     const db = await readLearning(), node = byId(db, 'nodes', request.params.nodeId), version = byId(db, 'versions', node?.versionId), book = byId(db, 'books', version?.bookId)
@@ -276,7 +283,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (!isMainAdmin(request.learningActor.admin) && !db.teachingAssignments.some(row => row.adminId === request.learningActor.admin.id && row.subjectId === subject.id && row.active)) throw http(404, 'Subject not found.')
       if (input.rightsStatus !== 'AUTHORIZED') throw http(400, 'Authorized content rights must be confirmed.')
       const book = { id: id(), subjectId: subject.id, title: requireText(input.title, 'Book title'), author: clean(input.author), rightsStatus: 'AUTHORIZED', activeVersionId: null, draftVersionId: null, createdAt: now(), updatedAt: now() }
-      const version = { id: id(), bookId: book.id, number: 1, status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }
+      const version = { id: id(), bookId: book.id, number: 1, status: 'DRAFT', revision: 0, weekPlan: [], createdAt: now(), updatedAt: now() }
       book.draftVersionId = version.id
       db.books.push(book); db.versions.push(version); audit(db, request, 'BOOK_CREATED', book.id)
       return book
@@ -287,7 +294,57 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
     checkBook(db, request, book)
     const version = activeVersion(db, request, book)
-    response.json({ book: bookView(request, book), version, nodes: db.nodes.filter(node => node.versionId === version.id && (request.learningActor.type === 'staff' || visibleNode(db, node))).sort((a, b) => a.sortOrder - b.sortOrder) })
+    response.json({ book: bookView(request, book), version, weeks: weeksFor(version), nodes: db.nodes.filter(node => node.versionId === version.id && (request.learningActor.type === 'staff' || visibleNode(db, node))).sort((a, b) => a.sortOrder - b.sortOrder) })
+  })
+  router.post('/books/:bookId/weeks', staff, async (request, response) => {
+    const week = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.draftVersionId)
+      if (!version) throw http(409, 'Create a draft version before changing weeks.')
+      if (Number(request.body?.revision) !== version.revision) throw http(409, 'Book version changed. Reload before editing weeks.')
+      const number = Number(request.body?.number)
+      if (!Number.isInteger(number) || number < 1 || number > 52) throw http(400, 'Week number must be between 1 and 52.')
+      version.weekPlan ||= []
+      if (version.weekPlan.some(item => item.number === number)) throw http(409, 'This week already exists.')
+      const row = { number, title: requireText(request.body?.title, 'Week title', 100), description: clean(request.body?.description).slice(0, 500) }
+      version.weekPlan.push(row)
+      version.weekPlan.sort((a, b) => a.number - b.number)
+      version.revision++; version.updatedAt = now(); audit(db, request, 'WEEK_CREATED', version.id)
+      return row
+    })
+    response.status(201).json(week)
+  })
+  router.patch('/books/:bookId/weeks/:weekNumber', staff, async (request, response) => {
+    const week = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.draftVersionId)
+      if (!version) throw http(409, 'Published weeks are immutable. Create a new draft.')
+      if (Number(request.body?.revision) !== version.revision) throw http(409, 'Book version changed. Reload before editing weeks.')
+      const row = version.weekPlan?.find(item => item.number === Number(request.params.weekNumber))
+      if (!row) throw http(404, 'Week not found.')
+      if (request.body?.title !== undefined) row.title = requireText(request.body.title, 'Week title', 100)
+      if (request.body?.description !== undefined) row.description = clean(request.body.description).slice(0, 500)
+      version.revision++; version.updatedAt = now(); audit(db, request, 'WEEK_UPDATED', version.id)
+      return row
+    })
+    response.json(week)
+  })
+  router.delete('/books/:bookId/weeks/:weekNumber', staff, async (request, response) => {
+    await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.draftVersionId)
+      if (!version) throw http(409, 'Published weeks are immutable. Create a new draft.')
+      if (Number(request.body?.revision) !== version.revision) throw http(409, 'Book version changed. Reload before editing weeks.')
+      const number = Number(request.params.weekNumber)
+      if (!version.weekPlan?.some(item => item.number === number)) throw http(404, 'Week not found.')
+      if (db.nodes.some(node => node.versionId === version.id && node.weekNumber === number)) throw http(409, 'Move this week’s chapters or topics before removing it.')
+      version.weekPlan = version.weekPlan.filter(item => item.number !== number)
+      version.revision++; version.updatedAt = now(); audit(db, request, 'WEEK_DELETED', version.id)
+    })
+    response.status(204).end()
   })
   router.get('/books/:bookId/versions', staff, async (request, response) => {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
@@ -300,7 +357,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       checkBook(db, request, book)
       if (book.draftVersionId) throw http(409, 'A draft version already exists.')
       const previous = byId(db, 'versions', book.activeVersionId)
-      const next = { id: id(), bookId: book.id, number: (previous?.number || 0) + 1, status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }
+      const next = { id: id(), bookId: book.id, number: (previous?.number || 0) + 1, status: 'DRAFT', revision: 0, weekPlan: structuredClone(previous?.weekPlan || []), createdAt: now(), updatedAt: now() }
       db.versions.push(next)
       const sourceMap = new Map()
       for (const old of db.sources.filter(source => source.versionId === previous?.id)) sourceMap.set(old.id, id())
@@ -332,7 +389,9 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const nodeKey = requireText(input.nodeKey, 'Stable node key', 100)
       if (db.nodes.some(node => node.versionId === version.id && node.nodeKey === nodeKey)) throw http(409, 'Node key already exists.')
       const siblings = db.nodes.filter(node => node.versionId === version.id && node.parentId === (parent?.id || null))
-      const node = { id: id(), versionId: version.id, parentId: parent?.id || null, nodeKey, type, title: requireText(input.title, 'Node title'), sortOrder: siblings.length + 1, objectives: Array.isArray(input.objectives) ? input.objectives.map(clean).filter(Boolean) : [], estimatedMinutes: Math.max(1, Number(input.estimatedMinutes) || 15), sourceRefs: Array.isArray(input.sourceRefs) ? input.sourceRefs : [], prerequisiteKeys: Array.isArray(input.prerequisiteKeys) ? input.prerequisiteKeys : [], status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }
+      const weekNumber = input.weekNumber === undefined ? null : weekNumberFor(version, input.weekNumber)
+      if (parent && weekNumber !== null) throw http(400, 'Assign the root chapter or topic to a week; children inherit it.')
+      const node = { id: id(), versionId: version.id, parentId: parent?.id || null, weekNumber, nodeKey, type, title: requireText(input.title, 'Node title'), sortOrder: siblings.length + 1, objectives: Array.isArray(input.objectives) ? input.objectives.map(clean).filter(Boolean) : [], estimatedMinutes: Math.max(1, Number(input.estimatedMinutes) || 15), sourceRefs: Array.isArray(input.sourceRefs) ? input.sourceRefs : [], prerequisiteKeys: Array.isArray(input.prerequisiteKeys) ? input.prerequisiteKeys : [], status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }
       db.nodes.push(node); audit(db, request, 'NODE_CREATED', node.id); return node
     })
     response.status(201).json(row)
@@ -364,6 +423,9 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         node.parentId = parent?.id || null
         if (previousParentId !== node.parentId) db.nodes.filter(item => item.versionId === version.id && item.parentId === previousParentId).sort((a, b) => a.sortOrder - b.sortOrder).forEach((item, index) => { item.sortOrder = index + 1 })
       }
+      const weekNumber = request.body.weekNumber === undefined ? (node.weekNumber ?? null) : weekNumberFor(version, request.body.weekNumber)
+      if (node.parentId && weekNumber !== null) throw http(400, 'Assign the root chapter or topic to a week; children inherit it.')
+      node.weekNumber = weekNumber
       if (request.body.sortOrder !== undefined || request.body.parentId !== undefined) {
         const siblings = db.nodes.filter(item => item.versionId === version.id && item.parentId === node.parentId && item.id !== node.id).sort((a, b) => a.sortOrder - b.sortOrder)
         const target = Math.max(0, Math.min(siblings.length, Number(request.body.sortOrder || siblings.length + 1) - 1))
@@ -651,6 +713,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (!version) throw http(409, 'No draft version to publish.')
       const nodes = db.nodes.filter(node => node.versionId === version.id && node.status !== 'HIDDEN')
       if (!nodes.length) throw http(409, 'Add at least one node before publication.')
+      if (weeksFor(version).length) for (const node of nodes.filter(item => !item.parentId)) if (!weeksFor(version).some(week => week.number === node.weekNumber)) throw http(409, `Assign ${node.title} to a week before publication.`)
       if (!db.sources.some(source => source.versionId === version.id && source.status === 'SUCCEEDED')) throw http(409, 'A readable source is required.')
       for (const node of nodes) {
         if (!db.resources.some(resource => resource.nodeId === node.id && resource.status === 'APPROVED')) throw http(409, `Approve a lesson for ${node.title}.`)

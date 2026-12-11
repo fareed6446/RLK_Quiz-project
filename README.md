@@ -2,7 +2,9 @@
 
 Learning Management implementation and rollout status: [engineering handoff](docs/learning-handoff.md).
 
-To add original sample learning content to an existing **local** SQLite database, run `npm run seed:learning-demo`. The script is repeatable: it adds three published sample books with lessons, practice questions, and flashcards once, and does not replace existing records. Sample source files and the database remain under ignored `server/data`. The seed refuses to run with `NODE_ENV=production`.
+To add original sample learning content to an existing **local** SQLite database, run `npm run seed:learning-demo`. The script is repeatable: it adds three published sample books with two weeks each, lessons, practice questions, and flashcards. It also adds week plans to previously seeded sample books. Sample source files and the database remain under ignored `server/data`. The seed refuses to run with `NODE_ENV=production`.
+
+In Learning Management, open a draft book under **Content and questions**. Add weeks in **Weekly learning plan**, then assign each root chapter or topic to a week in the node form. Child topics inherit their parent’s week. Every visible root node must have a week before a book with a week plan can be published. Published book versions keep their week plan; **Create next draft** copies it for further editing. Existing books without a week plan continue to show their original contents.
 
 **Create. Learn. Test. Improve.**
 

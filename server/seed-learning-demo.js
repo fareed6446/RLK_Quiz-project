@@ -105,24 +105,36 @@ try {
     add('programs', { ...program, active: true, createdAt: at, updatedAt: at }, program.code)
     add('cohorts', { ...cohort, programId: program.id, active: true, createdAt: at, updatedAt: at }, cohort.code)
 
-    let created = 0
+    let created = 0, weekPlansAdded = 0
     for (const sample of samples) {
       const subjectId = sampleId('subject', sample.key)
       add('subjects', { id: subjectId, cohortId: cohort.id, name: sample.subject, code: sample.subjectCode, active: true, createdAt: at, updatedAt: at }, sample.subjectCode)
       const bookId = sampleId('book', sample.key)
-      if (db.books.some(book => book.id === bookId)) continue
       const versionId = sampleId('version', sample.key)
+      const weekPlan = sample.lessons.map((lesson, index) => ({ number: index + 1, title: lesson.title, description: lesson.objective }))
+      if (db.books.some(book => book.id === bookId)) {
+        const version = db.versions.find(row => row.id === versionId && row.bookId === bookId)
+        if (version && !version.weekPlan?.length) {
+          version.weekPlan = weekPlan
+          sample.lessons.forEach((_, index) => {
+            const node = db.nodes.find(row => row.id === sampleId('node', `${sample.key}-${index + 1}`) && row.versionId === versionId)
+            if (node) node.weekNumber = index + 1
+          })
+          weekPlansAdded++
+        }
+        continue
+      }
       const sourceId = sampleId('source', sample.key)
       const text = sourceText(sample)
       const refs = [{ sourceId, pageStart: 1, pageEnd: 1 }]
       db.books.push({ id: bookId, subjectId, title: sample.title, author: 'RLKG sample content', rightsStatus: 'AUTHORIZED', activeVersionId: versionId, draftVersionId: null, createdAt: at, updatedAt: at })
-      db.versions.push({ id: versionId, bookId, number: 1, status: 'PUBLISHED', revision: 0, createdAt: at, updatedAt: at, publishedAt: at, publishedBy: 'rlkg-demo-seed' })
+      db.versions.push({ id: versionId, bookId, number: 1, status: 'PUBLISHED', revision: 0, weekPlan, createdAt: at, updatedAt: at, publishedAt: at, publishedBy: 'rlkg-demo-seed' })
       db.sources.push({ id: sourceId, versionId, originalName: `${sample.key}-sample.txt`, mediaType: 'text/plain', hash: createHash('sha256').update(text).digest('hex'), size: Buffer.byteLength(text), filePath: path.join(sourceDirectory, `${sourceId}.txt`), status: 'SUCCEEDED', pages: [{ pageNumber: 1, text }], createdAt: at, updatedAt: at })
 
       sample.lessons.forEach((lesson, index) => {
         const key = `${sample.key}-${index + 1}`
         const nodeId = sampleId('node', key)
-        db.nodes.push({ id: nodeId, versionId, parentId: null, nodeKey: key, type: 'CHAPTER', title: lesson.title, sortOrder: index + 1, objectives: [lesson.objective], estimatedMinutes: 10, sourceRefs: refs, prerequisiteKeys: [], status: 'DRAFT', revision: 0, createdAt: at, updatedAt: at })
+        db.nodes.push({ id: nodeId, versionId, parentId: null, weekNumber: index + 1, nodeKey: key, type: 'CHAPTER', title: lesson.title, sortOrder: index + 1, objectives: [lesson.objective], estimatedMinutes: 10, sourceRefs: refs, prerequisiteKeys: [], status: 'DRAFT', revision: 0, createdAt: at, updatedAt: at })
         db.resources.push({ id: sampleId('resource', key), nodeId, kind: 'LESSON', body: lesson.body, sourceRefs: refs, status: 'APPROVED', origin: 'DEMO_SEED', revision: 0, createdAt: at, updatedAt: at, reviewedBy: 'rlkg-demo-seed', reviewedAt: at })
         db.questions.push({ id: sampleId('question', key), logicalQuestionId: sampleId('logical-question', key), versionId, nodeId, type: 'MCQ', prompt: lesson.question, options: lesson.options.map((option, optionIndex) => ({ id: `o${optionIndex + 1}`, text: option })), correctOptionId: lesson.answer, rubric: null, explanation: lesson.cardBack, sourceRefs: refs, points: 1, difficulty: 'EASY', status: 'APPROVED', visibility: 'PRACTICE', origin: 'DEMO_SEED', createdAt: at, updatedAt: at, reviewedBy: 'rlkg-demo-seed', reviewedAt: at })
         db.flashcards.push({ id: sampleId('card', key), versionId, nodeId, front: lesson.cardFront, back: lesson.cardBack, sourceRefs: refs, status: 'APPROVED', origin: 'DEMO_SEED', createdAt: at, updatedAt: at, reviewedBy: 'rlkg-demo-seed', reviewedAt: at })
@@ -131,7 +143,7 @@ try {
       db.audit.push({ id: sampleId('audit', sample.key), actorId: 'rlkg-demo-seed', action: 'SAMPLE_BOOK_SEEDED', targetId: bookId, at })
       created += 1
     }
-    return { created, ...summary(db) }
+    return { created, weekPlansAdded, ...summary(db) }
   })
   console.log(JSON.stringify({ database: databasePath, ...result }, null, 2))
 } catch (error) {
