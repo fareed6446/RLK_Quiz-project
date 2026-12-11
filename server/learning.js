@@ -6,7 +6,8 @@ import path from 'node:path'
 import { readLearning, updateLearning, listStudents, listAdmins, getOrCreateAuthSecret } from './store.js'
 import { hashPassword, verifyPassword, extractBearerToken } from './auth.js'
 import { studentInScope, isMainAdmin } from './scope.js'
-import { extractDocument } from './pipeline/extractor.js'
+import { extractLearningDocument } from './learning-extractor.js'
+import { suggestOutline } from './learning-outline.js'
 
 const id = () => randomUUID()
 const now = () => new Date().toISOString()
@@ -44,6 +45,14 @@ const weekNumberFor = (version, value) => {
   if (!Number.isInteger(number) || !weeksFor(version).some(week => week.number === number)) throw http(400, 'Choose an existing week in this book version.')
   return number
 }
+const nodeRank = { CHAPTER: 1, TOPIC: 2, SUBTOPIC: 3, CONCEPT: 4, SECTION: 5 }
+const validSourceRefs = (db, versionId, refs) => Array.isArray(refs) && refs.every(ref => {
+  const source = byId(db, 'sources', ref?.sourceId)
+  const start = Number(ref?.pageStart), end = Number(ref?.pageEnd)
+  return source?.versionId === versionId && source.status === 'SUCCEEDED' && Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end >= start && end <= source.pages.length && source.pages.slice(start - 1, end).every(page => clean(page.text).length > 0)
+})
+const evidenceInRefs = (db, refs, evidence) => clean(evidence).length >= 8 && (refs || []).some(ref => byId(db, 'sources', ref.sourceId)?.pages.slice(Number(ref.pageStart) - 1, Number(ref.pageEnd)).some(page => page.text.includes(clean(evidence))))
+const claimsInRefs = (db, resource) => Array.isArray(resource.claimEvidence) && resource.claimEvidence.length > 0 && resource.body === resource.claimEvidence.map(item => item.text).join('\n\n') && resource.claimEvidence.every(item => clean(item.text).length >= 10 && evidenceInRefs(db, resource.sourceRefs, item.evidence))
 const descendants = (db, versionId, nodeId) => {
   const nodes = list(db, 'nodes').filter(node => node.versionId === versionId)
   if (!nodeId) return nodes
@@ -120,7 +129,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   router.get('/public/nodes/:nodeId/content', async (request, response) => {
     const db = await readLearning(), node = byId(db, 'nodes', request.params.nodeId), version = byId(db, 'versions', node?.versionId), book = byId(db, 'books', version?.bookId)
     if (!published(db, book) || version.id !== book.activeVersionId || !visibleNode(db, node)) throw http(404, 'Published lesson not found.')
-    const resources = db.resources.filter(resource => resource.nodeId === node.id && resource.status === 'APPROVED').map(resource => ({ id: resource.id, kind: resource.kind, body: resource.body, sourcePages: (resource.sourceRefs || []).map(ref => ({ pageStart: ref.pageStart, pageEnd: ref.pageEnd })) }))
+    const resources = db.resources.filter(resource => resource.nodeId === node.id && resource.status === 'APPROVED').map(resource => ({ id: resource.id, kind: resource.kind, body: resource.body, sections: (resource.claimEvidence || []).map(item => ({ kind: item.kind, text: item.text })), sourcePages: (resource.sourceRefs || []).map(ref => ({ pageStart: ref.pageStart, pageEnd: ref.pageEnd })) }))
     if (!resources.length) throw http(404, 'Published lesson not found.')
     response.json({ node: { id: node.id, title: node.title, objectives: node.objectives || [] }, resources })
   })
@@ -495,15 +504,18 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (input.parentId && parent?.versionId !== version.id) throw http(400, 'Parent must be in the same draft.')
       const type = clean(input.type).toUpperCase()
       if (!['CHAPTER', 'TOPIC', 'SUBTOPIC', 'CONCEPT', 'SECTION'].includes(type)) throw http(400, 'Invalid node type.')
-      const rank = { CHAPTER: 1, TOPIC: 2, SUBTOPIC: 3, CONCEPT: 4, SECTION: 5 }
-      if (parent && rank[type] <= rank[parent.type] && type !== 'SECTION') throw http(400, 'Child type must follow parent type.')
+      if (parent && nodeRank[type] <= nodeRank[parent.type] && type !== 'SECTION') throw http(400, 'Child type must follow parent type.')
       const nodeKey = requireText(input.nodeKey, 'Stable node key', 100)
       if (db.nodes.some(node => node.versionId === version.id && node.nodeKey === nodeKey)) throw http(409, 'Node key already exists.')
       const siblings = db.nodes.filter(node => node.versionId === version.id && node.parentId === (parent?.id || null))
       const weekNumber = input.weekNumber === undefined ? null : weekNumberFor(version, input.weekNumber)
       if (parent && weekNumber !== null) throw http(400, 'Assign the root chapter or topic to a week; children inherit it.')
-      const node = { id: id(), versionId: version.id, parentId: parent?.id || null, weekNumber, nodeKey, type, title: requireText(input.title, 'Node title'), sortOrder: siblings.length + 1, objectives: Array.isArray(input.objectives) ? input.objectives.map(clean).filter(Boolean) : [], estimatedMinutes: Math.max(1, Number(input.estimatedMinutes) || 15), sourceRefs: Array.isArray(input.sourceRefs) ? input.sourceRefs : [], prerequisiteKeys: Array.isArray(input.prerequisiteKeys) ? input.prerequisiteKeys : [], status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }
-      db.nodes.push(node); audit(db, request, 'NODE_CREATED', node.id); return node
+      const sourceRefs = input.sourceRefs === undefined ? [] : input.sourceRefs
+      if (!validSourceRefs(db, version.id, sourceRefs)) throw http(400, 'Choose readable source pages in this draft.')
+      const estimatedMinutes = input.estimatedMinutes === undefined ? 15 : Number(input.estimatedMinutes)
+      if (!Number.isInteger(estimatedMinutes) || estimatedMinutes < 1 || estimatedMinutes > 600) throw http(400, 'Estimated minutes must be between 1 and 600.')
+      const node = { id: id(), versionId: version.id, parentId: parent?.id || null, weekNumber, nodeKey, type, title: requireText(input.title, 'Node title'), sortOrder: siblings.length + 1, objectives: Array.isArray(input.objectives) ? input.objectives.map(clean).filter(Boolean) : [], estimatedMinutes, sourceRefs, prerequisiteKeys: Array.isArray(input.prerequisiteKeys) ? input.prerequisiteKeys : [], status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }
+      db.nodes.push(node); version.revision += 1; version.updatedAt = now(); audit(db, request, 'NODE_CREATED', node.id); return node
     })
     response.status(201).json(row)
   })
@@ -517,7 +529,15 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (Number(request.body?.revision) !== node.revision) throw http(409, 'Node revision changed. Reload before editing.')
       if (request.body.title !== undefined) node.title = requireText(request.body.title, 'Node title')
       if (request.body.objectives !== undefined) node.objectives = Array.isArray(request.body.objectives) ? request.body.objectives.map(clean).filter(Boolean) : []
-      if (request.body.sourceRefs !== undefined) node.sourceRefs = Array.isArray(request.body.sourceRefs) ? request.body.sourceRefs : []
+      if (request.body.sourceRefs !== undefined) {
+        if (!validSourceRefs(db, version.id, request.body.sourceRefs)) throw http(400, 'Choose readable source pages in this draft.')
+        node.sourceRefs = request.body.sourceRefs
+      }
+      if (request.body.estimatedMinutes !== undefined) {
+        const minutes = Number(request.body.estimatedMinutes)
+        if (!Number.isInteger(minutes) || minutes < 1 || minutes > 600) throw http(400, 'Estimated minutes must be between 1 and 600.')
+        node.estimatedMinutes = minutes
+      }
       if (request.body.prerequisiteKeys !== undefined) node.prerequisiteKeys = Array.isArray(request.body.prerequisiteKeys) ? request.body.prerequisiteKeys : []
       if (request.body.status !== undefined) {
         if (!['DRAFT', 'HIDDEN'].includes(request.body.status)) throw http(400, 'Invalid draft node status.')
@@ -526,8 +546,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (request.body.parentId !== undefined) {
         const parent = request.body.parentId ? byId(db, 'nodes', request.body.parentId) : null
         if (request.body.parentId && parent?.versionId !== version.id) throw http(400, 'Invalid parent.')
-        const rank = { CHAPTER: 1, TOPIC: 2, SUBTOPIC: 3, CONCEPT: 4, SECTION: 5 }
-        if (parent && rank[node.type] <= rank[parent.type] && node.type !== 'SECTION') throw http(400, 'Child type must follow parent type.')
+        if (parent && nodeRank[node.type] <= nodeRank[parent.type] && node.type !== 'SECTION') throw http(400, 'Child type must follow parent type.')
         let ancestor = parent
         while (ancestor) { if (ancestor.id === node.id) throw http(400, 'Node cycle.'); ancestor = byId(db, 'nodes', ancestor.parentId) }
         const previousParentId = node.parentId
@@ -539,11 +558,59 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       node.weekNumber = weekNumber
       if (request.body.sortOrder !== undefined || request.body.parentId !== undefined) {
         const siblings = db.nodes.filter(item => item.versionId === version.id && item.parentId === node.parentId && item.id !== node.id).sort((a, b) => a.sortOrder - b.sortOrder)
-        const target = Math.max(0, Math.min(siblings.length, Number(request.body.sortOrder || siblings.length + 1) - 1))
+        const order = request.body.sortOrder === undefined ? siblings.length + 1 : Number(request.body.sortOrder)
+        if (!Number.isInteger(order) || order < 1 || order > siblings.length + 1) throw http(400, 'Sibling order is out of range.')
+        const target = order - 1
         siblings.splice(target, 0, node)
         siblings.forEach((item, index) => { item.sortOrder = index + 1 })
       }
-      node.revision += 1; node.updatedAt = now(); audit(db, request, 'NODE_UPDATED', node.id); return node
+      node.revision += 1; node.updatedAt = now(); version.revision += 1; version.updatedAt = now(); audit(db, request, 'NODE_UPDATED', node.id); return node
+    })
+    response.json(row)
+  })
+  router.post('/nodes/:nodeId/split', staff, async (request, response) => {
+    const row = await updateLearning(db => {
+      const node = byId(db, 'nodes', request.params.nodeId), version = byId(db, 'versions', node?.versionId)
+      checkBook(db, request, byId(db, 'books', version?.bookId))
+      if (version.status !== 'DRAFT') throw http(409, 'Published nodes are immutable.')
+      if (Number(request.body?.revision) !== node.revision) throw http(409, 'Node changed. Reload before splitting.')
+      const title = requireText(request.body?.title, 'New node title'), nodeKey = requireText(request.body?.nodeKey, 'New node key', 100)
+      if (db.nodes.some(item => item.versionId === version.id && item.nodeKey === nodeKey)) throw http(409, 'Node key already exists.')
+      const childIds = request.body?.childIds
+      if (!Array.isArray(childIds) || !childIds.length || new Set(childIds).size !== childIds.length) throw http(400, 'Select child nodes to move into the new sibling.')
+      const children = db.nodes.filter(item => item.versionId === version.id && item.parentId === node.id)
+      if (childIds.some(childId => !children.some(child => child.id === childId))) throw http(400, 'Selected children must belong to this node.')
+      const sibling = { id: id(), versionId: version.id, parentId: node.parentId, weekNumber: node.parentId ? null : node.weekNumber ?? null, nodeKey, type: node.type, title, sortOrder: node.sortOrder + 1, objectives: [], estimatedMinutes: 15, sourceRefs: [], prerequisiteKeys: [], status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }
+      for (const item of db.nodes.filter(item => item.versionId === version.id && item.parentId === node.parentId && item.sortOrder > node.sortOrder)) item.sortOrder += 1
+      db.nodes.push(sibling)
+      const moving = children.filter(child => childIds.includes(child.id)).sort((a, b) => a.sortOrder - b.sortOrder)
+      moving.forEach((child, index) => { child.parentId = sibling.id; child.sortOrder = index + 1; child.revision += 1; child.updatedAt = now() })
+      children.filter(child => !childIds.includes(child.id)).sort((a, b) => a.sortOrder - b.sortOrder).forEach((child, index) => { child.sortOrder = index + 1 })
+      node.revision += 1; node.updatedAt = now(); version.revision += 1; version.updatedAt = now(); audit(db, request, 'NODE_SPLIT', node.id)
+      return sibling
+    })
+    response.status(201).json(row)
+  })
+  router.post('/nodes/:nodeId/merge', staff, async (request, response) => {
+    const row = await updateLearning(db => {
+      const source = byId(db, 'nodes', request.params.nodeId), version = byId(db, 'versions', source?.versionId), target = byId(db, 'nodes', request.body?.targetNodeId)
+      checkBook(db, request, byId(db, 'books', version?.bookId))
+      if (version.status !== 'DRAFT') throw http(409, 'Published nodes are immutable.')
+      if (!target || target.id === source.id || target.versionId !== version.id || target.parentId !== source.parentId || target.type !== source.type || (target.weekNumber ?? null) !== (source.weekNumber ?? null)) throw http(400, 'Merge requires a sibling of the same type and week.')
+      if (Number(request.body?.revision) !== source.revision || Number(request.body?.targetRevision) !== target.revision) throw http(409, 'Node changed. Reload before merging.')
+      if (db.nodes.some(item => item.versionId === version.id && (item.prerequisiteKeys || []).includes(source.nodeKey))) throw http(409, 'Resolve prerequisites to this node before merging.')
+      const children = db.nodes.filter(item => item.versionId === version.id && item.parentId === source.id).sort((a, b) => a.sortOrder - b.sortOrder)
+      const offset = db.nodes.filter(item => item.versionId === version.id && item.parentId === target.id).length
+      children.forEach((child, index) => { child.parentId = target.id; child.sortOrder = offset + index + 1; child.revision += 1; child.updatedAt = now() })
+      for (const collection of ['resources', 'questions', 'flashcards']) for (const item of db[collection].filter(item => item.nodeId === source.id)) item.nodeId = target.id
+      target.objectives = [...new Set([...(target.objectives || []), ...(source.objectives || [])])]
+      target.sourceRefs = [...new Map([...(target.sourceRefs || []), ...(source.sourceRefs || [])].map(ref => [JSON.stringify(ref), ref])).values()]
+      target.estimatedMinutes = Math.min(600, target.estimatedMinutes + source.estimatedMinutes)
+      target.revision += 1; target.updatedAt = now()
+      db.nodes.splice(db.nodes.findIndex(item => item.id === source.id), 1)
+      db.nodes.filter(item => item.versionId === version.id && item.parentId === source.parentId).sort((a, b) => a.sortOrder - b.sortOrder).forEach((item, index) => { item.sortOrder = index + 1 })
+      version.revision += 1; version.updatedAt = now(); audit(db, request, 'NODE_MERGED', target.id)
+      return target
     })
     response.json(row)
   })
@@ -555,6 +622,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (db.nodes.some(item => item.parentId === node.id) || db.resources.some(item => item.nodeId === node.id) || db.questions.some(item => item.nodeId === node.id)) throw http(409, 'Remove child nodes and draft resources first.')
       db.nodes.splice(db.nodes.findIndex(item => item.id === node.id), 1)
       db.nodes.filter(item => item.versionId === version.id && item.parentId === node.parentId).sort((a, b) => a.sortOrder - b.sortOrder).forEach((item, index) => { item.sortOrder = index + 1 })
+      version.revision += 1; version.updatedAt = now()
       audit(db, request, 'NODE_DELETED', node.id)
     })
     response.status(204).end()
@@ -613,25 +681,45 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     response.status(204).end()
   })
 
+  const claimJob = async (jobId, stage) => {
+    const owner = id()
+    const claimed = await updateLearning(data => {
+      const work = byId(data, 'jobs', jobId)
+      if (!work || work.stage !== stage || !['QUEUED', 'RUNNING'].includes(work.status) || (work.status === 'RUNNING' && Date.parse(work.leaseUntil || 0) > Date.now())) return false
+      work.status = 'RUNNING'; work.leaseOwner = owner; work.leaseUntil = new Date(Date.now() + 120000).toISOString(); work.progress = Math.max(10, work.progress || 0); work.updatedAt = now()
+      return true
+    })
+    if (!claimed) return null
+    const timer = setInterval(() => updateLearning(data => {
+      const work = byId(data, 'jobs', jobId)
+      if (work?.leaseOwner === owner && work.status === 'RUNNING') { work.leaseUntil = new Date(Date.now() + 120000).toISOString(); work.updatedAt = now() }
+    }).catch(error => console.error('Learning job lease renewal failed:', error.message)), 30000)
+    timer.unref()
+    return { owner, stop: () => clearInterval(timer) }
+  }
   const runExtraction = async jobId => {
+    const lease = await claimJob(jobId, 'EXTRACT')
+    if (!lease) return
     const current = await readLearning(), job = byId(current, 'jobs', jobId), source = byId(current, 'sources', job?.sourceId)
-    if (!job || !source) return
-    await updateLearning(data => { const work = byId(data, 'jobs', jobId); work.status = 'RUNNING'; work.progress = 10; work.updatedAt = now() })
     try {
-      const extraction = await extractDocument(source.filePath, source.originalName)
-      const pages = extraction.pages.length ? extraction.pages.map(page => ({ pageNumber: page.pageNumber, text: page.text })) : extraction.elements.map(element => ({ pageNumber: element.index, text: element.text }))
+      if (!source) throw new Error('Source was removed.')
+      const extraction = await extractLearningDocument(source.filePath, source.originalName, { langPath: env.LEARNING_OCR_LANG_PATH })
+      const pages = extraction.pages.length ? extraction.pages.map(page => ({ pageNumber: page.pageNumber, text: page.text, source: page.source, confidence: page.confidence ?? null })) : extraction.elements.map(element => ({ pageNumber: element.index, text: element.text, source: 'native', confidence: null }))
       await updateLearning(data => {
         const item = byId(data, 'sources', source.id), work = byId(data, 'jobs', jobId)
+        if (work?.leaseOwner !== lease.owner) return
         item.pages = pages; item.status = extraction.needsOcr || extraction.textLength < 80 ? 'NEEDS_REVIEW' : 'SUCCEEDED'
-        item.warning = extraction.needsOcr ? 'Some pages have insufficient extractable text; supply a readable source before publication.' : null
-        item.updatedAt = now(); work.status = item.status; work.progress = 100; work.updatedAt = now()
+        item.warning = extraction.warning || (extraction.needsOcr ? `Unreadable pages: ${extraction.ocrPages.join(', ')}. Supply a readable source before publication.` : extraction.textLength < 80 ? 'Source text is too short for reliable learning content.' : null)
+        item.updatedAt = now(); work.status = item.status; work.progress = 100; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
       })
     } catch {
       await updateLearning(data => {
-        const item = byId(data, 'sources', source.id), work = byId(data, 'jobs', jobId)
-        item.status = 'FAILED'; item.warning = 'Extraction failed. Check that the document is readable.'; work.status = 'FAILED'; work.errorCode = 'EXTRACTION_FAILED'; work.updatedAt = now()
+        const item = byId(data, 'sources', source?.id), work = byId(data, 'jobs', jobId)
+        if (work?.leaseOwner !== lease.owner) return
+        if (item) { item.status = 'FAILED'; item.warning = 'Extraction failed. Check that the document is readable.' }
+        work.status = 'FAILED'; work.errorCode = 'EXTRACTION_FAILED'; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
       })
-    }
+    } finally { lease.stop() }
   }
   router.post('/books/:bookId/sources', staff, express.raw({ type: 'application/octet-stream', limit: '30mb' }), async (request, response) => {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
@@ -688,6 +776,47 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     checkBook(db, request, byId(db, 'books', version?.bookId))
     response.json({ id: job.id, status: job.status, stage: job.stage, progress: job.progress, retryCount: job.retryCount, errorCode: job.errorCode || null, updatedAt: job.updatedAt })
   })
+  const runGeneration = async jobId => {
+    const lease = await claimJob(jobId, 'GENERATE')
+    if (!lease) return
+    try {
+      const db = await readLearning(), job = byId(db, 'jobs', jobId), node = byId(db, 'nodes', job?.nodeId), source = byId(db, 'sources', job?.sourceId), version = byId(db, 'versions', job?.versionId), book = byId(db, 'books', version?.bookId)
+      if (!node || !source || source.status !== 'SUCCEEDED' || node.versionId !== version.id || source.versionId !== version.id || version.status !== 'DRAFT' || book.draftVersionId !== version.id) throw new Error('Draft input is no longer available.')
+      const excerpt = source.pages.slice(job.pageStart - 1, job.pageEnd).map(page => page.text).join('\n').slice(0, 12000)
+      if (excerpt.length < 80 || job.pageEnd > source.pages.length) throw new Error('Source text is no longer readable.')
+      const active = await getActiveGemini()
+      if (!active.service.configured || active.model !== job.model) throw new Error('Generation model configuration changed.')
+      const output = await active.service.generateLearningMaterial({ title: node.title, excerpt })
+      const claims = Array.isArray(output.lessonClaims) ? output.lessonClaims.map(item => ({ kind: clean(item.kind).toUpperCase(), text: clean(item.text), evidence: clean(item.evidence) })).slice(0, 6) : []
+      const validClaims = claims.filter(item => ['OBJECTIVE', 'SUMMARY', 'EXPLANATION', 'KEY_CONCEPT', 'EXAMPLE', 'GLOSSARY'].includes(item.kind) && item.text.length >= 10 && item.text.length <= 1000 && item.evidence.length >= 8 && excerpt.includes(item.evidence))
+      const validQuestions = (Array.isArray(output.questions) ? output.questions : []).filter(item => {
+        const options = Array.isArray(item.options) ? item.options.map(clean) : []
+        return clean(item.prompt) && options.length === 4 && new Set(options.map(value => value.toLowerCase())).size === 4 && options.includes(clean(item.correct)) && clean(item.evidence).length >= 8 && excerpt.includes(clean(item.evidence))
+      }).slice(0, 5)
+      const validCards = (Array.isArray(output.flashcards) ? output.flashcards : []).filter(item => clean(item.front) && clean(item.back) && clean(item.evidence).length >= 8 && excerpt.includes(clean(item.evidence))).slice(0, 5)
+      if (!validClaims.length || validClaims.length !== claims.length || new Set(validClaims.map(item => item.text.toLowerCase())).size !== validClaims.length) throw new Error('AI lesson claims lack distinct exact source evidence.')
+      const lesson = validClaims.map(item => item.text).join('\n\n')
+      await updateLearning(data => {
+        const work = byId(data, 'jobs', jobId)
+        if (work?.leaseOwner !== lease.owner) return
+        if (byId(data, 'versions', version.id)?.status !== 'DRAFT') throw new Error('Generation draft is no longer active.')
+        const refs = [{ sourceId: source.id, pageStart: job.pageStart, pageEnd: job.pageEnd }]
+        data.resources.push({ id: id(), nodeId: node.id, kind: 'LESSON', body: lesson, claimEvidence: validClaims, sourceRefs: refs, status: 'DRAFT', origin: 'AI', aiJobId: jobId, revision: 0, createdAt: now(), updatedAt: now() })
+        for (const item of validQuestions) {
+          const options = item.options.map((value, index) => ({ id: `o${index + 1}`, text: clean(value) }))
+          data.questions.push({ id: id(), logicalQuestionId: id(), versionId: version.id, nodeId: node.id, type: 'MCQ', prompt: clean(item.prompt), options, correctOptionId: options.find(option => option.text === clean(item.correct)).id, explanation: clean(item.explanation), evidence: clean(item.evidence), sourceRefs: refs, points: 1, difficulty: 'MEDIUM', status: 'DRAFT', visibility: 'PRACTICE', origin: 'AI', aiJobId: jobId, createdAt: now(), updatedAt: now() })
+        }
+        for (const item of validCards) data.flashcards.push({ id: id(), versionId: version.id, nodeId: node.id, front: clean(item.front), back: clean(item.back), evidence: clean(item.evidence), sourceRefs: refs, status: 'DRAFT', origin: 'AI', aiJobId: jobId, createdAt: now(), updatedAt: now() })
+        work.status = 'NEEDS_REVIEW'; work.progress = 100; work.questionCount = validQuestions.length; work.cardCount = validCards.length; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
+      })
+    } catch {
+      await updateLearning(data => {
+        const work = byId(data, 'jobs', jobId)
+        if (work?.leaseOwner !== lease.owner) return
+        work.status = 'FAILED'; work.errorCode = 'GENERATION_FAILED'; work.retryCount += 1; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
+      })
+    } finally { lease.stop() }
+  }
   async function queueGeneration(request, response) {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
     checkBook(db, request, book)
@@ -701,48 +830,23 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     if (excerpt.length < 80) throw http(409, 'Source text is too short for grounded generation.')
     const active = await getActiveGemini()
     if (!active.service.configured) throw http(409, 'Configure Gemini before generation.')
-    const inputHash = createHash('sha256').update(`${node.id}:${source.hash}:${pageStart}:${pageEnd}:${active.model}`).digest('hex')
+    const inputHash = createHash('sha256').update(`${version.id}:${node.id}:${node.revision}:${node.title}:${source.hash}:${pageStart}:${pageEnd}:${active.model}:4`).digest('hex')
     let created = false
     const job = await updateLearning(data => {
-      const old = data.jobs.find(row => row.inputHash === inputHash && ['QUEUED', 'RUNNING', 'SUCCEEDED'].includes(row.status))
+      const old = data.jobs.find(row => row.inputHash === inputHash && ['QUEUED', 'RUNNING', 'NEEDS_REVIEW', 'SUCCEEDED'].includes(row.status))
       if (old) return old
       if (data.jobs.filter(item => item.inputHash === inputHash && item.status === 'FAILED').length >= 3) throw http(409, 'Generation retry limit reached for this source and model.')
-      const row = { id: id(), versionId: version.id, nodeId: node.id, sourceId: source.id, pageStart, pageEnd, inputHash, status: 'QUEUED', stage: 'GENERATE', progress: 0, retryCount: 0, model: active.model, promptVersion: 1, createdAt: now(), updatedAt: now() }
+      const row = { id: id(), versionId: version.id, nodeId: node.id, sourceId: source.id, pageStart, pageEnd, inputHash, status: 'QUEUED', stage: 'GENERATE', progress: 0, retryCount: 0, model: active.model, promptVersion: 4, createdAt: now(), updatedAt: now() }
       data.jobs.push(row); created = true; audit(data, request, 'GENERATION_QUEUED', row.id); return row
     })
-    if (created) setImmediate(() => (async () => {
-      await updateLearning(data => { const work = byId(data, 'jobs', job.id); work.status = 'RUNNING'; work.progress = 10; work.updatedAt = now() })
-      try {
-        const output = await active.service.generateLearningMaterial({ title: node.title, excerpt })
-        const lesson = clean(output.lesson)
-        const validQuestions = (Array.isArray(output.questions) ? output.questions : []).filter(item => {
-          const options = Array.isArray(item.options) ? item.options.map(clean) : []
-          return clean(item.prompt) && options.length === 4 && new Set(options.map(value => value.toLowerCase())).size === 4 && options.includes(clean(item.correct)) && clean(item.evidence).length >= 8 && excerpt.includes(clean(item.evidence))
-        }).slice(0, 5)
-        const validCards = (Array.isArray(output.flashcards) ? output.flashcards : []).filter(item => clean(item.front) && clean(item.back) && clean(item.evidence).length >= 8 && excerpt.includes(clean(item.evidence))).slice(0, 5)
-        if (!lesson) throw new Error('AI returned no lesson text.')
-        await updateLearning(data => {
-          if (byId(data, 'versions', version.id)?.status !== 'DRAFT') throw new Error('Generation draft is no longer active.')
-          const refs = [{ sourceId: source.id, pageStart, pageEnd }]
-          data.resources.push({ id: id(), nodeId: node.id, kind: 'LESSON', body: lesson, sourceRefs: refs, status: 'DRAFT', origin: 'AI', aiJobId: job.id, revision: 0, createdAt: now(), updatedAt: now() })
-          for (const item of validQuestions) {
-            const options = item.options.map((value, index) => ({ id: `o${index + 1}`, text: clean(value) }))
-            data.questions.push({ id: id(), logicalQuestionId: id(), versionId: version.id, nodeId: node.id, type: 'MCQ', prompt: clean(item.prompt), options, correctOptionId: options.find(option => option.text === clean(item.correct)).id, explanation: clean(item.explanation), evidence: clean(item.evidence), sourceRefs: refs, points: 1, difficulty: 'MEDIUM', status: 'DRAFT', visibility: 'PRACTICE', origin: 'AI', aiJobId: job.id, createdAt: now(), updatedAt: now() })
-          }
-          for (const item of validCards) data.flashcards.push({ id: id(), versionId: version.id, nodeId: node.id, front: clean(item.front), back: clean(item.back), evidence: clean(item.evidence), sourceRefs: refs, status: 'DRAFT', origin: 'AI', aiJobId: job.id, createdAt: now(), updatedAt: now() })
-          const work = byId(data, 'jobs', job.id); work.status = 'NEEDS_REVIEW'; work.progress = 100; work.questionCount = validQuestions.length; work.cardCount = validCards.length; work.updatedAt = now()
-        })
-      } catch (error) {
-        await updateLearning(data => { const work = byId(data, 'jobs', job.id); work.status = 'FAILED'; work.errorCode = 'GENERATION_FAILED'; work.retryCount += 1; work.updatedAt = now() })
-      }
-    })().catch(error => console.error('Learning generation failed:', error.message)))
+    if (created) setImmediate(() => runGeneration(job.id).catch(error => console.error('Learning generation failed:', error.message)))
     response.status(202).json({ jobId: job.id, status: job.status })
   }
   router.post('/books/:bookId/generate', staff, queueGeneration)
   router.post('/jobs/:jobId/retry', staff, async (request, response) => {
     const db = await readLearning(), job = byId(db, 'jobs', request.params.jobId), version = byId(db, 'versions', job?.versionId)
     checkBook(db, request, byId(db, 'books', version?.bookId))
-    if (job.status !== 'FAILED') throw http(409, 'Only failed jobs can be retried.')
+    if (job.status !== 'FAILED' && !(job.stage === 'EXTRACT' && job.status === 'NEEDS_REVIEW')) throw http(409, 'Only failed or unreadable extraction jobs can be retried.')
     if (version.status !== 'DRAFT') throw http(409, 'The draft version is no longer active.')
     if (job.stage === 'GENERATE') {
       request.params.bookId = version.bookId
@@ -765,6 +869,39 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     checkBook(db, request, book)
     const version = activeVersion(db, request, book)
     response.json(db.sources.filter(item => item.versionId === version.id).map(({ filePath, pages, hash, ...source }) => ({ ...source, pageCount: pages.length })))
+  })
+  router.get('/books/:bookId/sources/:sourceId/outline', staff, async (request, response) => {
+    const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
+    checkBook(db, request, book)
+    const version = byId(db, 'versions', book.draftVersionId), source = byId(db, 'sources', request.params.sourceId)
+    if (!version || source?.versionId !== version.id || source.status !== 'SUCCEEDED') throw http(404, 'Readable draft source not found.')
+    response.json({ sourceId: source.id, versionRevision: version.revision, suggestions: suggestOutline(source) })
+  })
+  router.post('/books/:bookId/sources/:sourceId/outline', staff, async (request, response) => {
+    const added = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.draftVersionId), source = byId(db, 'sources', request.params.sourceId)
+      if (!version || source?.versionId !== version.id || source.status !== 'SUCCEEDED') throw http(404, 'Readable draft source not found.')
+      if (Number(request.body?.revision) !== version.revision) throw http(409, 'Draft structure changed. Reload suggestions before applying.')
+      const selection = request.body?.selection
+      if (!Array.isArray(selection) || !selection.length || selection.length > 100 || new Set(selection).size !== selection.length) throw http(400, 'Choose up to 100 unique outline headings.')
+      const suggestions = suggestOutline(source), byKey = new Map(suggestions.map(item => [item.key, item]))
+      if (selection.some(key => typeof key !== 'string' || !byKey.has(key))) throw http(400, 'Outline selection is invalid.')
+      const selected = new Set(selection), existing = new Map(db.nodes.filter(node => node.versionId === version.id).map(node => [node.nodeKey, node]))
+      const created = []
+      for (const suggestion of suggestions.filter(item => selected.has(item.key)).sort((a, b) => nodeRank[a.type] - nodeRank[b.type])) {
+        if (existing.has(suggestion.key)) continue
+        const parent = suggestion.parentKey ? existing.get(suggestion.parentKey) : null
+        if (suggestion.parentKey && !parent) throw http(400, 'Select the parent heading before its child topic.')
+        const siblings = db.nodes.filter(node => node.versionId === version.id && node.parentId === (parent?.id || null))
+        const node = { id: id(), versionId: version.id, parentId: parent?.id || null, weekNumber: null, nodeKey: suggestion.key, type: suggestion.type, title: suggestion.title, sortOrder: siblings.length + 1, objectives: [], estimatedMinutes: 15, sourceRefs: suggestion.sourceRefs, prerequisiteKeys: [], status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }
+        db.nodes.push(node); existing.set(node.nodeKey, node); created.push(node)
+      }
+      if (created.length) { version.revision += 1; version.updatedAt = now(); audit(db, request, 'OUTLINE_APPLIED', version.id) }
+      return created
+    })
+    response.status(201).json({ added })
   })
   router.get('/sources/:sourceId/file', async (request, response) => {
     const db = await readLearning(), source = byId(db, 'sources', request.params.sourceId)
@@ -795,7 +932,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (version.status !== 'DRAFT') throw http(409, 'Resources require a draft.')
       const body = requireText(request.body?.body, 'Lesson text', 50000)
       const sourceRefs = Array.isArray(request.body?.sourceRefs) ? request.body.sourceRefs : []
-      if (!sourceRefs.length || sourceRefs.some(ref => !db.sources.some(source => source.id === ref.sourceId && source.versionId === version.id && source.status === 'SUCCEEDED' && Number(ref.pageStart) >= 1 && Number(ref.pageEnd) <= source.pages.length && Number(ref.pageEnd) >= Number(ref.pageStart)))) throw http(400, 'Valid source page references are required.')
+      if (!sourceRefs.length || !validSourceRefs(db, version.id, sourceRefs)) throw http(400, 'Valid source page references are required.')
       const resource = { id: id(), nodeId: node.id, kind: 'LESSON', body, sourceRefs, status: 'DRAFT', origin: 'STAFF', revision: 0, createdAt: now(), updatedAt: now() }
       db.resources.push(resource); audit(db, request, 'RESOURCE_CREATED', resource.id); return resource
     })
@@ -807,15 +944,38 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       checkBook(db, request, byId(db, 'books', version?.bookId))
       if (version.status !== 'DRAFT' || resource.status !== 'DRAFT') throw http(409, 'Only draft resources can be edited.')
       if (Number(request.body?.revision) !== resource.revision) throw http(409, 'Resource revision changed. Reload before editing.')
-      if (request.body?.body !== undefined) resource.body = requireText(request.body.body, 'Lesson text', 50000)
+      if (request.body?.body !== undefined) {
+        resource.body = requireText(request.body.body, 'Lesson text', 50000)
+        if (resource.origin === 'AI') { resource.origin = 'STAFF_REVISED'; resource.claimEvidence = null }
+      }
       if (request.body?.sourceRefs !== undefined) {
         const refs = request.body.sourceRefs
-        if (!Array.isArray(refs) || !refs.length || refs.some(ref => !db.sources.some(source => source.id === ref.sourceId && source.versionId === version.id && source.status === 'SUCCEEDED' && Number(ref.pageStart) >= 1 && Number(ref.pageEnd) <= source.pages.length && Number(ref.pageEnd) >= Number(ref.pageStart)))) throw http(400, 'Valid source page references are required.')
+        if (!refs?.length || !validSourceRefs(db, version.id, refs)) throw http(400, 'Valid source page references are required.')
         resource.sourceRefs = refs
       }
       resource.revision += 1; resource.updatedAt = now(); audit(db, request, 'RESOURCE_EDITED', resource.id); return resource
     })
     response.json(row)
+  })
+  router.post('/resources/:resourceId/split', staff, async (request, response) => {
+    const result = await updateLearning(db => {
+      const resource = byId(db, 'resources', request.params.resourceId), node = byId(db, 'nodes', resource?.nodeId), version = byId(db, 'versions', node?.versionId)
+      checkBook(db, request, byId(db, 'books', version?.bookId))
+      if (version.status !== 'DRAFT' || resource.status !== 'DRAFT') throw http(409, 'Only draft lessons can be split.')
+      if (Number(request.body?.revision) !== resource.revision) throw http(409, 'Lesson changed. Reload before splitting.')
+      const paragraphs = resource.body.split(/\n\s*\n/).map(clean).filter(Boolean)
+      const splitAfter = Number(request.body?.splitAfterParagraph)
+      if (!Number.isInteger(splitAfter) || splitAfter < 1 || splitAfter >= paragraphs.length) throw http(400, 'Choose a paragraph boundary inside the lesson.')
+      if (resource.claimEvidence?.length && resource.claimEvidence.length !== paragraphs.length) throw http(409, 'Edit the lesson before splitting unsupported claim structure.')
+      const groupId = resource.splitGroupId || id()
+      const second = { ...structuredClone(resource), id: id(), body: paragraphs.slice(splitAfter).join('\n\n'), claimEvidence: resource.claimEvidence?.slice(splitAfter) || null, splitGroupId: groupId, revision: 0, reviewedBy: null, reviewedAt: null, createdAt: now(), updatedAt: now() }
+      resource.body = paragraphs.slice(0, splitAfter).join('\n\n')
+      if (resource.claimEvidence?.length) resource.claimEvidence = resource.claimEvidence.slice(0, splitAfter)
+      resource.splitGroupId = groupId; resource.revision += 1; resource.updatedAt = now()
+      db.resources.push(second); audit(db, request, 'LESSON_SPLIT', resource.id)
+      return { first: resource, second }
+    })
+    response.status(201).json(result)
   })
   router.post('/resources/:resourceId/review', staff, async (request, response) => {
     const row = await updateLearning(db => {
@@ -825,6 +985,10 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (request.body?.decision !== 'APPROVE' && request.body?.decision !== 'REJECT') throw http(400, 'Choose APPROVE or REJECT.')
       resource.status = request.body.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED'
       resource.reviewedBy = request.learningActor.admin.id; resource.reviewedAt = now(); resource.updatedAt = now()
+      if (resource.status === 'APPROVED' && resource.claimEvidence?.length && !node.objectives?.length) {
+        const objectives = resource.claimEvidence.filter(item => item.kind === 'OBJECTIVE').map(item => item.text)
+        if (objectives.length) { node.objectives = objectives; node.revision += 1; node.updatedAt = now(); version.revision += 1; version.updatedAt = now() }
+      }
       audit(db, request, 'RESOURCE_REVIEWED', resource.id); return resource
     })
     response.json(row)
@@ -847,7 +1011,15 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (weeksFor(version).length) for (const node of nodes.filter(item => !item.parentId)) if (!weeksFor(version).some(week => week.number === node.weekNumber)) throw http(409, `Assign ${node.title} to a week before publication.`)
       if (!db.sources.some(source => source.versionId === version.id && source.status === 'SUCCEEDED')) throw http(409, 'A readable source is required.')
       for (const node of nodes) {
+        if (node.sourceRefs?.length && !validSourceRefs(db, version.id, node.sourceRefs)) throw http(409, `Fix source pages for ${node.title}.`)
         if (!db.resources.some(resource => resource.nodeId === node.id && resource.status === 'APPROVED')) throw http(409, `Approve a lesson for ${node.title}.`)
+        for (const resource of db.resources.filter(item => item.nodeId === node.id && item.status === 'APPROVED')) if (!resource.sourceRefs?.length || !validSourceRefs(db, version.id, resource.sourceRefs) || (resource.origin === 'AI' && !(resource.claimEvidence ? claimsInRefs(db, resource) : evidenceInRefs(db, resource.sourceRefs, resource.evidence)))) throw http(409, `Fix approved lesson sources for ${node.title}.`)
+        for (const groupId of new Set(db.resources.filter(item => item.nodeId === node.id && item.splitGroupId).map(item => item.splitGroupId))) {
+          const parts = db.resources.filter(item => item.nodeId === node.id && item.splitGroupId === groupId)
+          if (parts.some(item => item.status === 'APPROVED') && parts.some(item => item.status !== 'APPROVED')) throw http(409, `Review every part of the split lesson for ${node.title}.`)
+        }
+        for (const question of db.questions.filter(item => item.nodeId === node.id && item.status === 'APPROVED')) if (!question.sourceRefs?.length || !validSourceRefs(db, version.id, question.sourceRefs) || (question.origin === 'AI' && !evidenceInRefs(db, question.sourceRefs, question.evidence))) throw http(409, `Fix approved question sources for ${node.title}.`)
+        for (const card of db.flashcards.filter(item => item.nodeId === node.id && item.status === 'APPROVED')) if (!card.sourceRefs?.length || !validSourceRefs(db, version.id, card.sourceRefs) || (card.origin === 'AI' && !evidenceInRefs(db, card.sourceRefs, card.evidence))) throw http(409, `Fix approved flashcard sources for ${node.title}.`)
         for (const key of node.prerequisiteKeys) if (!nodes.some(other => other.nodeKey === key)) throw http(409, `Missing prerequisite ${key}.`)
       }
       const keyed = new Map(nodes.map(node => [node.nodeKey, node]))
@@ -902,7 +1074,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const correctOptionId = type === 'MCQ' ? clean(input.correctOptionId) : null
       if (type === 'MCQ' && !options.some(option => option.id === correctOptionId)) throw http(400, 'Correct option is invalid.')
       const sourceRefs = Array.isArray(input.sourceRefs) ? input.sourceRefs : []
-      if (!sourceRefs.length || sourceRefs.some(ref => !db.sources.some(source => source.id === ref.sourceId && source.versionId === version.id && source.status === 'SUCCEEDED' && Number(ref.pageStart) >= 1 && Number(ref.pageEnd) <= source.pages.length))) throw http(400, 'Approved source references are required.')
+      if (!sourceRefs.length || !validSourceRefs(db, version.id, sourceRefs)) throw http(400, 'Approved source references are required.')
       const question = { id: id(), logicalQuestionId: id(), versionId: version.id, nodeId: node.id, type, prompt: requireText(input.prompt, 'Question', 1000), options, correctOptionId, rubric: type === 'WRITTEN' ? requireText(input.rubric, 'Rubric', 2000) : null, explanation: requireText(input.explanation, 'Explanation', 2000), sourceRefs, points: Math.max(1, Math.min(100, Number(input.points) || 1)), difficulty: ['EASY', 'MEDIUM', 'HARD'].includes(input.difficulty) ? input.difficulty : 'MEDIUM', status: 'DRAFT', visibility: 'PRACTICE', origin: 'STAFF', createdAt: now(), updatedAt: now() }
       if (db.questions.some(item => item.versionId === version.id && item.prompt.toLowerCase() === question.prompt.toLowerCase())) throw http(409, 'Duplicate question prompt.')
       db.questions.push(question); audit(db, request, 'QUESTION_CREATED', question.id); return question
@@ -937,7 +1109,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         question.rubric = requireText(input.rubric, 'Rubric', 2000)
       }
       if (input.sourceRefs !== undefined) {
-        if (!Array.isArray(input.sourceRefs) || !input.sourceRefs.length || input.sourceRefs.some(ref => !db.sources.some(source => source.id === ref.sourceId && source.versionId === version.id && source.status === 'SUCCEEDED' && Number(ref.pageStart) >= 1 && Number(ref.pageEnd) <= source.pages.length && Number(ref.pageEnd) >= Number(ref.pageStart)))) throw http(400, 'Valid source page references are required.')
+        if (!input.sourceRefs?.length || !validSourceRefs(db, version.id, input.sourceRefs)) throw http(400, 'Valid source page references are required.')
         question.sourceRefs = input.sourceRefs
       }
       question.revision = (question.revision || 0) + 1; question.updatedAt = now()
@@ -1315,7 +1487,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       checkBook(db, request, byId(db, 'books', version?.bookId))
       if (version.status !== 'DRAFT') throw http(409, 'Flashcards require a draft.')
       const sourceRefs = Array.isArray(request.body?.sourceRefs) ? request.body.sourceRefs : []
-      if (!sourceRefs.length || sourceRefs.some(ref => !db.sources.some(source => source.id === ref.sourceId && source.versionId === version.id && source.status === 'SUCCEEDED'))) throw http(400, 'Source reference required.')
+      if (!sourceRefs.length || !validSourceRefs(db, version.id, sourceRefs)) throw http(400, 'Source reference required.')
       const card = { id: id(), versionId: version.id, nodeId: node.id, front: requireText(request.body?.front, 'Front', 500), back: requireText(request.body?.back, 'Back', 1000), sourceRefs, status: 'DRAFT', origin: 'STAFF', createdAt: now(), updatedAt: now() }
       db.flashcards.push(card); audit(db, request, 'FLASHCARD_CREATED', card.id); return card
     })
@@ -1430,6 +1602,19 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const supported = evidence.length >= 8 && resource.body.includes(evidence)
     response.json({ answer: supported ? clean(answer.answer).slice(0, 2000) : 'The approved material does not provide enough evidence to answer this.', sources: supported ? resource.sourceRefs : [] })
   })
+
+  const recoverJobs = async () => {
+    const db = await readLearning()
+    for (const job of db.jobs.filter(item => ['QUEUED', 'RUNNING'].includes(item.status) && (item.status === 'QUEUED' || !item.leaseUntil || Date.parse(item.leaseUntil) <= Date.now()))) {
+      if (job.stage === 'EXTRACT') setImmediate(() => runExtraction(job.id).catch(error => console.error('Learning extraction recovery failed:', error.message)))
+      if (job.stage === 'GENERATE') setImmediate(() => runGeneration(job.id).catch(error => console.error('Learning generation recovery failed:', error.message)))
+    }
+  }
+  if (enabled) {
+    setImmediate(() => recoverJobs().catch(error => console.error('Learning job recovery failed:', error.message)))
+    const recoveryTimer = setInterval(() => recoverJobs().catch(error => console.error('Learning job recovery failed:', error.message)), 30000)
+    recoveryTimer.unref()
+  }
 
   router.use((error, _request, response, _next) => response.status(error.status || 500).json({ message: error.status ? error.message : 'Learning request failed.' }))
   return router

@@ -18,13 +18,15 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
   const outsider = await saveStudent({ name: 'Other Learner', email: 'other@example.test', rollNumber: 'o-1', department: 'Science', session: '2026', semester: '1', section: 'A' })
   const originalFetch = globalThis.fetch
   let failNextGeneration = false
+  let invalidLessonNext = false
   globalThis.fetch = (url, options) => {
     if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) return originalFetch(url, options)
     if (failNextGeneration) { failNextGeneration = false; return Promise.resolve(Response.json({ error: 'temporary test failure' }, { status: 400 })) }
     const prompt = JSON.parse(options.body).contents[0].parts[0].text
-    const output = prompt.startsWith('Create a concise learning lesson')
-      ? { lesson: 'A cell has a membrane and cytoplasm.', questions: [{ prompt: 'Generated but ungrounded?', options: ['A', 'B', 'C', 'D'], correct: 'A', explanation: 'An ungrounded answer.', evidence: 'This quote is not in the source.' }], flashcards: [{ front: 'What surrounds a cell?', back: 'A membrane.', evidence: 'A cell has a membrane' }] }
+    const output = prompt.startsWith('Create two to six concise lessonClaims')
+      ? { lessonClaims: [{ kind: 'SUMMARY', text: 'A cell has a membrane and cytoplasm.', evidence: 'A cell has a membrane and cytoplasm.' }], questions: [{ prompt: 'Generated but ungrounded?', options: ['A', 'B', 'C', 'D'], correct: 'A', explanation: 'An ungrounded answer.', evidence: 'This quote is not in the source.' }], flashcards: [{ front: 'What surrounds a cell?', back: 'A membrane.', evidence: 'A cell has a membrane' }] }
       : { answer: 'The approved lesson says that a cell has a membrane.', evidence: 'A cell has a membrane' }
+    if (invalidLessonNext) { invalidLessonNext = false; output.lessonClaims[0].evidence = 'Unsupported quotation outside source.' }
     return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(output) }] } }] }))
   }
   const app = await createApiApp({ SECRET_KEY: 'test-only-learning-secret', LEARNING_ENABLED: 'true', NODE_ENV: 'test', GEMINI_API_KEY: 'test-key' })
@@ -88,6 +90,32 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
       await new Promise(resolve => setTimeout(resolve, 30))
     }
     assert.equal(unusedJob.status, 'SUCCEEDED')
+    await updateLearning(db => {
+      const job = db.jobs.find(row => row.id === unusedUpload.data.jobId)
+      job.status = 'RUNNING'; job.leaseOwner = 'crashed-worker'; job.leaseUntil = new Date(Date.now() - 1000).toISOString()
+      const source = db.sources.find(row => row.id === unusedUpload.data.sourceId)
+      source.status = 'QUEUED'; source.pages = []
+    })
+    await createApiApp({ SECRET_KEY: 'test-only-learning-secret', LEARNING_ENABLED: 'true', NODE_ENV: 'test', GEMINI_API_KEY: 'test-key' })
+    for (let n = 0; n < 30; n++) {
+      unusedJob = (await s(`/jobs/${unusedUpload.data.jobId}`)).data
+      if (unusedJob.status === 'SUCCEEDED') break
+      await new Promise(resolve => setTimeout(resolve, 30))
+    }
+    assert.equal(unusedJob.status, 'SUCCEEDED')
+    await updateLearning(db => {
+      db.jobs.find(row => row.id === unusedUpload.data.jobId).status = 'NEEDS_REVIEW'
+      db.sources.find(row => row.id === unusedUpload.data.sourceId).status = 'NEEDS_REVIEW'
+    })
+    const reviewedRetry = await s(`/jobs/${unusedUpload.data.jobId}/retry`, 'POST', {})
+    assert.equal(reviewedRetry.status, 202)
+    let reviewedRetryJob
+    for (let n = 0; n < 30; n++) {
+      reviewedRetryJob = (await s(`/jobs/${reviewedRetry.data.jobId}`)).data
+      if (reviewedRetryJob.status === 'SUCCEEDED') break
+      await new Promise(resolve => setTimeout(resolve, 30))
+    }
+    assert.equal(reviewedRetryJob.status, 'SUCCEEDED')
     assert.equal((await s(`/sources/${unusedUpload.data.sourceId}`, 'DELETE')).status, 204)
     assert.equal((await s(`/books/${book.id}/sources`)).data.some(source => source.id === unusedUpload.data.sourceId), false)
     const brokenUpload = await s(`/books/${book.id}/sources?fileName=broken.pdf`, 'POST', Buffer.from('%PDF-not-a-readable-document'))
@@ -117,6 +145,38 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     const child = (await s(`/books/${book.id}/nodes`, 'POST', { type: 'TOPIC', title: 'Cell membranes', nodeKey: 'membranes', parentId: node.id })).data
     assert.equal(child.weekNumber, null)
     assert.equal((await s(`/nodes/${child.id}`, 'DELETE')).status, 204)
+    assert.equal((await s(`/nodes/${node.id}`, 'PATCH', { revision: 0, sortOrder: 99 })).status, 400)
+    assert.equal((await s(`/nodes/${node.id}`, 'PATCH', { revision: 0, sourceRefs: [{ sourceId: 'missing', pageStart: 1, pageEnd: 1 }] })).status, 400)
+    const outlineUpload = await s(`/books/${book.id}/sources?fileName=outline.txt`, 'POST', Buffer.from('Chapter 1 Introduction to cells\n1.1 Cell membranes\n1.1.1 Membrane transport\nChapter 2 Energy in cells\nAdditional original study text for extraction. '.repeat(2)))
+    assert.equal(outlineUpload.status, 202)
+    let outlineJob
+    for (let n = 0; n < 30; n++) {
+      outlineJob = (await s(`/jobs/${outlineUpload.data.jobId}`)).data
+      if (outlineJob.status === 'SUCCEEDED') break
+      await new Promise(resolve => setTimeout(resolve, 30))
+    }
+    assert.equal(outlineJob.status, 'SUCCEEDED')
+    const outline = await s(`/books/${book.id}/sources/${outlineUpload.data.sourceId}/outline`)
+    assert.equal(outline.status, 200)
+    assert.equal(outline.data.suggestions.length, 4)
+    const applied = await s(`/books/${book.id}/sources/${outlineUpload.data.sourceId}/outline`, 'POST', { revision: outline.data.versionRevision, selection: outline.data.suggestions.map(row => row.key) })
+    assert.equal(applied.status, 201)
+    assert.equal(applied.data.added.length, 4)
+    const chapter = applied.data.added.find(row => row.title === 'Introduction to cells')
+    const topic = applied.data.added.find(row => row.type === 'TOPIC')
+    const subtopic = applied.data.added.find(row => row.type === 'SUBTOPIC')
+    assert.equal(topic.parentId, chapter.id)
+    assert.equal(subtopic.parentId, topic.id)
+    assert.equal((await s(`/nodes/${chapter.id}/split`, 'POST', { revision: 0, title: 'Bad split', nodeKey: 'bad-split', childIds: [node.id] })).status, 400)
+    assert.equal((await s(`/nodes/${chapter.id}/merge`, 'POST', { revision: 0, targetRevision: 0, targetNodeId: node.id })).status, 400)
+    const split = await s(`/nodes/${chapter.id}/split`, 'POST', { revision: 0, title: 'Cell foundations', nodeKey: 'cell-foundations', childIds: [topic.id] })
+    assert.equal(split.status, 201)
+    assert.equal((await s(`/books/${book.id}/structure`)).data.nodes.find(row => row.id === topic.id).parentId, split.data.id)
+    assert.equal((await s(`/nodes/${split.data.id}/merge`, 'POST', { revision: 0, targetRevision: 1, targetNodeId: chapter.id })).status, 200)
+    assert.equal((await s(`/books/${book.id}/structure`)).data.nodes.find(row => row.id === topic.id).parentId, chapter.id)
+    assert.equal((await s(`/sources/${outlineUpload.data.sourceId}`, 'DELETE')).status, 409)
+    for (const suggested of [...applied.data.added].reverse()) assert.equal((await s(`/nodes/${suggested.id}`, 'DELETE')).status, 204)
+    assert.equal((await s(`/sources/${outlineUpload.data.sourceId}`, 'DELETE')).status, 204)
     const generation = await s(`/books/${book.id}/generate`, 'POST', { nodeId: node.id, sourceId: upload.data.sourceId, pageStart: 1, pageEnd: 1 })
     assert.equal(generation.status, 202)
     let generationJob
@@ -126,6 +186,23 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
       await new Promise(resolve => setTimeout(resolve, 30))
     }
     assert.equal(generationJob.status, 'NEEDS_REVIEW')
+    await updateLearning(db => {
+      const job = db.jobs.find(row => row.id === generation.data.jobId)
+      job.status = 'RUNNING'; job.leaseOwner = 'crashed-worker'; job.leaseUntil = new Date(Date.now() - 1000).toISOString()
+      db.resources = db.resources.filter(row => row.aiJobId !== job.id)
+      db.questions = db.questions.filter(row => row.aiJobId !== job.id)
+      db.flashcards = db.flashcards.filter(row => row.aiJobId !== job.id)
+    })
+    await createApiApp({ SECRET_KEY: 'test-only-learning-secret', LEARNING_ENABLED: 'true', NODE_ENV: 'test', GEMINI_API_KEY: 'test-key' })
+    for (let n = 0; n < 30; n++) {
+      generationJob = (await s(`/jobs/${generation.data.jobId}`)).data
+      if (generationJob.status === 'NEEDS_REVIEW') break
+      await new Promise(resolve => setTimeout(resolve, 30))
+    }
+    assert.equal(generationJob.status, 'NEEDS_REVIEW')
+    assert.equal((await s(`/nodes/${node.id}/content`)).data.resources.filter(row => row.aiJobId === generation.data.jobId).length, 1)
+    const repeatedGeneration = await s(`/books/${book.id}/generate`, 'POST', { nodeId: node.id, sourceId: upload.data.sourceId, pageStart: 1, pageEnd: 1 })
+    assert.equal(repeatedGeneration.data.jobId, generation.data.jobId)
     assert.equal((await s(`/sources/${upload.data.sourceId}`, 'DELETE')).status, 409)
     assert.equal((await s(`/books/${book.id}/questions`)).data.length, 0)
     assert.equal((await s(`/nodes/${node.id}/content`)).data.resources[0].status, 'DRAFT')
@@ -152,12 +229,31 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     }
     assert.equal(retriedJob.status, 'NEEDS_REVIEW')
     assert.equal((await s(`/nodes/${retryNode.id}`, 'PATCH', { revision: 0, status: 'HIDDEN' })).status, 200)
+    invalidLessonNext = true
+    const unsupported = await s(`/books/${book.id}/generate`, 'POST', { nodeId: retryNode.id, sourceId: upload.data.sourceId, pageStart: 1, pageEnd: 1 })
+    assert.equal(unsupported.status, 202)
+    let unsupportedJob
+    for (let n = 0; n < 30; n++) {
+      unsupportedJob = (await s(`/jobs/${unsupported.data.jobId}`)).data
+      if (unsupportedJob.status === 'FAILED') break
+      await new Promise(resolve => setTimeout(resolve, 30))
+    }
+    assert.equal(unsupportedJob.status, 'FAILED')
+    assert.equal((await readLearning()).resources.some(row => row.aiJobId === unsupported.data.jobId), false)
     const sourceRefs = [{ sourceId: upload.data.sourceId, pageStart: 1, pageEnd: 1 }]
-    const lesson = (await s(`/nodes/${node.id}/resources`, 'POST', { body: 'A cell has a membrane and cytoplasm.', sourceRefs })).data
+    const manualBody = 'A cell has a membrane and cytoplasm.\n\nPhotosynthesis uses light and produces sugar.'
+    const lesson = (await s(`/nodes/${node.id}/resources`, 'POST', { body: manualBody, sourceRefs })).data
     assert.equal((await s(`/resources/${lesson.id}`, 'PATCH', { revision: 1, body: 'This should conflict.' })).status, 409)
-    const editedLesson = await s(`/resources/${lesson.id}`, 'PATCH', { revision: 0, body: 'A cell has a membrane and cytoplasm.' })
+    const editedLesson = await s(`/resources/${lesson.id}`, 'PATCH', { revision: 0, body: manualBody })
     assert.equal(editedLesson.data.revision, 1)
+    const splitLesson = await s(`/resources/${lesson.id}/split`, 'POST', { revision: 1, splitAfterParagraph: 1 })
+    assert.equal(splitLesson.status, 201)
+    assert.equal(splitLesson.data.first.body, 'A cell has a membrane and cytoplasm.')
+    assert.equal(splitLesson.data.second.body, 'Photosynthesis uses light and produces sugar.')
     assert.equal((await s(`/resources/${lesson.id}/review`, 'POST', { decision: 'APPROVE' })).status, 200)
+    const generatedResource = (await s(`/nodes/${node.id}/content`)).data.resources.find(row => row.aiJobId === generation.data.jobId)
+    assert.equal(generatedResource.claimEvidence[0].kind, 'SUMMARY')
+    assert.equal((await s(`/resources/${generatedResource.id}/review`, 'POST', { decision: 'APPROVE' })).status, 200)
     const questions = []
     for (let n = 1; n <= 5; n++) {
       const result = await s(`/books/${book.id}/questions`, 'POST', { nodeId: node.id, type: 'MCQ', prompt: `Demo question ${n}?`, options: [`Correct ${n}`, `Wrong A ${n}`, `Wrong B ${n}`, `Wrong C ${n}`], correctOptionId: 'o1', explanation: 'Source explains the correct fact.', sourceRefs })
@@ -170,6 +266,8 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
       questions.push(result.data)
       assert.equal((await s(`/questions/${result.data.id}/review`, 'POST', { decision: 'APPROVE' })).status, 200)
     }
+    assert.equal((await s(`/books/${book.id}/publish`, 'POST', {})).status, 409)
+    assert.equal((await s(`/resources/${splitLesson.data.second.id}/review`, 'POST', { decision: 'APPROVE' })).status, 200)
     assert.equal((await s(`/books/${book.id}/publish`, 'POST', {})).status, 200)
     const publicBook = (await call('/api/learning/public/books')).data.items[0]
     assert.equal(publicBook.id, book.id)
@@ -181,7 +279,10 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     assert.deepEqual(publicStructure.data.weeks.map(row => row.title), ['Cell biology', 'Energy and life'])
     assert.equal(publicStructure.data.nodes[0].weekNumber, 1)
     const publicLesson = await call(`/api/learning/public/nodes/${node.id}/content`)
-    assert.equal(publicLesson.data.resources[0].body, lesson.body)
+    assert.equal(publicLesson.data.resources.some(resource => resource.body === splitLesson.data.first.body), true)
+    assert.equal(publicLesson.data.resources.some(resource => resource.body === splitLesson.data.second.body), true)
+    assert.equal(publicLesson.data.resources.some(resource => resource.sections?.[0]?.kind === 'SUMMARY'), true)
+    assert.equal(JSON.stringify(publicLesson.data).includes('claimEvidence'), false)
     assert.equal(publicLesson.data.resources[0].sourcePages[0].pageStart, 1)
     assert.equal(JSON.stringify(publicLesson.data).includes(upload.data.sourceId), false)
     assert.equal((await call(`/api/learning/sources/${upload.data.sourceId}/file`)).status, 401)
@@ -196,7 +297,7 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     const otherLogin = await call('/api/learning/auth/login', 'POST', { email: outsider.email, password: 'other-password-123' })
     assert.equal((await call(`/api/learning/books/${book.id}/structure`, 'GET', undefined, otherLogin.data.token)).status, 404)
     assert.equal((await call(`/api/learning/sources/${upload.data.sourceId}/file`, 'GET', undefined, otherLogin.data.token)).status, 404)
-    assert.equal((await learner(`/nodes/${node.id}/content`)).data.resources[0].body, lesson.body)
+    assert.equal((await learner(`/nodes/${node.id}/content`)).data.resources.some(resource => resource.body === splitLesson.data.second.body), true)
     assert.equal((await learner('/tutor', 'POST', { nodeId: node.id, question: 'What surrounds a cell?' })).data.sources[0].sourceId, upload.data.sourceId)
     assert.equal((await call('/api/learning/tutor', 'POST', { nodeId: node.id, question: 'What surrounds a cell?' }, otherLogin.data.token)).status, 404)
     const blueprint = (await s('/blueprints', 'POST', { bookId: book.id, title: 'Cells diagnostic', purpose: 'DIAGNOSTIC', questionCount: 5 })).data

@@ -59,7 +59,19 @@ export async function extractDocument(filePath, originalName) {
   for (let number = 1; number <= pdf.numPages; number += 1) {
     const page = await pdf.getPage(number)
     const content = await page.getTextContent()
-    const text = normalize(content.items.map(item => item.str || '').join(' '))
+    const lines = []
+    let line = '', lastY = null
+    for (const item of content.items) {
+      const part = normalize(item.str)
+      if (!part) continue
+      const y = Number(item.transform?.[5])
+      if (line && Number.isFinite(y) && lastY !== null && Math.abs(y - lastY) > 2) { lines.push(normalize(line)); line = '' }
+      line += `${line ? ' ' : ''}${part}`
+      if (item.hasEOL) { lines.push(normalize(line)); line = '' }
+      lastY = Number.isFinite(y) ? y : lastY
+    }
+    if (line) lines.push(normalize(line))
+    const text = lines.filter(Boolean).join('\n')
     pages.push({
       id: `page-${number}`,
       pageNumber: number,

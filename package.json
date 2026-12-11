@@ -15,6 +15,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "@vitejs/plugin-react": "latest",
     "busboy": "^1.6.0",
     "content-type": "2.0.0",

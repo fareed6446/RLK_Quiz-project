@@ -23,6 +23,13 @@ button.learning-row { cursor: pointer; }
 .learning-metadata-editor h3 { margin: 0 0 10px; font-size: 16px; }
 .learning-metadata-editor h3 small { color: #637284; font-weight: 500; }
 .learning-metadata-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.learning-source-row { margin: 12px 0; padding: 12px; border: 1px solid #dbe2ea; border-radius: 8px; }
+.learning-outline { margin-top: 8px; }.learning-outline-list { max-height: 260px; overflow: auto; margin: 10px 0; }
+.learning-outline-list label { display: flex; align-items: start; gap: 8px; margin: 6px 0; font-size: 14px; }
+.learning-structure-operations { margin: 18px 0; padding: 14px; border: 1px solid #dbe2ea; border-radius: 8px; background: #f8fafb; }
+.learning-merge-controls { margin-top: 18px; padding-top: 12px; border-top: 1px solid #dbe2ea; }
+.learning-evidence { padding: 9px 12px; border-left: 3px solid #bd9432; background: #fffaf0; color: #334860; font-size: 13px; }
+.learning-split-control { margin-top: 14px; padding-top: 12px; border-top: 1px solid #dbe2ea; }
 .learning-item { padding: 12px 0; border-top: 1px solid #dbe2ea; }
 .learning-table { overflow-x: auto; }
 .learning-table table { width: 100%; border-collapse: collapse; }
