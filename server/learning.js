@@ -1,6 +1,6 @@
 import express from 'express'
 import { createHmac, randomUUID, createHash, randomInt } from 'node:crypto'
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, stat, unlink } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import path from 'node:path'
 import { readLearning, updateLearning, listStudents, listAdmins, getOrCreateAuthSecret } from './store.js'
@@ -16,6 +16,14 @@ const requireText = (value, label, max = 200) => {
   const text = clean(value)
   if (!text || text.length > max) throw http(400, `${label} is required (maximum ${max} characters).`)
   return text
+}
+const optionalText = (value, label, max = 200) => {
+  const text = clean(value)
+  if (text.length > max) throw http(400, `${label} must be at most ${max} characters.`)
+  return text
+}
+const requireRevision = (row, input) => {
+  if (!Number.isInteger(input?.revision) || input.revision !== (row.revision || 0)) throw http(409, 'Record changed. Reload before editing.')
 }
 const list = (db, name) => db[name] || []
 const byId = (db, name, key) => list(db, name).find(row => row.id === key)
@@ -196,31 +204,90 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     response.json(account)
   })
 
-  router.get('/programs', staff, async (_request, response) => response.json((await readLearning()).programs))
+  router.get('/programs', staff, async (request, response) => {
+    const db = await readLearning()
+    if (isMainAdmin(request.learningActor.admin)) return response.json(db.programs)
+    const subjectIds = new Set(db.teachingAssignments.filter(row => row.adminId === request.learningActor.admin.id && row.active).map(row => row.subjectId))
+    const programIds = new Set(db.subjects.filter(row => subjectIds.has(row.id)).map(row => byId(db, 'cohorts', row.cohortId)).filter(row => row && cohortInScope(request.learningActor.admin, row)).map(row => row.programId))
+    response.json(db.programs.filter(row => programIds.has(row.id)))
+  })
   router.post('/programs', staff, mainOnly, async (request, response) => {
     const name = requireText(request.body?.name, 'Program name')
     const code = requireText(request.body?.code, 'Program code', 30).toUpperCase()
     const row = await updateLearning(db => {
       if (db.programs.some(item => item.code === code)) throw http(409, 'Program code already exists.')
-      const program = { id: id(), name, code, active: true, createdAt: now(), updatedAt: now() }
+      const program = { id: id(), name, code, active: true, revision: 0, createdAt: now(), updatedAt: now() }
       db.programs.push(program); audit(db, request, 'PROGRAM_CREATED', program.id); return program
     })
     response.status(201).json(row)
   })
+  router.patch('/programs/:programId', staff, mainOnly, async (request, response) => {
+    const row = await updateLearning(db => {
+      const program = byId(db, 'programs', request.params.programId)
+      if (!program) throw http(404, 'Program not found.')
+      requireRevision(program, request.body)
+      if (request.body?.name !== undefined) program.name = requireText(request.body.name, 'Program name')
+      if (request.body?.code !== undefined) {
+        const code = requireText(request.body.code, 'Program code', 30).toUpperCase()
+        if (db.programs.some(item => item.id !== program.id && item.code === code)) throw http(409, 'Program code already exists.')
+        program.code = code
+      }
+      if (request.body?.active !== undefined) {
+        if (typeof request.body.active !== 'boolean') throw http(400, 'Active must be true or false.')
+        if (!request.body.active && db.cohorts.some(item => item.programId === program.id && item.active !== false)) throw http(409, 'Archive active cohorts before archiving this program.')
+        program.active = request.body.active
+      }
+      program.revision = (program.revision || 0) + 1; program.updatedAt = now(); audit(db, request, 'PROGRAM_UPDATED', program.id)
+      return program
+    })
+    response.json(row)
+  })
   router.get('/cohorts', staff, async (request, response) => {
     const db = await readLearning()
-    response.json(db.cohorts.filter(row => cohortInScope(request.learningActor.admin, row)))
+    const assigned = new Set(db.teachingAssignments.filter(row => row.adminId === request.learningActor.admin.id && row.active).map(row => byId(db, 'subjects', row.subjectId)?.cohortId))
+    response.json(db.cohorts.filter(row => cohortInScope(request.learningActor.admin, row) && (isMainAdmin(request.learningActor.admin) || assigned.has(row.id))))
   })
   router.post('/cohorts', staff, mainOnly, async (request, response) => {
     const input = request.body || {}
     const row = await updateLearning(db => {
-      if (!byId(db, 'programs', input.programId)) throw http(400, 'Program not found.')
-      const cohort = { id: id(), programId: input.programId, name: requireText(input.name, 'Cohort name'), code: requireText(input.code, 'Cohort code', 30).toUpperCase(), department: requireText(input.department, 'Department'), session: requireText(input.session, 'Session'), semester: requireText(input.semester, 'Semester'), section: clean(input.section), active: true, createdAt: now(), updatedAt: now() }
+      if (!byId(db, 'programs', input.programId)?.active) throw http(400, 'Choose an active program.')
+      const cohort = { id: id(), programId: input.programId, name: requireText(input.name, 'Cohort name'), code: requireText(input.code, 'Cohort code', 30).toUpperCase(), department: requireText(input.department, 'Department'), session: requireText(input.session, 'Session'), semester: requireText(input.semester, 'Semester'), section: clean(input.section), active: true, revision: 0, createdAt: now(), updatedAt: now() }
       if (!cohortInScope(request.learningActor.admin, cohort)) throw http(403, 'Cohort outside your scope.')
       if (db.cohorts.some(item => item.code === cohort.code)) throw http(409, 'Cohort code already exists.')
       db.cohorts.push(cohort); audit(db, request, 'COHORT_CREATED', cohort.id); return cohort
     })
     response.status(201).json(row)
+  })
+  router.patch('/cohorts/:cohortId', staff, mainOnly, async (request, response) => {
+    const row = await updateLearning(db => {
+      const cohort = byId(db, 'cohorts', request.params.cohortId)
+      if (!cohort || !cohortInScope(request.learningActor.admin, cohort)) throw http(404, 'Cohort not found.')
+      requireRevision(cohort, request.body)
+      if (request.body?.name !== undefined) cohort.name = requireText(request.body.name, 'Cohort name')
+      if (request.body?.code !== undefined) {
+        const code = requireText(request.body.code, 'Cohort code', 30).toUpperCase()
+        if (db.cohorts.some(item => item.id !== cohort.id && item.code === code)) throw http(409, 'Cohort code already exists.')
+        cohort.code = code
+      }
+      if (['programId', 'department', 'session', 'semester', 'section'].some(key => request.body?.[key] !== undefined)) {
+        if (db.books.some(book => byId(db, 'subjects', book.subjectId)?.cohortId === cohort.id) || db.teachingAssignments.some(assignment => assignment.active && byId(db, 'subjects', assignment.subjectId)?.cohortId === cohort.id)) throw http(409, 'Cohort scope cannot change after books or reviewer assignments exist.')
+        if (request.body.programId !== undefined) {
+          if (!byId(db, 'programs', request.body.programId)?.active) throw http(400, 'Choose an active program.')
+          cohort.programId = request.body.programId
+        }
+        for (const key of ['department', 'session', 'semester']) if (request.body[key] !== undefined) cohort[key] = requireText(request.body[key], key, 100)
+        if (request.body.section !== undefined) cohort.section = optionalText(request.body.section, 'Section', 100)
+      }
+      if (request.body?.active !== undefined) {
+        if (typeof request.body.active !== 'boolean') throw http(400, 'Active must be true or false.')
+        if (request.body.active && !byId(db, 'programs', cohort.programId)?.active) throw http(409, 'Restore the program first.')
+        if (!request.body.active && db.subjects.some(item => item.cohortId === cohort.id && item.active !== false)) throw http(409, 'Archive active subjects before archiving this cohort.')
+        cohort.active = request.body.active
+      }
+      cohort.revision = (cohort.revision || 0) + 1; cohort.updatedAt = now(); audit(db, request, 'COHORT_UPDATED', cohort.id)
+      return cohort
+    })
+    response.json(row)
   })
   router.get('/subjects', staff, async (request, response) => {
     const db = await readLearning()
@@ -230,12 +297,34 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const input = request.body || {}
     const row = await updateLearning(db => {
       const cohort = byId(db, 'cohorts', input.cohortId)
-      if (!cohort || !cohortInScope(request.learningActor.admin, cohort)) throw http(404, 'Cohort not found.')
-      const subject = { id: id(), cohortId: cohort.id, name: requireText(input.name, 'Subject name'), code: requireText(input.code, 'Subject code', 30).toUpperCase(), active: true, createdAt: now(), updatedAt: now() }
+      if (!cohort?.active || !cohortInScope(request.learningActor.admin, cohort)) throw http(404, 'Active cohort not found.')
+      const subject = { id: id(), cohortId: cohort.id, name: requireText(input.name, 'Subject name'), code: requireText(input.code, 'Subject code', 30).toUpperCase(), active: true, revision: 0, createdAt: now(), updatedAt: now() }
       if (db.subjects.some(item => item.cohortId === cohort.id && item.code === subject.code)) throw http(409, 'Subject code already exists.')
       db.subjects.push(subject); audit(db, request, 'SUBJECT_CREATED', subject.id); return subject
     })
     response.status(201).json(row)
+  })
+  router.patch('/subjects/:subjectId', staff, mainOnly, async (request, response) => {
+    const row = await updateLearning(db => {
+      const subject = byId(db, 'subjects', request.params.subjectId), cohort = byId(db, 'cohorts', subject?.cohortId)
+      if (!cohort || !cohortInScope(request.learningActor.admin, cohort)) throw http(404, 'Subject not found.')
+      requireRevision(subject, request.body)
+      if (request.body?.name !== undefined) subject.name = requireText(request.body.name, 'Subject name')
+      if (request.body?.code !== undefined) {
+        const code = requireText(request.body.code, 'Subject code', 30).toUpperCase()
+        if (db.subjects.some(item => item.id !== subject.id && item.cohortId === cohort.id && item.code === code)) throw http(409, 'Subject code already exists.')
+        subject.code = code
+      }
+      if (request.body?.active !== undefined) {
+        if (typeof request.body.active !== 'boolean') throw http(400, 'Active must be true or false.')
+        if (request.body.active && !cohort.active) throw http(409, 'Restore the cohort first.')
+        if (!request.body.active && db.books.some(item => item.subjectId === subject.id && !item.archived)) throw http(409, 'Archive books before archiving this subject.')
+        subject.active = request.body.active
+      }
+      subject.revision = (subject.revision || 0) + 1; subject.updatedAt = now(); audit(db, request, 'SUBJECT_UPDATED', subject.id)
+      return subject
+    })
+    response.json(row)
   })
   router.get('/reviewers', staff, mainOnly, async (_request, response) => response.json((await listAdmins()).filter(row => row.role === 'department' && row.active !== false).map(row => ({ id: row.id, name: row.name, email: row.email }))))
   router.get('/assignments', staff, async (request, response) => {
@@ -279,16 +368,38 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const row = await updateLearning(db => {
       const subject = byId(db, 'subjects', input.subjectId)
       const cohort = byId(db, 'cohorts', subject?.cohortId)
-      if (!cohort || !cohortInScope(request.learningActor.admin, cohort)) throw http(404, 'Subject not found.')
+      if (!cohort || !subject?.active || !cohort.active || !byId(db, 'programs', cohort.programId)?.active || !cohortInScope(request.learningActor.admin, cohort)) throw http(404, 'Active subject not found.')
       if (!isMainAdmin(request.learningActor.admin) && !db.teachingAssignments.some(row => row.adminId === request.learningActor.admin.id && row.subjectId === subject.id && row.active)) throw http(404, 'Subject not found.')
       if (input.rightsStatus !== 'AUTHORIZED') throw http(400, 'Authorized content rights must be confirmed.')
-      const book = { id: id(), subjectId: subject.id, title: requireText(input.title, 'Book title'), author: clean(input.author), rightsStatus: 'AUTHORIZED', activeVersionId: null, draftVersionId: null, createdAt: now(), updatedAt: now() }
+      const book = { id: id(), subjectId: subject.id, title: requireText(input.title, 'Book title'), author: clean(input.author), edition: clean(input.edition), rightsStatus: 'AUTHORIZED', activeVersionId: null, draftVersionId: null, archived: false, revision: 0, createdAt: now(), updatedAt: now() }
       const version = { id: id(), bookId: book.id, number: 1, status: 'DRAFT', revision: 0, weekPlan: [], createdAt: now(), updatedAt: now() }
       book.draftVersionId = version.id
       db.books.push(book); db.versions.push(version); audit(db, request, 'BOOK_CREATED', book.id)
       return book
     })
     response.status(201).json(row)
+  })
+  router.patch('/books/:bookId', staff, async (request, response) => {
+    const row = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      requireRevision(book, request.body)
+      if (request.body?.title !== undefined) book.title = requireText(request.body.title, 'Book title')
+      if (request.body?.author !== undefined) book.author = optionalText(request.body.author, 'Author')
+      if (request.body?.edition !== undefined) book.edition = optionalText(request.body.edition, 'Edition', 100)
+      if (request.body?.archived !== undefined) {
+        if (!isMainAdmin(request.learningActor.admin)) throw http(403, 'Main administrator access required to archive books.')
+        if (typeof request.body.archived !== 'boolean') throw http(400, 'Archived must be true or false.')
+        if (!request.body.archived) {
+          const subject = byId(db, 'subjects', book.subjectId), cohort = byId(db, 'cohorts', subject?.cohortId)
+          if (!subject?.active || !cohort?.active || !byId(db, 'programs', cohort.programId)?.active) throw http(409, 'Restore the subject, cohort and program first.')
+        }
+        book.archived = request.body.archived
+      }
+      book.revision = (book.revision || 0) + 1; book.updatedAt = now(); audit(db, request, 'BOOK_UPDATED', book.id)
+      return book
+    })
+    response.json(row)
   })
   router.get('/books/:bookId/structure', async (request, response) => {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
@@ -552,6 +663,25 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     setImmediate(() => runExtraction(job.id).catch(error => console.error('Learning extraction failed:', error.message)))
     response.status(202).json({ sourceId: source.id, jobId: job.id })
   })
+  router.delete('/sources/:sourceId', staff, async (request, response) => {
+    const file = await updateLearning(db => {
+      const source = byId(db, 'sources', request.params.sourceId), version = byId(db, 'versions', source?.versionId), book = byId(db, 'books', version?.bookId)
+      checkBook(db, request, book)
+      if (version.status !== 'DRAFT' || book.draftVersionId !== version.id) throw http(409, 'Only draft sources can be removed.')
+      if (db.jobs.some(job => job.sourceId === source.id && ['QUEUED', 'RUNNING'].includes(job.status))) throw http(409, 'Wait for source processing to finish.')
+      const nodeIds = new Set(db.nodes.filter(node => node.versionId === version.id).map(node => node.id))
+      const referenced = ['nodes', 'resources', 'questions', 'flashcards'].some(collection => db[collection].some(item => (item.versionId === version.id || nodeIds.has(item.nodeId)) && (item.sourceRefs || []).some(ref => ref.sourceId === source.id)))
+      if (referenced) throw http(409, 'Remove references to this source before removing it.')
+      db.sources.splice(db.sources.findIndex(item => item.id === source.id), 1)
+      audit(db, request, 'SOURCE_REMOVED', source.id)
+      return db.sources.some(item => item.filePath === source.filePath) ? null : source.filePath
+    })
+    if (file) {
+      const sourceRoot = path.resolve('server/data/learning-sources') + path.sep
+      if (path.resolve(file).startsWith(sourceRoot)) await unlink(file).catch(error => { if (error.code !== 'ENOENT') console.error('Learning source cleanup failed:', error.message) })
+    }
+    response.status(204).end()
+  })
   router.get('/jobs/:jobId', staff, async (request, response) => {
     const db = await readLearning(), job = byId(db, 'jobs', request.params.jobId)
     const version = byId(db, 'versions', job?.versionId)
@@ -620,6 +750,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       return queueGeneration(request, response)
     }
     if (job.stage !== 'EXTRACT') throw http(409, 'Job cannot be retried.')
+    if (!byId(db, 'sources', job.sourceId)) throw http(409, 'The source was removed from this draft.')
     const retried = await updateLearning(data => {
       const old = byId(data, 'jobs', job.id)
       if (old.retryCount >= 3) throw http(409, 'Extraction retry limit reached.')

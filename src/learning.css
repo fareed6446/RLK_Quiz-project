@@ -19,6 +19,10 @@ button.learning-row { cursor: pointer; }
 .learning-week-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .learning-week-group { margin: 16px 0 20px; }
 .learning-week-group > p { margin: 0 0 10px; color: #526273; font-size: 14px; }
+.learning-metadata-editor { margin: 16px 0; padding: 14px; border: 1px solid #dbe2ea; border-radius: 9px; background: #f9faf9; }
+.learning-metadata-editor h3 { margin: 0 0 10px; font-size: 16px; }
+.learning-metadata-editor h3 small { color: #637284; font-weight: 500; }
+.learning-metadata-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .learning-item { padding: 12px 0; border-top: 1px solid #dbe2ea; }
 .learning-table { overflow-x: auto; }
 .learning-table table { width: 100%; border-collapse: collapse; }

@@ -14,7 +14,20 @@ Detailed implemented routes, test mapping, deployment steps and remaining releas
 - [x] Docker serves Vite build and API together; `server/data` and `server/uploads` are mounted. Learning uses the same persistence volume.
 - [x] Baseline: `node --test` finds zero tests. `node node_modules/vite/bin/vite.js build` fails because the local dependency install lacks `jspdf`. `pnpm build` initially attempts to replace `node_modules` without a TTY.
 
-## Phase gates
+## Current implementation pass (10 December 2026)
+
+Baseline on `new-feature`: `node --test` passed 6 tests; `node node_modules/vite/bin/vite.js build` passed with existing bundle-size and dynamic-import warnings. No lint or typecheck script exists. The document's public learning authentication sentence conflicts with the user's later request for an open `/learning` library; only reviewed published lessons are public. Personalized study, source files, answers, analytics and staff functions remain authenticated.
+
+The current implementation is functional but the original phase checkmarks below describe the **core**, not every acceptance criterion. Work through these remaining items in order and run the test suite and build at each gate:
+
+- [x] **Phase 1, P0 curriculum completion:** revision-checked edits and guarded archive/restore for programs, cohorts, subjects and books; staff UI; scope, dependency and legacy regression tests. `node --test` passed 6 tests and Vite build passed after this phase.
+- [ ] **Phase 2, P0 content completion:** draft source removal with reference checks and staff UI is implemented and tested. Still required: nested structure merge/split and order validation, scanned PDF OCR, hierarchy suggestions with review, durable job recovery and fuller provenance checks.
+- [ ] **Phase 3, P0 assessment completion:** blueprint editing, difficulty and pool validation, feedback release policy, prerequisite policy, subjective grading review safeguards and attempt race tests.
+- [ ] **Phase 4, P0 adaptive completion:** explicit version mapping for carried progress, timezone-aware planning, scheduled evidence expiry, reader navigation and coverage reporting.
+- [ ] **Phase 5, P1 completion:** revision timezone boundaries, tutor abuse and rate tests, private note/bookmark ownership and archive behavior, teacher trends and comparison.
+- [ ] **Phase 6, release hardening:** keyboard/mobile audit, load test against measured baseline, backup/restore drill, staging rehearsal, security review and final requirement-to-test report. Production deployment requires separate user authorization.
+
+## Earlier phase gates
 
 - [x] 1. Foundation (P0 core): additive learning collections, student sign-in/provisioning, scoped academic entities, enrollment, admin navigation, permission and legacy route regression tests.
 - [x] 2. Content (P0 core): source upload/extraction, reviewed versioned tree/resources, publish validation, protected source and reader, content tests.

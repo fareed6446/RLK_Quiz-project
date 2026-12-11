@@ -36,7 +36,7 @@ Before changes, `node --test` found zero tests. The build failed because the che
 ## Remaining requirements
 
 - Scanned PDF OCR fallback, automatic hierarchy detection, full factual provenance validation, and durable worker leases across process restarts. Failed extraction and generation jobs have bounded manual retry endpoints, but in-flight jobs cannot resume automatically after a restart. Unreadable material is flagged and publication blocked.
-- Full academic metadata edit/archive, node merge/split, blueprint editing, and source removal. Draft lessons and questions can be edited before approval, and staff can see version history. New versions are copied as drafts for fresh review.
+- Node merge/split, blueprint editing, and richer source review remain open. Academic metadata now supports revision-checked edits and guarded archive/restore; unused draft sources can be removed. Draft lessons and questions can be edited before approval, and staff can see version history. New versions are copied as drafts for fresh review.
 - Diagnostics distribute questions across root topics when the approved pool allows it. Difficulty-mix selection, strict prerequisite gating, configurable per-item feedback, and automated rubric-based subjective grading remain open. The staff UI provides guarded manual written review.
 - Explicit progress carry-forward maps between versioned node keys, scheduled evidence expiry recomputation, and full study-day/target-date planning. Learners can navigate active bookmarks and export private notes.
 - Cohort comparison and trend charts, comprehensive mobile/keyboard audit, production load test and backup/restore drill. Scoped analytics and CSV export are implemented, but no performance target has been measured.
@@ -61,4 +61,4 @@ Use `pnpm install --frozen-lockfile`, then `node --test` and `node node_modules/
 | Mastery and plan | 1/1 insufficient, 4/5 proficient, repeat/weighted/expired evidence, parent coverage, task completion/replan, interval advance | Policy and timezone boundary matrix |
 | P1 privacy | Key-free cards before reveal, private notes and export, tutor cohort denial, archived note and bookmark | Broader adversarial tests |
 
-Last local checks: `node --test` passed 5 tests; the Vite build passed with existing bundle-size and ineffective dynamic import warnings. `node server/check-db.js` reported SQLite integrity `ok`, schema version 1, 31 collection tables, and 47 indexes for the local database. `git diff --check` passed with a line-ending notice. No staging load or restore test was run.
+Last local checks (10 December 2026): `node --test` passed 6 tests; the Vite build passed with existing bundle-size and ineffective dynamic import warnings. `node server/check-db.js` reported SQLite integrity `ok`, schema version 1, 31 collection tables, and 47 indexes for the local database. `git diff --check` passed with a line-ending notice. No staging load or restore test was run.

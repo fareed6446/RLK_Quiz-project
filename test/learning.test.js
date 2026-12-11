@@ -46,16 +46,28 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     const reviewerLogin = await call('/api/auth/login', 'POST', { email: reviewer.email, password: 'reviewer-password-123' })
     const scoped = (route, method, body) => call(`/api/learning${route}`, method, body, reviewerLogin.data.token)
     assert.equal((await scoped('/students')).data.length, 0)
+    assert.deepEqual((await scoped('/programs')).data, [])
+    assert.deepEqual((await scoped('/cohorts')).data, [])
     assert.equal((await scoped('/programs', 'POST', { name: 'Denied', code: 'DEN' })).status, 403)
     assert.deepEqual((await call('/api/quizzes', 'GET', undefined, staff)).data, [])
     const program = (await s('/programs', 'POST', { name: 'Demo Science', code: 'SCI' })).data
+    assert.equal((await s(`/programs/${program.id}`, 'PATCH', { revision: 0, name: 'Science Program' })).status, 200)
+    assert.equal((await s(`/programs/${program.id}`, 'PATCH', { revision: 0, name: 'Stale' })).status, 409)
     const cohort = (await s('/cohorts', 'POST', { programId: program.id, name: 'Year 1', code: 'Y1', department: 'Science', session: '2026', semester: '1', section: 'A' })).data
+    assert.equal((await s(`/cohorts/${cohort.id}`, 'PATCH', { revision: 0, name: 'First Year' })).status, 200)
     const subject = (await s('/subjects', 'POST', { cohortId: cohort.id, name: 'Biology', code: 'BIO' })).data
+    assert.equal((await s(`/subjects/${subject.id}`, 'PATCH', { revision: 0, code: 'BIOLOGY' })).status, 200)
     const assignment = await s('/assignments', 'POST', { adminId: reviewer.id, subjectId: subject.id })
     assert.equal(assignment.status, 201)
     assert.equal((await scoped('/students')).data.length, 2)
+    assert.deepEqual((await scoped('/programs')).data.map(row => row.id), [program.id])
+    assert.deepEqual((await scoped('/cohorts')).data.map(row => row.id), [cohort.id])
     const book = (await s('/books', 'POST', { subjectId: subject.id, title: 'Invented Biology', rightsStatus: 'AUTHORIZED' })).data
     assert.ok(book.id)
+    assert.equal((await s(`/books/${book.id}`, 'PATCH', { revision: 0, title: 'Invented Biology Reader', edition: 'First edition' })).status, 200)
+    assert.equal((await scoped(`/books/${book.id}`, 'PATCH', { revision: 1, archived: true })).status, 403)
+    assert.equal((await s(`/subjects/${subject.id}`, 'PATCH', { revision: 1, active: false })).status, 409)
+    assert.equal((await s(`/cohorts/${cohort.id}`, 'PATCH', { revision: 1, department: 'Other' })).status, 409)
     assert.equal((await scoped('/books')).data.items.length, 1)
     const upload = await s(`/books/${book.id}/sources?fileName=demo.txt`, 'POST', Buffer.from('A cell has a membrane and cytoplasm. Photosynthesis uses light and produces sugar. Respiration releases energy from sugar. '.repeat(3)))
     assert.equal(upload.status, 202)
@@ -67,6 +79,17 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
       await new Promise(resolve => setTimeout(resolve, 30))
     }
     assert.equal(job.status, 'SUCCEEDED')
+    const unusedUpload = await s(`/books/${book.id}/sources?fileName=unused.txt`, 'POST', Buffer.from('An original unused chapter for testing safe draft source removal. '.repeat(3)))
+    assert.equal(unusedUpload.status, 202)
+    let unusedJob
+    for (let n = 0; n < 30; n++) {
+      unusedJob = (await s(`/jobs/${unusedUpload.data.jobId}`)).data
+      if (unusedJob.status === 'SUCCEEDED') break
+      await new Promise(resolve => setTimeout(resolve, 30))
+    }
+    assert.equal(unusedJob.status, 'SUCCEEDED')
+    assert.equal((await s(`/sources/${unusedUpload.data.sourceId}`, 'DELETE')).status, 204)
+    assert.equal((await s(`/books/${book.id}/sources`)).data.some(source => source.id === unusedUpload.data.sourceId), false)
     const brokenUpload = await s(`/books/${book.id}/sources?fileName=broken.pdf`, 'POST', Buffer.from('%PDF-not-a-readable-document'))
     assert.equal(brokenUpload.status, 202)
     let brokenJob
@@ -103,6 +126,7 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
       await new Promise(resolve => setTimeout(resolve, 30))
     }
     assert.equal(generationJob.status, 'NEEDS_REVIEW')
+    assert.equal((await s(`/sources/${upload.data.sourceId}`, 'DELETE')).status, 409)
     assert.equal((await s(`/books/${book.id}/questions`)).data.length, 0)
     assert.equal((await s(`/nodes/${node.id}/content`)).data.resources[0].status, 'DRAFT')
     assert.equal((await call('/api/learning/public/books')).data.total, 0)
@@ -325,6 +349,18 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     assert.equal((await call(`/api/learning/books/${book.id}/structure`, 'GET', undefined, otherLogin.data.token)).status, 404)
     assert.equal((await s(`/assignments/${assignment.data.id}`, 'DELETE')).status, 204)
     assert.equal((await scoped(`/books/${book.id}/structure`)).status, 404)
+    assert.equal((await s(`/books/${book.id}`, 'PATCH', { revision: 1, archived: true })).status, 200)
+    assert.equal((await call(`/api/learning/public/books/${book.id}/structure`)).status, 404)
+    assert.equal((await learner(`/books/${book.id}/structure`)).status, 404)
+    assert.equal((await s(`/subjects/${subject.id}`, 'PATCH', { revision: 1, active: false })).status, 200)
+    assert.equal((await s(`/cohorts/${cohort.id}`, 'PATCH', { revision: 1, active: false })).status, 200)
+    assert.equal((await s(`/programs/${program.id}`, 'PATCH', { revision: 1, active: false })).status, 200)
+    assert.equal((await s(`/books/${book.id}`, 'PATCH', { revision: 2, archived: false })).status, 409)
+    assert.equal((await s(`/programs/${program.id}`, 'PATCH', { revision: 2, active: true })).status, 200)
+    assert.equal((await s(`/cohorts/${cohort.id}`, 'PATCH', { revision: 2, active: true })).status, 200)
+    assert.equal((await s(`/subjects/${subject.id}`, 'PATCH', { revision: 2, active: true })).status, 200)
+    assert.equal((await s(`/books/${book.id}`, 'PATCH', { revision: 2, archived: false })).status, 200)
+    assert.equal((await call(`/api/learning/public/books/${book.id}/structure`)).status, 200)
     const disabledApp = await createApiApp({ SECRET_KEY: 'test-only-learning-secret', LEARNING_ENABLED: 'false', NODE_ENV: 'test' })
     const disabledServer = disabledApp.listen(0)
     await new Promise(resolve => disabledServer.once('listening', resolve))
