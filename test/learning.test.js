@@ -300,8 +300,23 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     assert.equal((await learner(`/nodes/${node.id}/content`)).data.resources.some(resource => resource.body === splitLesson.data.second.body), true)
     assert.equal((await learner('/tutor', 'POST', { nodeId: node.id, question: 'What surrounds a cell?' })).data.sources[0].sourceId, upload.data.sourceId)
     assert.equal((await call('/api/learning/tutor', 'POST', { nodeId: node.id, question: 'What surrounds a cell?' }, otherLogin.data.token)).status, 404)
+    assert.equal((await s('/blueprints', 'POST', { bookId: book.id, title: 'Bad mix', questionCount: 5, difficultyMix: { EASY: 5 } })).status, 409)
+    assert.equal((await s('/blueprints', 'POST', { bookId: book.id, title: 'Bad scope', nodeId: 'outside-book', questionCount: 1 })).status, 400)
     const blueprint = (await s('/blueprints', 'POST', { bookId: book.id, title: 'Cells diagnostic', purpose: 'DIAGNOSTIC', questionCount: 5 })).data
-    const start = await learner('/practice/start', 'POST', { blueprintId: blueprint.id, idempotencyKey: 'start-1' })
+    assert.equal((await s(`/blueprints/${blueprint.id}`, 'PATCH', { revision: 12, title: 'Stale' })).status, 409)
+    const configured = await s(`/blueprints/${blueprint.id}`, 'PATCH', { revision: 0, difficultyMix: { EASY: 0, MEDIUM: 5, HARD: 0 }, attemptCap: 1, feedbackPolicy: 'AFTER_GRADE' })
+    assert.equal(configured.status, 200)
+    assert.equal(configured.data.revision, 1)
+    assert.equal((await s(`/blueprints/${blueprint.id}`, 'PATCH', { revision: 1, active: false })).status, 200)
+    assert.equal((await learner('/blueprints')).data.some(row => row.id === blueprint.id), false)
+    assert.equal((await learner('/practice/start', 'POST', { blueprintId: blueprint.id, idempotencyKey: 'paused-start' })).status, 409)
+    assert.equal((await s(`/blueprints/${blueprint.id}`, 'PATCH', { revision: 2, active: true })).status, 200)
+    const [start, duplicateStart] = await Promise.all([learner('/practice/start', 'POST', { blueprintId: blueprint.id, idempotencyKey: 'start-1' }), learner('/practice/start', 'POST', { blueprintId: blueprint.id, idempotencyKey: 'start-1' })])
+    assert.deepEqual([start.status, duplicateStart.status].sort(), [200, 201])
+    assert.equal(start.data.id, duplicateStart.data.id)
+    assert.equal((await s(`/blueprints/${blueprint.id}`, 'PATCH', { revision: 3, questionCount: 1 })).status, 409)
+    const concurrentResume = await Promise.all(['second-start', 'third-start'].map(idempotencyKey => learner('/practice/start', 'POST', { blueprintId: blueprint.id, idempotencyKey })))
+    assert.deepEqual(concurrentResume.map(row => row.data.id), [start.data.id, start.data.id])
     assert.equal(start.status, 201)
     assert.equal(JSON.stringify(start.data).includes('correctOptionId'), false)
     assert.equal(JSON.stringify(start.data).includes('explanation'), false)
@@ -394,16 +409,34 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     assert.equal((await learner('/notes')).data[0].archived, true)
     assert.equal((await learner(`/practice/${attemptId}/result`)).data.score, 80)
     assert.equal((await learner('/mastery')).data.nodes.find(row => row.nodeId === draftTree.nodes[0].id).status, 'NOT_ASSESSED')
-    const writtenBlueprint = (await s('/blueprints', 'POST', { bookId: book.id, title: 'Written practice', purpose: 'PRACTICE', questionCount: 1, writtenCount: 1 })).data
+    const writtenBlueprint = (await s('/blueprints', 'POST', { bookId: book.id, title: 'Written practice', purpose: 'PRACTICE', questionCount: 1, writtenCount: 1, feedbackPolicy: 'AFTER_GRADE' })).data
     const writtenStart = (await learner('/practice/start', 'POST', { blueprintId: writtenBlueprint.id, idempotencyKey: 'written-start' })).data
     assert.equal(writtenStart.items[0].rubric, undefined)
     assert.equal((await learner(`/practice/${writtenStart.id}/answers`, 'PATCH', { itemId: writtenStart.items[0].id, text: 'The membrane separates the cell from its surroundings.', revision: 0 })).status, 200)
     assert.equal((await learner(`/practice/${writtenStart.id}/submit`, 'POST', { revision: 1 })).data.status, 'REVIEW_REQUIRED')
+    const withheld = (await learner(`/practice/${writtenStart.id}/result`)).data
+    assert.equal(withheld.feedbackReleased, false)
+    assert.equal(withheld.items[0].explanation, null)
     const pending = (await s('/practice/pending')).data.find(row => row.id === writtenStart.id)
     assert.equal(pending.items[0].rubric, written.data.rubric)
     const reviewed = await s(`/practice/${writtenStart.id}/review`, 'POST', { revision: pending.revision, itemId: writtenStart.items[0].id, earned: 2, comment: 'Boundary explained; regulation omitted.' })
     assert.equal(reviewed.data.status, 'GRADED')
+    assert.equal((await s(`/practice/${writtenStart.id}/review`, 'POST', { revision: pending.revision, itemId: writtenStart.items[0].id, earned: 3, comment: 'Stale grade.' })).status, 409)
     assert.equal((await learner(`/practice/${writtenStart.id}/result`)).data.score, 2 / 3 * 100)
+    const gradedItem = (await readLearning()).attempts.find(row => row.id === writtenStart.id).items[0]
+    assert.equal(gradedItem.gradedBy, admin.id)
+    assert.ok(gradedItem.gradedAt)
+    const privateBlueprint = (await s('/blueprints', 'POST', { bookId: book.id, title: 'Private answers', questionCount: 1, feedbackPolicy: 'NEVER' })).data
+    const privateAttempt = (await learner('/practice/start', 'POST', { blueprintId: privateBlueprint.id, idempotencyKey: 'private-start' })).data
+    assert.equal((await learner(`/practice/${privateAttempt.id}/submit`, 'POST', { revision: 0 })).status, 200)
+    const privateResult = (await learner(`/practice/${privateAttempt.id}/result`)).data
+    assert.equal(privateResult.feedbackReleased, false)
+    assert.equal(privateResult.items[0].correctOptionId, null)
+    assert.equal(privateResult.items[0].explanation, null)
+    const strictBlueprint = (await s('/blueprints', 'POST', { bookId: book.id, nodeId: draftTree.nodes[0].id, title: 'Prerequisite check', questionCount: 1, strictPrerequisites: true })).data
+    await updateLearning(db => { db.nodes.find(row => row.id === draftTree.nodes[0].id).prerequisiteKeys = ['unmet-topic'] })
+    assert.equal((await learner('/practice/start', 'POST', { blueprintId: strictBlueprint.id, idempotencyKey: 'prerequisite-start' })).status, 409)
+    await updateLearning(db => { db.nodes.find(row => row.id === draftTree.nodes[0].id).prerequisiteKeys = [] })
     const dueCards = (await learner(`/flashcards?bookId=${book.id}`)).data
     assert.equal(dueCards.length, 1)
     assert.equal(JSON.stringify(dueCards).includes('A membrane.'), false)
@@ -412,7 +445,7 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     assert.equal((await learner(`/flashcards?bookId=${book.id}`)).data.length, 0)
     assert.equal((await call(`/api/learning/flashcards/${card.data.id}/reveal`, 'POST', {}, otherLogin.data.token)).status, 404)
     assert.deepEqual(await listQuizzes(), [])
-    assert.equal((await readLearning()).attempts.length, 4)
+    assert.equal((await readLearning()).attempts.length, 5)
     const exam = await call('/api/quizzes', 'POST', { id: 'LEGACY01', title: 'Existing exam route', audience: { departments: ['Science'], sessions: ['2026'], semesters: ['1'] }, questions: [{ id: 'q1', type: 'mcq', prompt: 'Which option?', options: ['Yes', 'No'], correct: 'Yes', marks: 1 }] }, staff)
     assert.equal(exam.status, 201)
     assert.equal((await call('/api/quizzes/LEGACY01/launch', 'POST', {}, staff)).data.status, 'live')

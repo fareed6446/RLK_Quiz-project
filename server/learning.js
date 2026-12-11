@@ -1104,6 +1104,10 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         if (question.type !== 'MCQ' || !question.options.some(option => option.id === input.correctOptionId)) throw http(400, 'Correct option is invalid.')
         question.correctOptionId = input.correctOptionId
       }
+      if (input.difficulty !== undefined) {
+        if (!['EASY', 'MEDIUM', 'HARD'].includes(input.difficulty)) throw http(400, 'Difficulty must be EASY, MEDIUM or HARD.')
+        question.difficulty = input.difficulty
+      }
       if (input.rubric !== undefined) {
         if (question.type !== 'WRITTEN') throw http(400, 'Rubric requires a written question.')
         question.rubric = requireText(input.rubric, 'Rubric', 2000)
@@ -1132,13 +1136,10 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   router.get('/blueprints', async (request, response) => {
     const db = await readLearning()
     response.json(db.blueprints.filter(item => {
-      try { checkBook(db, request, byId(db, 'books', item.bookId)); return request.learningActor.type === 'staff' || item.versionId === byId(db, 'books', item.bookId).activeVersionId && (!item.nodeId || visibleNode(db, byId(db, 'nodes', item.nodeId))) } catch { return false }
+      try { checkBook(db, request, byId(db, 'books', item.bookId)); return request.learningActor.type === 'staff' || item.active && item.versionId === byId(db, 'books', item.bookId).activeVersionId && (!item.nodeId || visibleNode(db, byId(db, 'nodes', item.nodeId))) } catch { return false }
     }))
   })
-  router.post('/blueprints', staff, async (request, response) => {
-    const row = await updateLearning(db => {
-      const input = request.body || {}, book = byId(db, 'books', input.bookId)
-      checkBook(db, request, book)
+  const blueprintConfig = (db, book, input) => {
       const version = byId(db, 'versions', book.activeVersionId)
       if (!version) throw http(409, 'Publish the book first.')
       const count = Number(input.questionCount)
@@ -1146,15 +1147,61 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const writtenCount = Number(input.writtenCount || 0)
       if (!Number.isInteger(writtenCount) || writtenCount < 0 || writtenCount > count) throw http(400, 'Invalid written question count.')
       const mcqCount = count - writtenCount
+      if (input.nodeId && !db.nodes.some(node => node.id === input.nodeId && node.versionId === version.id && visibleNode(db, node))) throw http(400, 'Choose a visible node in this book version.')
       const scopeIds = new Set(descendants(db, version.id, input.nodeId).map(node => node.id))
       const available = db.questions.filter(item => item.versionId === version.id && item.status === 'APPROVED' && scopeIds.has(item.nodeId) && visibleNode(db, byId(db, 'nodes', item.nodeId)))
       const purpose = ['DIAGNOSTIC', 'PRACTICE', 'REVIEW'].includes(input.purpose) ? input.purpose : 'PRACTICE'
       if (purpose === 'DIAGNOSTIC' && writtenCount) throw http(400, 'Diagnostic assessments use objective questions only.')
       if (available.filter(item => item.type === 'MCQ').length < mcqCount || available.filter(item => item.type === 'WRITTEN').length < writtenCount) throw http(409, 'Approved question pool is insufficient for the requested type counts.')
-      const blueprint = { id: id(), bookId: book.id, versionId: version.id, nodeId: input.nodeId || null, title: requireText(input.title, 'Assessment title'), purpose, questionCount: count, mcqCount, writtenCount, durationMinutes: Math.max(0, Number(input.durationMinutes) || 0), passingScore: purpose === 'DIAGNOSTIC' ? null : Math.min(100, Math.max(0, Number(input.passingScore) || 70)), attemptCap: Math.max(0, Number(input.attemptCap) || 0), feedbackPolicy: 'AFTER_SUBMIT', active: true, createdAt: now(), updatedAt: now() }
+      let difficultyMix = null
+      if (input.difficultyMix != null) {
+        if (typeof input.difficultyMix !== 'object' || Array.isArray(input.difficultyMix)) throw http(400, 'Difficulty mix must contain EASY, MEDIUM and HARD counts.')
+        difficultyMix = {}
+        for (const level of ['EASY', 'MEDIUM', 'HARD']) {
+          const amount = Number(input.difficultyMix[level] ?? 0)
+          if (!Number.isInteger(amount) || amount < 0) throw http(400, 'Difficulty counts must be nonnegative integers.')
+          difficultyMix[level] = amount
+          if (available.filter(item => item.type === 'MCQ' && (item.difficulty || 'MEDIUM') === level).length < amount) throw http(409, `Approved ${level.toLowerCase()} question pool is insufficient.`)
+        }
+        if (Object.values(difficultyMix).reduce((sum, amount) => sum + amount, 0) !== mcqCount) throw http(400, 'Difficulty counts must equal the MCQ count.')
+      }
+      const durationMinutes = Number(input.durationMinutes ?? 0), attemptCap = Number(input.attemptCap ?? 0), passingScore = Number(input.passingScore ?? 70)
+      if (!Number.isInteger(durationMinutes) || durationMinutes < 0 || durationMinutes > 1440) throw http(400, 'Duration must be 0–1440 minutes.')
+      if (!Number.isInteger(attemptCap) || attemptCap < 0 || attemptCap > 100) throw http(400, 'Attempt cap must be 0–100.')
+      if (purpose !== 'DIAGNOSTIC' && (!Number.isFinite(passingScore) || passingScore < 0 || passingScore > 100)) throw http(400, 'Passing score must be 0–100.')
+      if (!['AFTER_SUBMIT', 'AFTER_GRADE', 'NEVER'].includes(input.feedbackPolicy ?? 'AFTER_SUBMIT')) throw http(400, 'Invalid feedback policy.')
+      if (input.strictPrerequisites !== undefined && typeof input.strictPrerequisites !== 'boolean') throw http(400, 'Strict prerequisites must be true or false.')
+      return { bookId: book.id, versionId: version.id, nodeId: input.nodeId || null, title: requireText(input.title, 'Assessment title'), purpose, questionCount: count, mcqCount, writtenCount, difficultyMix, durationMinutes, passingScore: purpose === 'DIAGNOSTIC' ? null : passingScore, attemptCap, feedbackPolicy: input.feedbackPolicy ?? 'AFTER_SUBMIT', strictPrerequisites: input.strictPrerequisites ?? false }
+  }
+  router.post('/blueprints', staff, async (request, response) => {
+    const row = await updateLearning(db => {
+      const input = request.body || {}, book = byId(db, 'books', input.bookId)
+      checkBook(db, request, book)
+      const blueprint = { id: id(), ...blueprintConfig(db, book, input), active: true, revision: 0, createdAt: now(), updatedAt: now() }
       db.blueprints.push(blueprint); audit(db, request, 'BLUEPRINT_CREATED', blueprint.id); return blueprint
     })
     response.status(201).json(row)
+  })
+  router.patch('/blueprints/:blueprintId', staff, async (request, response) => {
+    const row = await updateLearning(db => {
+      const blueprint = byId(db, 'blueprints', request.params.blueprintId)
+      if (!blueprint) throw http(404, 'Assessment not found.')
+      const book = byId(db, 'books', blueprint.bookId)
+      checkBook(db, request, book)
+      requireRevision(blueprint, request.body)
+      if (request.body.active !== undefined && typeof request.body.active !== 'boolean') throw http(400, 'Active must be true or false.')
+      const changes = Object.keys(request.body).filter(key => !['revision', 'active'].includes(key))
+      if (changes.length) {
+        if (db.attempts.some(attempt => attempt.blueprintId === blueprint.id)) throw http(409, 'This assessment has attempts. Create a new assessment to change its rules.')
+        if (book.activeVersionId !== blueprint.versionId) throw http(409, 'Create an assessment for the current book version.')
+        Object.assign(blueprint, blueprintConfig(db, book, { ...blueprint, ...request.body }))
+      }
+      if (request.body.active !== undefined) blueprint.active = request.body.active
+      blueprint.revision = (blueprint.revision || 0) + 1; blueprint.updatedAt = now()
+      audit(db, request, 'BLUEPRINT_UPDATED', blueprint.id)
+      return blueprint
+    })
+    response.json(row)
   })
   const attemptView = attempt => ({ id: attempt.id, blueprintId: attempt.blueprintId, status: attempt.status, revision: attempt.revision, startedAt: attempt.startedAt, deadlineAt: attempt.deadlineAt, serverTime: now(), items: attempt.items.map(item => ({ ...safeQuestion(item), answer: item.answer || null, lockedAt: item.lockedAt || null })) })
   const ownerAttempt = (db, request, attemptId) => {
@@ -1196,17 +1243,27 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (!blueprint.active || blueprint.versionId !== book.activeVersionId) throw http(409, 'Assessment is not available for this book version.')
       const studentId = request.learningActor.student.id, requestKey = requireText(request.body?.idempotencyKey, 'Idempotency key', 100)
       const existing = db.attempts.find(item => item.studentId === studentId && item.startKey === requestKey)
-      if (existing) return { attempt: existing, created: false }
+      if (existing) {
+        if (existing.blueprintId !== blueprint.id) throw http(409, 'Idempotency key belongs to another assessment.')
+        return { attempt: existing, created: false }
+      }
       const prior = db.attempts.filter(item => item.studentId === studentId && item.blueprintId === blueprint.id)
       for (const item of prior) if (item.status === 'IN_PROGRESS' && item.deadlineAt && Date.now() >= Date.parse(item.deadlineAt)) finalizeAttempt(db, item, request, true)
       const inProgress = prior.find(item => item.status === 'IN_PROGRESS')
       if (inProgress) return { attempt: inProgress, created: false }
       if (blueprint.attemptCap && prior.length >= blueprint.attemptCap) throw http(409, 'Attempt limit reached.')
       const scopeIds = new Set(descendants(db, blueprint.versionId, blueprint.nodeId).map(node => node.id))
+      if (blueprint.strictPrerequisites) {
+        const required = new Set([...scopeIds].flatMap(nodeId => byId(db, 'nodes', nodeId)?.prerequisiteKeys || []))
+        for (const key of required) {
+          const prerequisite = db.nodes.find(node => node.versionId === blueprint.versionId && node.nodeKey === key)
+          if (!prerequisite || !['PROFICIENT', 'MASTERED'].includes(masteryFor(db, studentId, prerequisite.id).status)) throw http(409, `Complete prerequisite ${key} before starting.`)
+        }
+      }
       const candidates = db.questions.filter(item => item.versionId === blueprint.versionId && item.status === 'APPROVED' && scopeIds.has(item.nodeId) && visibleNode(db, byId(db, 'nodes', item.nodeId)))
       if (candidates.filter(item => item.type === 'MCQ').length < blueprint.mcqCount || candidates.filter(item => item.type === 'WRITTEN').length < blueprint.writtenCount) throw http(409, 'Approved question pool is no longer sufficient.')
-      const select = (type, count) => {
-        const pool = candidates.filter(item => item.type === type)
+      const select = (type, count, difficulty = null) => {
+        const pool = candidates.filter(item => item.type === type && (!difficulty || (item.difficulty || 'MEDIUM') === difficulty))
         for (let index = pool.length - 1; index > 0; index--) { const swap = randomInt(index + 1); [pool[index], pool[swap]] = [pool[swap], pool[index]] }
         if (blueprint.purpose === 'DIAGNOSTIC' && type === 'MCQ') {
           const groups = new Map()
@@ -1227,7 +1284,9 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         }
         return pool.slice(0, count)
       }
-      const ordered = [...select('MCQ', blueprint.mcqCount), ...select('WRITTEN', blueprint.writtenCount)]
+      const objective = blueprint.difficultyMix ? ['EASY', 'MEDIUM', 'HARD'].flatMap(level => select('MCQ', blueprint.difficultyMix[level], level)) : select('MCQ', blueprint.mcqCount)
+      if (objective.length !== blueprint.mcqCount) throw http(409, 'Approved difficulty pool is no longer sufficient.')
+      const ordered = [...objective, ...select('WRITTEN', blueprint.writtenCount)]
       for (let index = ordered.length - 1; index > 0; index--) { const swap = randomInt(index + 1); [ordered[index], ordered[swap]] = [ordered[swap], ordered[index]] }
       const items = ordered.slice(0, blueprint.questionCount).map(question => {
         const options = question.options.map(option => ({ ...option }))
@@ -1235,7 +1294,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         return { ...structuredClone(question), options, answer: null, earned: null, lockedAt: null }
       })
       const startedAt = now()
-      const attempt = { id: id(), studentId, bookId: book.id, versionId: blueprint.versionId, blueprintId: blueprint.id, purpose: blueprint.purpose, status: 'IN_PROGRESS', startKey: requestKey, revision: 0, items, startedAt, deadlineAt: blueprint.durationMinutes ? new Date(Date.now() + blueprint.durationMinutes * 60000).toISOString() : null, submittedAt: null }
+      const attempt = { id: id(), studentId, bookId: book.id, versionId: blueprint.versionId, blueprintId: blueprint.id, purpose: blueprint.purpose, feedbackPolicy: blueprint.feedbackPolicy || 'AFTER_SUBMIT', status: 'IN_PROGRESS', startKey: requestKey, revision: 0, items, startedAt, deadlineAt: blueprint.durationMinutes ? new Date(Date.now() + blueprint.durationMinutes * 60000).toISOString() : null, submittedAt: null }
       db.attempts.push(attempt); return { attempt, created: true }
     })
     response.status(row.created ? 201 : 200).json(attemptView(row.attempt))
@@ -1283,7 +1342,8 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   router.get('/practice/:attemptId/result', async (request, response) => {
     const db = await readLearning(), attempt = ownerAttempt(db, request, request.params.attemptId)
     if (attempt.status === 'IN_PROGRESS') throw http(409, 'Submit before viewing results.')
-    response.json({ id: attempt.id, status: attempt.status, score: attempt.score, earnedPoints: attempt.earnedPoints, possiblePoints: attempt.possiblePoints, items: attempt.items.map(item => ({ id: item.id, nodeId: item.nodeId, prompt: item.prompt, answer: item.answer, earned: item.earned, points: item.points, correctOptionId: item.type === 'MCQ' ? item.correctOptionId : null, explanation: item.explanation, sourceRefs: item.sourceRefs })) })
+    const release = item => attempt.feedbackPolicy !== 'NEVER' && (attempt.status === 'GRADED' || attempt.feedbackPolicy === 'AFTER_SUBMIT' && item.type === 'MCQ')
+    response.json({ id: attempt.id, status: attempt.status, score: attempt.score, earnedPoints: attempt.earnedPoints, possiblePoints: attempt.possiblePoints, feedbackReleased: attempt.items.some(release), items: attempt.items.map(item => ({ id: item.id, nodeId: item.nodeId, prompt: item.prompt, answer: item.answer, earned: release(item) ? item.earned : null, points: item.points, correctOptionId: release(item) && item.type === 'MCQ' ? item.correctOptionId : null, explanation: release(item) ? item.explanation : null, sourceRefs: release(item) ? item.sourceRefs : [] })) })
   })
   router.post('/practice/:attemptId/review', staff, async (request, response) => {
     const row = await updateLearning(db => {
@@ -1294,6 +1354,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const points = Number(request.body?.earned)
       if (!Number.isFinite(points) || points < 0 || points > item.points) throw http(400, 'Grade is outside rubric point bounds.')
       item.earned = points; item.gradeComment = requireText(request.body?.comment, 'Review comment', 1000)
+      item.gradedBy = request.learningActor.admin.id; item.gradedAt = now()
       attempt.earnedPoints += points; attempt.revision += 1
       if (attempt.items.every(entry => entry.earned !== null)) { attempt.status = 'GRADED'; attempt.score = attempt.earnedPoints / attempt.possiblePoints * 100; advanceReview(db, attempt) }
       audit(db, request, 'WRITTEN_GRADE_REVIEWED', attempt.id)
