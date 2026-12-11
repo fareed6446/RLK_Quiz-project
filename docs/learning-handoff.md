@@ -6,7 +6,7 @@ The 8 December 2026 specification supplied product requirements. The current rep
 
 ### Architecture and frontend
 
-This is one React/Vite single-page app in `src/App.jsx`. The navy RLKG admin shell, quiz pages and public `/join/:id` exam entry are retained. `/learning` is a public library for published, approved lessons and needs no sign-in. Staff Learning Management remains in the existing authenticated workspace navigation. The separate personalized learner portal remains at `/study`.
+This is one React/Vite app in `src/App.jsx`. The navy RLKG admin shell, quiz pages and public `/join/:id` exam entry are retained. Public learning has separate browser pages at `/learning` (home), `/learning/library` (searchable published books), `/learning/books/:bookId` (week-by-week contents), `/learning/books/:bookId/topics/:nodeId` (approved lesson reader), and `/learning/about`. These pages need no sign-in and use the existing public learning API. Staff Learning Management remains in the existing authenticated workspace navigation. The separate personalized learner portal remains at `/study`.
 
 ### Backend and authentication
 

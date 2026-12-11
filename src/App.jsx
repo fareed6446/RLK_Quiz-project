@@ -14,6 +14,7 @@ import { AdminsView } from './components/AdminsView'
 import { StudentDirectory } from './components/StudentDirectory'
 import { StaffLearning, StudentLearning } from './components/LearningViews'
 import { PublicLearning } from './components/PublicLearning'
+import { parsePublicLearningPath } from './lib/publicLearningRoutes'
 import { InstitutionsFooter, RlkBrand } from './components/Brand'
 
 // Workspace pages work without a quiz; quiz pages act on the quiz that is currently open.
@@ -33,7 +34,7 @@ const QUIZ_ITEMS = [
 ]
 const QUIZ_VIEWS = new Set(QUIZ_ITEMS.map(item => item.id))
 const MOBILE_ITEMS = ['quizzes', 'create', 'live', 'results', 'students', 'settings']
-const onLearningPath = () => /^\/learning\/?$/.test(window.location.pathname)
+const onLearningPath = () => Boolean(parsePublicLearningPath(window.location.pathname))
 const onStudyPath = () => /^\/study\/?$/.test(window.location.pathname)
 
 function getInitials(name = '') {
