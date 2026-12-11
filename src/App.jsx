@@ -629,6 +629,7 @@ export default function App() {
 
   return (
     <div className="rlk-shell">
+      <a className="rlk-skip" href="#workspace-main">Skip to workspace content</a>
       <Sidebar
         view={view}
         setView={setView}
@@ -663,7 +664,7 @@ export default function App() {
         />
         <div className="rlk-scroll">
           <img src="/brand/rlk-logo-gold.png" alt="" aria-hidden="true" className="rlk-scroll__watermark" />
-          <main className="main-content rlk-page">
+          <main id="workspace-main" tabIndex="-1" className="main-content rlk-page">
             {quizError && (
               <div className="notice-banner error" style={{ marginBottom: 16 }}>
                 <Icon name="alert" size={16} />
