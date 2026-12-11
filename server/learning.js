@@ -17,6 +17,10 @@ export const learningLocalDate = (timezone, at = new Date()) => {
   catch { throw http(400, 'Invalid timezone.') }
 }
 const learningAddDays = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
+export function learningReviewQueue(rows, timezone, at = new Date()) {
+  const today = learningLocalDate(timezone, at)
+  return { today, due: rows.filter(row => row.dueDate <= today), upcoming: rows.filter(row => row.dueDate > today) }
+}
 export function scheduleLearningTasks(tasks, preferences, today) {
   let date = today, capacity = preferences.dailyMinutes
   const deadline = preferences.targetDate || learningAddDays(today, 365)
@@ -1585,9 +1589,9 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     response.json(result)
   })
   router.get('/revision', learner, async (request, response) => {
-    const db = await readLearning(), studentId = request.learningActor.student.id, today = localDate(getPreferences(db, studentId).timezone)
+    const db = await readLearning(), studentId = request.learningActor.student.id
     const rows = db.reviews.filter(row => row.studentId === studentId && db.enrollments.some(enrollment => enrollment.studentId === studentId && enrollment.active && byId(db, 'books', enrollment.bookId)?.activeVersionId === row.versionId))
-    response.json({ today, due: rows.filter(row => row.dueDate <= today), upcoming: rows.filter(row => row.dueDate > today) })
+    response.json(learningReviewQueue(rows, getPreferences(db, studentId).timezone))
   })
   const analyticsRows = async request => {
     const db = await readLearning(), scoped = await studentsInScope(request.learningActor.admin)
@@ -1604,12 +1608,43 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const recent = graded.filter(row => Date.parse(row.submittedAt) >= Date.now() - 30 * 86400000)
       const possible = recent.reduce((sum, row) => sum + row.possiblePoints, 0)
       const readNodes = db.progress.filter(row => row.studentId === student.id && row.readAt && nodes.some(node => node.id === row.nodeId)).length
-      return { student: publicAccount(student), enrolledBooks: enrollments.length, requiredNodes: nodes.length, readNodes, coveragePercent: nodes.length ? Math.round(100 * readNodes / nodes.length) : 0, books: coverageFor(db, student.id, [...bookIds].map(id => byId(db, 'books', id)).filter(book => published(db, book))), assessedNodes: mastery.filter(row => row.evidenceCount > 0).length, adequateEvidenceNodes: mastery.filter(row => !['NOT_ASSESSED', 'INSUFFICIENT'].includes(row.status)).length, weakNodes: mastery.filter(row => row.status === 'WEAK').length, gradedAttempts: graded.length, pendingGrades: pending.length, latestScore: graded.at(-1)?.score ?? null, recentAccuracy: possible ? 100 * recent.reduce((sum, row) => sum + row.earnedPoints, 0) / possible : null, recentAttemptCount: recent.length }
+      const cohortId = db.cohorts.find(cohort => inCohort(cohort, student) && enrollments.some(enrollment => byId(db, 'subjects', byId(db, 'books', enrollment.bookId)?.subjectId)?.cohortId === cohort.id))?.id || null
+      return { student: publicAccount(student), cohortId, enrolledBooks: enrollments.length, requiredNodes: nodes.length, readNodes, coveragePercent: nodes.length ? Math.round(100 * readNodes / nodes.length) : 0, books: coverageFor(db, student.id, [...bookIds].map(id => byId(db, 'books', id)).filter(book => published(db, book))), assessedNodes: mastery.filter(row => row.evidenceCount > 0).length, adequateEvidenceNodes: mastery.filter(row => !['NOT_ASSESSED', 'INSUFFICIENT'].includes(row.status)).length, weakNodes: mastery.filter(row => row.status === 'WEAK').length, gradedAttempts: graded.length, pendingGrades: pending.length, latestScore: graded.at(-1)?.score ?? null, recentAccuracy: possible ? 100 * recent.reduce((sum, row) => sum + row.earnedPoints, 0) / possible : null, recentAttemptCount: recent.length }
     })
   }
   router.get('/analytics', staff, async (request, response) => {
     const rows = await analyticsRows(request)
     response.json({ students: rows })
+  })
+  router.get('/analytics/trends', staff, async (request, response) => {
+    const days = Number(request.query.days || 14)
+    if (!Number.isInteger(days) || days < 7 || days > 180) throw http(400, 'Trend range must be 7–180 days.')
+    const rows = await analyticsRows(request), db = await readLearning()
+    const allowed = new Map(rows.map(row => [row.student.id, new Set(row.books.map(book => book.bookId))]))
+    const today = now().slice(0, 10), startDate = learningAddDays(today, 1 - days)
+    const points = new Map()
+    for (const attempt of db.attempts) {
+      if (attempt.status !== 'GRADED' || !allowed.get(attempt.studentId)?.has(attempt.bookId)) continue
+      const day = attempt.submittedAt?.slice(0, 10)
+      if (!day || day < startDate || day > today) continue
+      const row = points.get(day) || { date: day, attempts: 0, earnedPoints: 0, possiblePoints: 0 }
+      row.attempts++; row.earnedPoints += attempt.earnedPoints || 0; row.possiblePoints += attempt.possiblePoints || 0
+      points.set(day, row)
+    }
+    response.json({ days, series: Array.from({ length: days }, (_, index) => {
+      const date = learningAddDays(startDate, index), row = points.get(date) || { date, attempts: 0, earnedPoints: 0, possiblePoints: 0 }
+      return { ...row, accuracyPercent: row.possiblePoints ? Math.round(1000 * row.earnedPoints / row.possiblePoints) / 10 : null }
+    }) })
+  })
+  router.get('/analytics/comparison', staff, async (request, response) => {
+    const rows = await analyticsRows(request), db = await readLearning(), groups = new Map()
+    for (const row of rows.filter(item => item.cohortId)) {
+      const group = groups.get(row.cohortId) || { cohortId: row.cohortId, cohortName: byId(db, 'cohorts', row.cohortId)?.name || 'Cohort', learners: 0, readNodes: 0, requiredNodes: 0, assessedNodes: 0, weakNodes: 0, gradedAttempts: 0, accuracyTotal: 0, accuracyLearners: 0 }
+      group.learners++; group.readNodes += row.readNodes; group.requiredNodes += row.requiredNodes; group.assessedNodes += row.assessedNodes; group.weakNodes += row.weakNodes; group.gradedAttempts += row.gradedAttempts
+      if (row.recentAccuracy !== null) { group.accuracyTotal += row.recentAccuracy; group.accuracyLearners++ }
+      groups.set(row.cohortId, group)
+    }
+    response.json({ cohorts: [...groups.values()].map(group => ({ cohortId: group.cohortId, cohortName: group.cohortName, learners: group.learners, readNodes: group.readNodes, requiredNodes: group.requiredNodes, coveragePercent: group.requiredNodes ? Math.round(100 * group.readNodes / group.requiredNodes) : 0, assessedNodes: group.assessedNodes, weakNodes: group.weakNodes, gradedAttempts: group.gradedAttempts, meanLearnerAccuracy: group.accuracyLearners ? Math.round(10 * group.accuracyTotal / group.accuracyLearners) / 10 : null })).sort((a, b) => a.cohortName.localeCompare(b.cohortName)) })
   })
   router.get('/analytics/export', staff, async (request, response) => {
     const rows = await analyticsRows(request)
@@ -1680,7 +1715,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   })
   router.get('/notes', learner, async (request, response) => {
     const db = await readLearning(), studentId = request.learningActor.student.id
-    response.json(db.notes.filter(row => row.studentId === studentId && db.enrollments.some(enrollment => enrollment.studentId === studentId && enrollment.active && enrollment.bookId === byId(db, 'versions', row.versionId)?.bookId)).map(row => ({ ...row, archived: byId(db, 'books', byId(db, 'versions', row.versionId)?.bookId)?.activeVersionId !== row.versionId })))
+    response.json(db.notes.filter(row => row.studentId === studentId && db.enrollments.some(enrollment => enrollment.studentId === studentId && enrollment.active && enrollment.bookId === byId(db, 'versions', row.versionId)?.bookId)).map(row => { const book = byId(db, 'books', byId(db, 'versions', row.versionId)?.bookId); return { ...row, archived: Boolean(book?.archived || book?.activeVersionId !== row.versionId) } }))
   })
   router.get('/notes/export', learner, async (request, response) => {
     const db = await readLearning(), studentId = request.learningActor.student.id
@@ -1705,6 +1740,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const row = await updateLearning(db => {
       const note = byId(db, 'notes', request.params.noteId)
       if (!note || note.studentId !== request.learningActor.student.id) throw http(404, 'Note not found.')
+      if (!db.enrollments.some(enrollment => enrollment.studentId === note.studentId && enrollment.active && enrollment.bookId === byId(db, 'versions', note.versionId)?.bookId)) throw http(404, 'Note not found.')
       note.body = requireText(request.body?.body, 'Note', 5000); note.updatedAt = now(); return note
     })
     response.json(row)
@@ -1713,13 +1749,15 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     await updateLearning(db => {
       const index = db.notes.findIndex(row => row.id === request.params.noteId && row.studentId === request.learningActor.student.id)
       if (index < 0) throw http(404, 'Note not found.')
+      const note = db.notes[index]
+      if (!db.enrollments.some(enrollment => enrollment.studentId === note.studentId && enrollment.active && enrollment.bookId === byId(db, 'versions', note.versionId)?.bookId)) throw http(404, 'Note not found.')
       db.notes.splice(index, 1)
     })
     response.status(204).end()
   })
   router.get('/bookmarks', learner, async (request, response) => {
     const db = await readLearning(), studentId = request.learningActor.student.id
-    response.json(db.bookmarks.filter(row => row.studentId === studentId && db.enrollments.some(enrollment => enrollment.studentId === studentId && enrollment.active && enrollment.bookId === byId(db, 'versions', row.versionId)?.bookId)).map(row => ({ ...row, archived: byId(db, 'books', byId(db, 'versions', row.versionId)?.bookId)?.activeVersionId !== row.versionId })))
+    response.json(db.bookmarks.filter(row => row.studentId === studentId && db.enrollments.some(enrollment => enrollment.studentId === studentId && enrollment.active && enrollment.bookId === byId(db, 'versions', row.versionId)?.bookId)).map(row => { const book = byId(db, 'books', byId(db, 'versions', row.versionId)?.bookId); return { ...row, archived: Boolean(book?.archived || book?.activeVersionId !== row.versionId) } }))
   })
   router.post('/bookmarks', learner, async (request, response) => {
     const row = await updateLearning(db => {
@@ -1734,24 +1772,37 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     })
     response.json(row)
   })
-  const tutorCalls = new Map()
+  router.delete('/bookmarks/:bookmarkId', learner, async (request, response) => {
+    await updateLearning(db => {
+      const index = db.bookmarks.findIndex(row => row.id === request.params.bookmarkId && row.studentId === request.learningActor.student.id)
+      if (index < 0) throw http(404, 'Bookmark not found.')
+      const mark = db.bookmarks[index]
+      if (!db.enrollments.some(enrollment => enrollment.studentId === mark.studentId && enrollment.active && enrollment.bookId === byId(db, 'versions', mark.versionId)?.bookId)) throw http(404, 'Bookmark not found.')
+      db.bookmarks.splice(index, 1)
+    })
+    response.status(204).end()
+  })
   router.post('/tutor', learner, async (request, response) => {
     const db = await readLearning(), node = byId(db, 'nodes', request.body?.nodeId), version = byId(db, 'versions', node?.versionId), book = byId(db, 'books', version?.bookId)
     checkBook(db, request, book)
     if (version.id !== book.activeVersionId || !visibleNode(db, node)) throw http(404, 'Lesson not found.')
     const question = requireText(request.body?.question, 'Question', 500).replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[redacted email]').replace(/\b(?:\+?\d[\d\s().-]{8,}\d)\b/g, '[redacted number]')
-    const resource = db.resources.find(row => row.nodeId === node.id && row.status === 'APPROVED')
-    if (!resource) throw http(404, 'Approved lesson not found.')
-    const key = `${request.learningActor.student.id}:${new Date().toISOString().slice(0, 10)}`
-    const count = tutorCalls.get(key) || 0
-    if (count >= 20) throw http(429, 'Daily tutor limit reached.')
-    tutorCalls.set(key, count + 1)
+    const resources = db.resources.filter(row => row.nodeId === node.id && row.status === 'APPROVED')
+    if (!resources.length) throw http(404, 'Approved lesson not found.')
+    const excerpt = resources.map(row => row.body).join('\n\n').slice(0, 12000)
     const active = await getActiveGemini()
     if (!active.service.configured) throw http(503, 'Tutor is unavailable until Gemini is configured.')
-    const answer = await active.service.answerLearningQuestion({ question, excerpt: resource.body })
+    await updateLearning(data => {
+      const studentId = request.learningActor.student.id, timestamp = now(), today = localDate(getPreferences(data, studentId).timezone)
+      const calls = data.audit.filter(row => row.actorId === studentId && row.action === 'TUTOR_REQUEST')
+      if (calls.filter(row => row.targetId === today).length >= 20 || calls.filter(row => Date.parse(row.at) > Date.now() - 86400000).length >= 20) throw http(429, 'Daily tutor limit reached.')
+      if (calls.filter(row => Date.parse(row.at) > Date.now() - 60000).length >= 5) throw http(429, 'Tutor is busy. Try again in a minute.')
+      data.audit.push({ id: id(), actorId: studentId, action: 'TUTOR_REQUEST', targetId: today, at: timestamp })
+    })
+    const answer = await active.service.answerLearningQuestion({ question, excerpt })
     const evidence = clean(answer.evidence)
-    const supported = evidence.length >= 8 && resource.body.includes(evidence)
-    response.json({ answer: supported ? clean(answer.answer).slice(0, 2000) : 'The approved material does not provide enough evidence to answer this.', sources: supported ? resource.sourceRefs : [] })
+    const source = evidence.length >= 8 && excerpt.includes(evidence) ? resources.find(row => row.body.includes(evidence)) : null
+    response.json({ answer: source ? clean(answer.answer).slice(0, 2000) : 'The approved material does not provide enough evidence to answer this.', sources: source ? source.sourceRefs : [] })
   })
 
   const recoverJobs = async () => {
