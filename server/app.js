@@ -1,7 +1,7 @@
 import cors from 'cors'
 import express from 'express'
 import Busboy from 'busboy'
-import { createHash, randomInt } from 'node:crypto'
+import { createHash, randomInt, randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
@@ -331,7 +331,9 @@ export async function createApiApp(env = process.env) {
   const allowedOrigins = String(env.CLIENT_ORIGIN || '').split(',').map(origin => origin.trim()).filter(Boolean)
   const corsOrigin = allowedOrigins.length ? allowedOrigins : env.NODE_ENV === 'production' ? false : true
   app.use(cors({ origin: corsOrigin }))
-  app.use((_, response, next) => {
+  app.use((request, response, next) => {
+    request.requestId = randomUUID()
+    response.setHeader('X-Request-Id', request.requestId)
     response.setHeader('X-Content-Type-Options', 'nosniff')
     response.setHeader('X-Frame-Options', 'SAMEORIGIN')
     response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
@@ -1072,9 +1074,10 @@ export async function createApiApp(env = process.env) {
     response.json(updated)
   })
 
-  app.use((error, _, response, __) => {
-    console.error(error)
-    response.status(500).json({ message: error.message || 'Unexpected server error.' })
+  app.use((error, request, response, __) => {
+    const status = error.status === 400 || error.status === 413 ? error.status : 500
+    if (status >= 500) console.error(`Request ${request.requestId || 'unknown'} failed:`, error)
+    response.status(status).json({ message: status === 413 ? 'Request body is too large.' : status === 400 ? 'Invalid request body.' : 'Unexpected server error.', requestId: request.requestId })
   })
 
   return app

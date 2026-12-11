@@ -43,6 +43,10 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     return { status: response.status, data }
   }
   try {
+    const malformed = await fetch(`${origin}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })
+    assert.equal(malformed.status, 400)
+    assert.match(malformed.headers.get('x-request-id'), /^[0-9a-f-]{36}$/)
+    assert.equal((await malformed.json()).message, 'Invalid request body.')
     const login = await call('/api/auth/login', 'POST', { email: admin.email, password: 'strong-password-123' })
     assert.equal(login.status, 200)
     const staff = login.data.token

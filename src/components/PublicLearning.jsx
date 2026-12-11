@@ -78,6 +78,10 @@ function NotFoundPage() {
   return <section className="pl-inner-page"><div className="pl-container pl-not-found"><p className="pl-overline">PAGE UNAVAILABLE</p><h1>This learning page could not be found.</h1><p>The book or topic may have been unpublished or moved to a newer version.</p><a className="pl-button" href="/learning/library">Browse the library <Icon name="arrowRight" size={18} /></a></div></section>
 }
 
+function LoadErrorPage({ message }) {
+  return <section className="pl-inner-page"><div className="pl-container pl-not-found" role="alert"><p className="pl-overline">COULD NOT LOAD LEARNING</p><h1>Learning content is temporarily unavailable.</h1><p>{message}</p><button className="pl-button" type="button" onClick={() => window.location.reload()}>Try again <Icon name="arrowRight" size={18} /></button></div></section>
+}
+
 export function PublicLearning() {
   const [books, setBooks] = useState([]), [structure, setStructure] = useState(null), [lesson, setLesson] = useState(null)
   const [loading, setLoading] = useState(true), [error, setError] = useState('')
@@ -107,6 +111,6 @@ export function PublicLearning() {
   useEffect(() => {
     document.title = route.page === 'topic' && lesson ? `${lesson.node.title} — RLKG Learning` : route.page === 'book' && structure ? `${structure.book.title} — RLKG Learning` : route.page === 'library' ? 'Learning Library — RLKG' : route.page === 'about' ? 'How RLKG Learning Works' : 'RLKG Learning — Rashid Latif Khan Group'
   }, [structure, lesson])
-  const content = error ? <NotFoundPage /> : loading && !['about', 'not-found'].includes(route.page) ? <div className="pl-container pl-loading" role="status">Loading learning content…</div> : route.page === 'home' ? <HomePage books={books} /> : route.page === 'library' ? <LibraryPage books={books} initialQuery={search} /> : route.page === 'book' && structure ? <BookPage structure={structure} /> : route.page === 'topic' && structure && lesson ? <TopicPage structure={structure} lesson={lesson} /> : route.page === 'about' ? <AboutPage /> : <NotFoundPage />
+  const content = error ? <LoadErrorPage message={error} /> : loading && !['about', 'not-found'].includes(route.page) ? <div className="pl-container pl-loading" role="status">Loading learning content…</div> : route.page === 'home' ? <HomePage books={books} /> : route.page === 'library' ? <LibraryPage books={books} initialQuery={search} /> : route.page === 'book' && structure ? <BookPage structure={structure} /> : route.page === 'topic' && structure && lesson ? <TopicPage structure={structure} lesson={lesson} /> : route.page === 'about' ? <AboutPage /> : <NotFoundPage />
   return <SiteShell search={search}>{content}</SiteShell>
 }
