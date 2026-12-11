@@ -2,6 +2,8 @@
 
 Learning Management implementation and rollout status: [engineering handoff](docs/learning-handoff.md).
 
+To add original sample learning content to an existing **local** SQLite database, run `npm run seed:learning-demo`. The script is repeatable: it adds three published sample books with lessons, practice questions, and flashcards once, and does not replace existing records. Sample source files and the database remain under ignored `server/data`. The seed refuses to run with `NODE_ENV=production`.
+
 **Create. Learn. Test. Improve.**
 
 RLKG Exams (originally Quizora) is a web-based quiz management platform built with React and Node.js. It helps educators create, manage, and conduct timed quizzes from study materials such as PDF, DOCX, PPT, TXT, and Markdown documents.
