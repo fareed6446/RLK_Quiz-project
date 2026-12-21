@@ -73,7 +73,7 @@ const learningStructure = (db, version, nodes) => {
     const childWeeks = nodes.filter(child => child.parentId === node.id).map(descendantsWeek).filter(Boolean)
     return childWeeks.length ? Math.min(...childWeeks) : null
   }
-  return { weeks: curriculum.weeks.map(week => ({ number: week.number, title: week.kind === 'FINAL' ? 'Final assessment and review' : week.kind === 'REVISION' ? 'Cumulative revision' : `Month ${week.monthIndex}, Week ${week.number}`, description: `${week.usedMinutes} of ${week.budgetMinutes} minutes planned`, kind: week.kind, monthIndex: week.monthIndex, assignments: week.assignments })), nodes: nodes.map(node => ({ ...node, weekNumber: descendantsWeek(node) })) }
+  return { weeks: curriculum.weeks.map(week => ({ number: week.number, title: week.kind === 'FINAL' ? 'Final review' : week.kind === 'REVISION' ? 'Cumulative revision' : `Month ${week.monthIndex}, Week ${week.number}`, description: `${week.usedMinutes} of ${week.budgetMinutes} minutes planned${week.kind === 'FINAL' ? ' (assessment time reserved)' : ''}`, kind: week.kind, monthIndex: week.monthIndex, assignments: week.assignments })), nodes: nodes.map(node => ({ ...node, weekNumber: descendantsWeek(node) })) }
 }
 const weekNumberFor = (version, value) => {
   if (value === null || value === '') return null
