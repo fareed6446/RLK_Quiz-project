@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { suggestPdfChapters } from '../server/learning-outline.js'
-import { chapterGenerationChunks, chapterTestPlans } from '../server/learning-batch.js'
+import { chapterGenerationChunks, chapterTestPlans, pdfBookReadiness } from '../server/learning-batch.js'
 
 test('PDF chapter openers produce source page ranges for review', () => {
   const source = { id: 'source', mediaType: 'application/pdf', pages: [
@@ -37,4 +37,25 @@ test('chapter tests only count approved questions within the chapter', () => {
     { versionId: 'v', nodeId: 't', status: 'DRAFT', type: 'MCQ' },
   ] }
   assert.equal(chapterTestPlans(db, book, version)[0].approvedQuestions, 2)
+})
+
+test('PDF publication requires reviewed generated material for each chapter chunk', () => {
+  const version = { id: 'v' }
+  const db = {
+    sources: [{ id: 's', versionId: 'v', mediaType: 'application/pdf', status: 'SUCCEEDED', pages: [{ text: 'A'.repeat(100) }] }],
+    nodes: [{ id: 'c', versionId: 'v', type: 'CHAPTER', title: 'Cells', status: 'DRAFT', sourceRefs: [{ sourceId: 's', pageStart: 1, pageEnd: 1 }] }],
+    jobs: [{ id: 'j', versionId: 'v', nodeId: 'c', sourceId: 's', batchId: 'b', stage: 'GENERATE', pageStart: 1, pageEnd: 1, status: 'NEEDS_REVIEW' }],
+    resources: [{ nodeId: 'c', aiJobId: 'j', status: 'APPROVED', claimEvidence: [{ kind: 'KEY_CONCEPT' }, { kind: 'EXAMPLE' }] }],
+    flashcards: [{ nodeId: 'c', aiJobId: 'j', status: 'APPROVED' }],
+    questions: Array.from({ length: 3 }, () => ({ nodeId: 'c', aiJobId: 'j', status: 'APPROVED', type: 'MCQ' })),
+  }
+  assert.equal(pdfBookReadiness(db, version).ready, true)
+  db.questions[0].status = 'DRAFT'
+  assert.match(pdfBookReadiness(db, version).blockers.join(' '), /three generated questions/)
+  db.questions[0].status = 'APPROVED'
+  db.resources[0].claimEvidence.pop()
+  assert.match(pdfBookReadiness(db, version).blockers.join(' '), /source-backed example/)
+  db.resources[0].claimEvidence.push({ kind: 'EXAMPLE' })
+  db.jobs[0].status = 'FAILED'
+  assert.match(pdfBookReadiness(db, version).blockers.join(' '), /finish AI generation/)
 })

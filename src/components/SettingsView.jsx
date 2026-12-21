@@ -179,7 +179,7 @@ export function SettingsView({ adminUser, onLogout, onPasswordChanged }) {
             {aiStatus && (
               <span className={`status-pill ${aiStatus.configured ? 'is-live' : 'is-ended'}`}>
                 <span className="status-dot" />
-                {aiStatus.configured ? 'Connected' : 'Not configured'}
+                {aiStatus.configured ? 'Key configured' : 'Not configured'}
               </span>
             )}
           </div>

@@ -526,7 +526,13 @@ export async function createApiApp(env = process.env) {
       }
       response.json({ ok: true, model: modelToTest, message: `Connected to ${modelToTest} successfully.` })
     } catch (error) {
-      response.status(200).json({ ok: false, message: error.message || 'Could not reach Gemini API.' })
+      const code = error.cause?.code || error.code
+      const message = ['EACCES', 'EPERM'].includes(code)
+        ? 'The server cannot open an outbound HTTPS connection to Gemini. Allow access to generativelanguage.googleapis.com:443, then test again.'
+        : error.name === 'TimeoutError' || code === 'ETIMEDOUT'
+          ? 'The Gemini connection timed out. Check the server network connection, then test again.'
+          : error.message || 'Could not reach Gemini API.'
+      response.status(200).json({ ok: false, message })
     }
   })
 

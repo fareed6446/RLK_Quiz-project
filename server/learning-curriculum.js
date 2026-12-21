@@ -91,7 +91,7 @@ export function planCurriculum(nodes, input = {}) {
   const capacity = learningWeeks.reduce((sum, week) => sum + week.budgetMinutes - week.reservedMinutes, 0)
   const totalMinutes = ordered.reduce((sum, node) => sum + node.estimatedMinutes, 0)
   const assigned = new Map()
-  let cursor = 0, remaining = totalMinutes
+  let cursor = 0
   const unscheduled = []
   for (const node of ordered) {
     const prerequisites = (node.prerequisiteKeys || []).map(key => byKey.get(key)).filter(Boolean)
@@ -106,19 +106,23 @@ export function planCurriculum(nodes, input = {}) {
       if (week.number < earliest) continue
       const room = week.budgetMinutes - week.usedMinutes
       if (node.estimatedMinutes > room) continue
-      const target = Math.ceil(remaining / Math.max(1, learningWeeks.length - i))
+      const target = Math.ceil(totalMinutes / learningWeeks.length)
       if (i < learningWeeks.length - 1 && week.assignments.length && week.assignments.reduce((sum, row) => sum + row.minutes, 0) >= target) continue
       week.assignments.push({ nodeId: node.id, kind: 'LEARN', minutes: node.estimatedMinutes })
       week.usedMinutes += node.estimatedMinutes
       assigned.set(node.id, week.number)
       cursor = i
-      remaining -= node.estimatedMinutes
       placed = true
       break
     }
     if (!placed) unscheduled.push({ nodeId: node.id, title: node.title, minutes: node.estimatedMinutes, reason: 'No learning week has enough remaining capacity in prerequisite order.' })
   }
-  const reviewable = [...ordered].filter(node => assigned.has(node.id))
+  const visibleById = new Map(visible.map(node => [node.id, node]))
+  const reviewable = [...ordered].filter(node => assigned.has(node.id)).map(node => {
+    let root = node
+    while (root.parentId && visibleById.has(root.parentId)) root = visibleById.get(root.parentId)
+    return root
+  }).filter((node, index, roots) => roots.findIndex(item => item.id === node.id) === index)
   for (const week of weeks.filter(row => row.kind !== 'LEARN')) {
     for (const node of reviewable) {
       if (week.usedMinutes + config.reviewMinutesPerUnit > week.budgetMinutes) break

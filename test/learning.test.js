@@ -136,6 +136,13 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
     const extractionRetry = await s(`/jobs/${brokenUpload.data.jobId}/retry`, 'POST', {})
     assert.equal(extractionRetry.status, 202)
     assert.notEqual(extractionRetry.data.jobId, brokenUpload.data.jobId)
+    for (let n = 0; n < 30; n++) {
+      brokenJob = (await s(`/jobs/${extractionRetry.data.jobId}`)).data
+      if (brokenJob.status === 'FAILED') break
+      await new Promise(resolve => setTimeout(resolve, 30))
+    }
+    assert.equal(brokenJob.status, 'FAILED')
+    assert.equal((await s(`/sources/${brokenUpload.data.sourceId}`, 'DELETE')).status, 204)
     const weekOne = await s(`/books/${book.id}/weeks`, 'POST', { revision: 0, number: 1, title: 'Cell biology', description: 'Learn the foundations of cells.' })
     assert.equal(weekOne.status, 201)
     assert.equal((await s(`/books/${book.id}/weeks`, 'POST', { revision: 0, number: 2, title: 'Stale' })).status, 409)

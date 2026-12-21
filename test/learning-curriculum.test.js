@@ -34,3 +34,20 @@ test('planner reports capacity problems and rejects invalid hierarchy or prerequ
   assert.throws(() => planCurriculum(chapters(2).map((row, index) => ({ ...row, prerequisiteKeys: [`chapter-${2 - index}`] }))), /cycle/)
   assert.throws(() => planCurriculum(chapters(2), { revisionWeeks: [12] }), /distinct/)
 })
+
+test('revision and final weeks revisit every chapter when a book has nested units', () => {
+  const nodes = chapters(22).flatMap(chapter => [
+    { ...chapter, prerequisiteKeys: [] },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      id: `${chapter.id}-unit-${index + 1}`, nodeKey: `${chapter.nodeKey}-unit-${index + 1}`,
+      parentId: chapter.id, title: `${chapter.title} unit ${index + 1}`, sortOrder: index + 1,
+      estimatedMinutes: 15, sourceRefs: chapter.sourceRefs, prerequisiteKeys: [], status: 'DRAFT',
+    })),
+  ])
+  const plan = planCurriculum(nodes, { weeklyMinutes: 420 })
+  assert.equal(plan.unscheduled.length, 0)
+  for (const week of plan.weeks.slice(10)) {
+    const reviewed = week.assignments.filter(row => row.kind === 'REVIEW').map(row => row.nodeId)
+    assert.deepEqual(reviewed, chapters(22).map(chapter => chapter.id))
+  }
+})
