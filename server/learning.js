@@ -7,7 +7,7 @@ import { readLearning, updateLearning, listStudents, listAdmins, getOrCreateAuth
 import { hashPassword, verifyPassword, extractBearerToken } from './auth.js'
 import { studentInScope, isMainAdmin } from './scope.js'
 import { extractLearningDocument } from './learning-extractor.js'
-import { suggestOutline } from './learning-outline.js'
+import { suggestOutline, suggestBookSections } from './learning-outline.js'
 import { planCurriculum, validateCurriculumPlan } from './learning-curriculum.js'
 
 const id = () => randomUUID()
@@ -186,7 +186,14 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     if (!published(db, book)) throw http(404, 'Published book not found.')
     const nodes = publicNodes(db, book).sort((a, b) => a.sortOrder - b.sortOrder)
     const structure = learningStructure(db, byId(db, 'versions', book.activeVersionId), nodes)
-    response.json({ book: { id: book.id, title: book.title, author: book.author || '' }, weeks: structure.weeks, nodes: structure.nodes.map(node => ({ id: node.id, parentId: node.parentId, weekNumber: node.weekNumber ?? null, title: node.title, type: node.type, sortOrder: node.sortOrder, objectives: node.objectives || [], estimatedMinutes: node.estimatedMinutes })) })
+    const subject = byId(db, 'subjects', book.subjectId), cohort = byId(db, 'cohorts', subject?.cohortId), program = byId(db, 'programs', cohort?.programId)
+    const nodeIds = new Set(nodes.map(node => node.id))
+    response.json({ book: { id: book.id, title: book.title, author: book.author || '' }, academic: { program: program?.name, cohort: cohort?.name, subject: subject?.name }, weeks: structure.weeks,
+      nodes: structure.nodes.map(node => ({ id: node.id, parentId: node.parentId, weekNumber: node.weekNumber ?? null, title: node.title, type: node.type, sortOrder: node.sortOrder, objectives: node.objectives || [], estimatedMinutes: node.estimatedMinutes })),
+      resources: db.resources.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status, claimEvidence: (row.claimEvidence || []).map(item => ({ kind: item.kind })) })),
+      questions: db.questions.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status })),
+      cards: db.flashcards.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status })),
+      blueprints: db.blueprints.filter(row => row.bookId === book.id && row.active && (!row.nodeId || nodeIds.has(row.nodeId))).map(row => ({ nodeId: row.nodeId, active: true })) })
   })
   router.get('/public/nodes/:nodeId/content', async (request, response) => {
     const db = await readLearning(), node = byId(db, 'nodes', request.params.nodeId), version = byId(db, 'versions', node?.versionId), book = byId(db, 'books', version?.bookId)
@@ -1042,7 +1049,8 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     checkBook(db, request, book)
     const version = byId(db, 'versions', book.draftVersionId), source = byId(db, 'sources', request.params.sourceId)
     if (!version || source?.versionId !== version.id || source.status !== 'SUCCEEDED') throw http(404, 'Readable draft source not found.')
-    response.json({ sourceId: source.id, versionRevision: version.revision, suggestions: suggestOutline(source) })
+    const chapters = db.nodes.filter(node => node.versionId === version.id && node.type === 'CHAPTER' && node.sourceRefs?.some(ref => ref.sourceId === source.id) && /^chapter-\d+$/.test(node.nodeKey))
+    response.json({ sourceId: source.id, versionRevision: version.revision, suggestions: chapters.length ? suggestBookSections(source, chapters) : suggestOutline(source) })
   })
   router.post('/books/:bookId/sources/:sourceId/outline', staff, async (request, response) => {
     const added = await updateLearning(db => {
@@ -1052,8 +1060,9 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (!version || source?.versionId !== version.id || source.status !== 'SUCCEEDED') throw http(404, 'Readable draft source not found.')
       if (Number(request.body?.revision) !== version.revision) throw http(409, 'Draft structure changed. Reload suggestions before applying.')
       const selection = request.body?.selection
-      if (!Array.isArray(selection) || !selection.length || selection.length > 100 || new Set(selection).size !== selection.length) throw http(400, 'Choose up to 100 unique outline headings.')
-      const suggestions = suggestOutline(source), byKey = new Map(suggestions.map(item => [item.key, item]))
+      if (!Array.isArray(selection) || !selection.length || selection.length > 500 || new Set(selection).size !== selection.length) throw http(400, 'Choose up to 500 unique outline headings.')
+      const chapters = db.nodes.filter(node => node.versionId === version.id && node.type === 'CHAPTER' && node.sourceRefs?.some(ref => ref.sourceId === source.id) && /^chapter-\d+$/.test(node.nodeKey))
+      const suggestions = chapters.length ? suggestBookSections(source, chapters) : suggestOutline(source), byKey = new Map(suggestions.map(item => [item.key, item]))
       if (selection.some(key => typeof key !== 'string' || !byKey.has(key))) throw http(400, 'Outline selection is invalid.')
       const selected = new Set(selection), existing = new Map(db.nodes.filter(node => node.versionId === version.id).map(node => [node.nodeKey, node]))
       const created = []

@@ -1,0 +1,38 @@
+import { publicTopicUrl } from '../lib/publicLearningRoutes'
+import '../learning-hierarchy.css'
+
+const labels = { CHAPTER: 'Chapter', TOPIC: 'Topic', SUBTOPIC: 'Subtopic', CONCEPT: 'Concept', SECTION: 'Section' }
+
+export function LearningHierarchy({ book, academic = {}, nodes = [], resources = [], questions = [], cards = [], blueprints = [], onSelect, publicView = false }) {
+  const children = new Map()
+  for (const node of nodes) children.set(node.parentId || null, [...(children.get(node.parentId || null) || []), node])
+  for (const rows of children.values()) rows.sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
+  const asset = (node, kind, count) => <li key={`${node.id}-${kind}`} className="lh-asset"><span>{kind}</span><small>{count ? `${count} available` : 'Not available yet'}</small></li>
+  const render = (node, ancestors = new Set()) => {
+    if (ancestors.has(node.id)) return null
+    const next = new Set(ancestors); next.add(node.id)
+    const rows = children.get(node.id) || []
+    const nodeResources = resources.filter(row => row.nodeId === node.id && (!publicView || row.status === 'APPROVED'))
+    const nodeQuestions = questions.filter(row => row.nodeId === node.id && (!publicView || row.status === 'APPROVED'))
+    const nodeCards = cards.filter(row => row.nodeId === node.id && (!publicView || row.status === 'APPROVED'))
+    const nodeAssessments = blueprints.filter(row => row.nodeId === node.id && row.active)
+    const concepts = nodeResources.flatMap(row => row.claimEvidence || []).filter(row => row.kind === 'KEY_CONCEPT').length
+    const examples = nodeResources.flatMap(row => row.claimEvidence || []).filter(row => row.kind === 'EXAMPLE').length
+    const link = publicView ? <a href={publicTopicUrl(book.id, node.id)}>{node.title}</a> : <button type="button" onClick={() => onSelect?.(node.id)}>{node.title}</button>
+    return <li key={node.id} className={`lh-node lh-${node.type.toLowerCase()}`}><details open={node.type === 'CHAPTER'}><summary><span className="lh-kind">{labels[node.type] || node.type}</span>{link}<small>{node.weekNumber ? `Week ${node.weekNumber}` : ''}</small></summary><ul>
+      {rows.map(child => render(child, next))}
+      {nodeResources.length > 0 && rows.length > 0 && asset(node, 'Reading material', nodeResources.length)}
+      {node.type === 'SUBTOPIC' || node.type === 'CONCEPT' || !rows.length ? <>
+        {asset(node, 'Concepts', concepts)}
+        {asset(node, 'Reading material', nodeResources.length)}
+        {asset(node, 'Examples', examples)}
+        {asset(node, 'Flashcards', nodeCards.length)}
+        {asset(node, 'Practice quiz', nodeQuestions.length)}
+      </> : null}
+      {['TOPIC', 'CHAPTER'].includes(node.type) && asset(node, node.type === 'TOPIC' ? 'Topic test' : 'Chapter test', nodeAssessments.length)}
+    </ul></details></li>
+  }
+  return <section className="lh-tree" aria-label="Learning hierarchy"><h2>Learning hierarchy</h2><p>Open a chapter to explore its topics and materials. Availability reflects reviewed learning content.</p><ol className="lh-roots">
+    <li><strong>Academic program</strong> <span>{academic.program || 'Unassigned'}</span><ol><li><strong>Class / semester</strong> <span>{academic.cohort || 'Unassigned'}</span><ol><li><strong>Subject</strong> <span>{academic.subject || 'Unassigned'}</span><ol><li><strong>Book</strong> <span>{book.title}</span><ol>{(children.get(null) || []).map(node => render(node))}<li className="lh-asset"><span>Book assessment</span><small>{blueprints.filter(row => !row.nodeId && row.active).length ? 'Available in personal study' : 'Not available yet'}</small></li></ol></li><li className="lh-asset"><span>Subject assessment</span><small>Not available yet</small></li></ol></li></ol></li></ol></li>
+  </ol></section>
+}

@@ -4,6 +4,7 @@ import { groupLearningNodes } from '../lib/learningWeeks'
 import { parsePublicLearningPath, publicBookUrl, publicTopicUrl } from '../lib/publicLearningRoutes'
 import { Icon } from './Icons'
 import { InstitutionsFooter } from './Brand'
+import { LearningHierarchy } from './LearningHierarchy'
 import '../public-learning-pages.css'
 
 const route = parsePublicLearningPath(window.location.pathname)
@@ -60,7 +61,7 @@ function Breadcrumb({ items }) {
 function BookPage({ structure }) {
   const { book, weeks, nodes } = structure
   const byId = new Map(nodes.map(node => [node.id, node]))
-  return <section className="pl-inner-page"><div className="pl-container"><Breadcrumb items={[{ title: 'Library', href: '/learning/library' }, { title: book.title }]} /><div className="pl-book-landing"><div><p className="pl-overline">PUBLISHED BOOK</p><h1>{book.title}</h1>{book.author && <p>By {book.author}</p>}<p className="pl-page-lead">{weeks.length} {weeks.length === 1 ? 'week' : 'weeks'} · {nodes.length} {nodes.length === 1 ? 'topic' : 'topics'}. Start with a week below, or open any topic.</p></div><div className="pl-book-landing-mark" aria-hidden="true">RLKG<br />LEARNING</div></div><div className="pl-week-list">{groupLearningNodes(weeks, nodes).map(group => {
+  return <section className="pl-inner-page"><div className="pl-container"><Breadcrumb items={[{ title: 'Library', href: '/learning/library' }, { title: book.title }]} /><div className="pl-book-landing"><div><p className="pl-overline">PUBLISHED BOOK</p><h1>{book.title}</h1>{book.author && <p>By {book.author}</p>}<p className="pl-page-lead">{weeks.length} {weeks.length === 1 ? 'week' : 'weeks'} · {nodes.length} {nodes.length === 1 ? 'learning unit' : 'learning units'}. Explore the hierarchy or follow the weekly plan.</p></div><div className="pl-book-landing-mark" aria-hidden="true">RLKG<br />LEARNING</div></div><LearningHierarchy book={book} academic={structure.academic} nodes={nodes} resources={structure.resources} questions={structure.questions} cards={structure.cards} blueprints={structure.blueprints} publicView /><div className="pl-week-list">{groupLearningNodes(weeks, nodes).map(group => {
     const review = (group.assignments || []).filter(item => item.kind === 'REVIEW').map(item => byId.get(item.nodeId)).filter(Boolean)
     return <section className="pl-week-card" key={group.number ?? 'unassigned'}><div><p className="pl-overline">{group.number ? `WEEK ${group.number}` : 'BOOK CONTENTS'}</p><h2>{group.title}</h2>{group.description && <p>{group.description}</p>}</div>{review.length > 0 && <p>Review earlier chapters:</p>}<ul>{[...group.nodes, ...review].map((node, index) => <li key={`${node.id}-${index}`}><a href={publicTopicUrl(book.id, node.id)}>{node.parentId && <span aria-hidden="true">↳ </span>}{node.title}<Icon name="arrowRight" size={16} /></a></li>)}</ul></section>
   })}</div></div></section>

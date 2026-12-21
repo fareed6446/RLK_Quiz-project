@@ -1,0 +1,16 @@
+.lh-tree { margin: 2rem 0; padding: 1.5rem; border: 1px solid #d8dedb; border-radius: 16px; background: #fff; color: #19332b; }
+.lh-tree h2 { margin: 0 0 .4rem; }
+.lh-tree p { margin: 0 0 1.4rem; color: #60736b; }
+.lh-tree ol, .lh-tree ul { list-style: none; padding: 0; margin: 0; }
+.lh-tree ol ol, .lh-tree ul { margin: .55rem 0 .4rem 1rem; padding-left: 1rem; border-left: 1px solid #cfdcd5; }
+.lh-tree li { margin: .45rem 0; }
+.lh-tree li > strong, .lh-kind { display: inline-block; min-width: 7.2rem; color: #33624b; font-size: .82rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.lh-tree li > span { font-weight: 600; }
+.lh-tree details > summary { cursor: pointer; padding: .35rem 0; }
+.lh-tree details > summary a, .lh-tree details > summary button { color: inherit; font: inherit; font-weight: 650; text-decoration: none; }
+.lh-tree details > summary a:hover, .lh-tree details > summary button:hover { text-decoration: underline; }
+.lh-tree details > summary button { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+.lh-tree summary small { margin-left: .6rem; color: #687b70; }
+.lh-asset { display: flex; flex-wrap: wrap; gap: .35rem 1rem; justify-content: space-between; max-width: 28rem; font-size: .93rem; }
+.lh-asset small { color: #687b70; }
+@media (max-width: 600px) { .lh-tree { padding: 1rem; } .lh-tree ol ol, .lh-tree ul { margin-left: .4rem; padding-left: .65rem; } .lh-tree li > strong, .lh-kind { min-width: 0; margin-right: .5rem; } }

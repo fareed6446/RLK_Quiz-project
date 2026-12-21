@@ -24,3 +24,35 @@ export function suggestOutline(source) {
   }
   return [...seen.values()].map(({ parentPath, ...item }) => ({ ...item, parentKey: seen.get(parentPath)?.key || null }))
 }
+
+// Textbook sections use chapter-section[-subsection] labels (for example 1-1a).
+// Restrict matches to a known chapter and its physical page range so prose,
+// tables, and running headers cannot invent curriculum nodes.
+export function suggestBookSections(source, chapters) {
+  const suggestions = new Map()
+  for (const chapter of chapters) {
+    const chapterNumber = Number(/^chapter-(\d+)$/.exec(chapter.nodeKey)?.[1])
+    const ref = chapter.sourceRefs?.find(item => item.sourceId === source.id)
+    if (!chapterNumber || !ref) continue
+    for (let pageNumber = ref.pageStart; pageNumber <= ref.pageEnd; pageNumber++) {
+      const page = source.pages?.[pageNumber - 1]
+      if (!page?.text) continue
+      for (const raw of page.text.split(/\r?\n/)) {
+        const line = raw.trim().replace(/\s+/g, ' ')
+        const match = /^(\d{1,2})-(\d{1,2})([a-z])?\s+(.{5,110})$/i.exec(line)
+        if (!match || Number(match[1]) !== chapterNumber) continue
+        const title = match[4].trim()
+        if (/^(?:copyright|www\.|https?:)/i.test(title) || !/[a-z]{3}/i.test(title)) continue
+        const section = Number(match[2]), suffix = match[3]?.toLowerCase() || ''
+        const topicKey = `chapter-${chapterNumber}-topic-${section}`
+        const parentKey = suffix ? topicKey : chapter.nodeKey
+        const key = suffix ? `${topicKey}-subtopic-${suffix}` : topicKey
+        if (suggestions.has(key)) continue
+        suggestions.set(key, { key, type: suffix ? 'SUBTOPIC' : 'TOPIC', title: `${chapterNumber}-${section}${suffix} ${title}`, parentKey,
+          sourceRefs: [{ sourceId: source.id, pageStart: pageNumber, pageEnd: pageNumber }] })
+      }
+    }
+  }
+  return [...suggestions.values()].filter(item => item.type === 'TOPIC' || suggestions.has(item.parentKey))
+    .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }))
+}

@@ -21,3 +21,7 @@ The 20 December 2026 specification is the requirements source. This page records
 - [ ] **Phase 6, hardening:** durable stage checkpoints and outbox, cancel/retry/SSE, permission matrix, adversarial fixtures, load and staging restoration rehearsal.
 
 The published 12-week curriculum reserves assessment minutes but has no approved weekly/monthly/final assessment blueprints. These are not represented as completed assessments. Chapter-level source links are available to authorized enrolled learners; topic and subtopic extraction is still open. Existing exam question pools and endpoints are unchanged. Production deployment requires separate user authorization.
+# Learning hierarchy status
+
+The Microeconomics book now has a new draft version with source-linked chapter → topic → subtopic headings extracted from numbered PDF sections. The published 12-week version remains chapter-level until faculty review and approve the new lessons and a revised 12-week plan. The public and faculty book views show the academic program → class/semester → subject → book tree, with actual learning material and assessment availability. Concepts, examples, flashcards, practice quizzes, topic/chapter/book/subject assessments are shown as unavailable when no approved record exists. The examination module and its routes remain separate.
+
