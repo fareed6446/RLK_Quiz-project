@@ -1,7 +1,9 @@
-.chapter-text { margin: 2rem 0; border-top: 1px solid #d8e0db; }
-.chapter-text-heading { padding: 1.4rem 0 .5rem; }
-.chapter-text-heading h2 { margin: 0 0 .35rem; font-size: 1.35rem; }
-.chapter-text-heading p { margin: 0; color: #60736b; font-size: .9rem; }
-.chapter-text-page { padding: 1.3rem 0; border-bottom: 1px solid #e3e9e5; }
-.chapter-text-page h3 { margin: 0 0 .8rem; color: #536b5d; font-size: .8rem; text-transform: uppercase; letter-spacing: .07em; }
-.chapter-text-page p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.75; }
+.chapter-text { margin: 1.5rem auto 2rem; border-top: 1px solid #d8e0db; color: #26312d; }
+.chapter-text-heading { padding: 1.5rem 0 .6rem; }
+.chapter-text-heading h2 { margin: 0 0 .3rem; font: 600 1.55rem/1.3 Georgia, 'Times New Roman', serif; }
+.chapter-text-heading p { margin: 0; color: #60736b; font-size: .88rem; }
+.chapter-text-page { position: relative; max-width: 68ch; padding: 1.8rem 0; border-bottom: 1px solid #e3e9e5; font: 1.05rem/1.85 Georgia, 'Times New Roman', serif; }
+.chapter-page-label { margin-bottom: 1.2rem; color: #758078; font: 700 .72rem/1.3 Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase; }
+.chapter-text-page h3 { margin: 1.7rem 0 .75rem; color: #244635; font: 600 1.3rem/1.4 Georgia, 'Times New Roman', serif; }
+.chapter-text-page p { margin: 0 0 1.05rem; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .chapter-text-page { font-size: 1rem; line-height: 1.7; } }
