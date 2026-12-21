@@ -12,9 +12,11 @@ import { SettingsView } from './components/SettingsView'
 import { QuizzesView, confirmQuizDelete } from './components/QuizzesView'
 import { AdminsView } from './components/AdminsView'
 import { StudentDirectory } from './components/StudentDirectory'
-import { StaffLearning, StudentLearning } from './components/LearningViews'
+import { StaffLearning } from './components/StaffLearning'
+import { StudentLearning } from './components/StudentLearning'
 import { PublicLearning } from './components/PublicLearning'
 import { parsePublicLearningPath } from './lib/publicLearningRoutes'
+import { parseStaffLearningPath, parseStudentLearningPath, staffLearningUrl } from './lib/learningPortalRoutes'
 import { InstitutionsFooter, RlkBrand } from './components/Brand'
 
 // Workspace pages work without a quiz; quiz pages act on the quiz that is currently open.
@@ -35,7 +37,7 @@ const QUIZ_ITEMS = [
 const QUIZ_VIEWS = new Set(QUIZ_ITEMS.map(item => item.id))
 const MOBILE_ITEMS = ['quizzes', 'create', 'live', 'results', 'students', 'settings']
 const onLearningPath = () => Boolean(parsePublicLearningPath(window.location.pathname))
-const onStudyPath = () => /^\/study\/?$/.test(window.location.pathname)
+const onStudyPath = () => Boolean(parseStudentLearningPath(window.location.pathname))
 
 function getInitials(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -280,7 +282,7 @@ export default function App() {
   const [quizError, setQuizError] = useState('')
   const [attempts, setAttempts] = useState([])
   const [quizzesRefresh, setQuizzesRefresh] = useState(0)
-  const [view, setViewState] = useState('quizzes')
+  const [view, setViewState] = useState(() => parseStaffLearningPath(window.location.pathname) ? 'learning' : 'quizzes')
   const [step, setStep] = useState(1)
   const [student, setStudent] = useState(false)
   const [publicLoading, setPublicLoading] = useState(false)
@@ -302,8 +304,16 @@ export default function App() {
       return
     }
     if (target === 'quizzes') setQuizzesRefresh(n => n + 1)
+    if (target === 'learning' && !parseStaffLearningPath(window.location.pathname)) window.history.pushState({ workspaceView: 'learning' }, '', staffLearningUrl())
+    else if (target !== 'learning' && parseStaffLearningPath(window.location.pathname)) window.history.pushState({ workspaceView: target }, '', '/')
     setViewState(target)
   }
+
+  useEffect(() => {
+    const onBack = event => setViewState(parseStaffLearningPath(window.location.pathname) ? 'learning' : event.state?.workspaceView || 'quizzes')
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [])
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -545,7 +555,7 @@ export default function App() {
         onAuthenticated={user => {
           setAdminUser(user)
           setHasAdmin(true)
-          setViewState('quizzes')
+          setViewState(parseStaffLearningPath(window.location.pathname) ? 'learning' : 'quizzes')
           setQuizzesRefresh(n => n + 1)
         }}
       />
@@ -575,7 +585,7 @@ export default function App() {
       <StudentDirectory adminUser={adminUser} />
     </>
   ) : view === 'learning' ? (
-    <StaffLearning adminUser={adminUser} />
+    learningEnabled ? <StaffLearning adminUser={adminUser} /> : <div className="card card-padded"><h1>Learning is unavailable</h1><p>Please contact your administrator.</p></div>
   ) : view === 'admins' && isMain ? (
     <AdminsView adminUser={adminUser} />
   ) : view === 'settings' || view === 'admins' ? (

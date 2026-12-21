@@ -45,7 +45,11 @@ async function check(enabled) {
     if (exam.status !== 200 || !(await exam.text()).includes('<div id="root">')) throw new Error('Exam join SPA route unavailable')
     const site = await fetch(`${base}/learning`)
     if (site.status !== 200 || !(await site.text()).includes('<div id="root">')) throw new Error('Learning SPA route unavailable')
-    return { learningEnabled: enabled, health: 200, publicLearning: learning.status, examJoin: exam.status, learningPage: site.status }
+    for (const route of ['/study/library', '/study/books/smoke/topics/lesson', '/admin/learning/books', '/admin/learning/books/smoke/edit']) {
+      const page = await fetch(`${base}${route}`)
+      if (page.status !== 200 || !(await page.text()).includes('<div id="root">')) throw new Error(`Learning deep link unavailable: ${route}`)
+    }
+    return { learningEnabled: enabled, health: 200, publicLearning: learning.status, examJoin: exam.status, learningPage: site.status, authenticatedSpaLinks: 4 }
   } finally {
     child.kill()
     if (child.exitCode === null) await once(child, 'exit')

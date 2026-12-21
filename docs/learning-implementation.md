@@ -4,6 +4,14 @@ The 8 December 2026 specification is a requirements source, not an instruction t
 
 Detailed implemented routes, test mapping, deployment steps and remaining release blockers are in [learning-handoff.md](learning-handoff.md).
 
+## Professional portal roadmap
+
+- [x] **Portal phase 1 — navigable workspaces:** dedicated student dashboard, library, book, topic, practice, plan, revision, flashcard, note and progress URLs; dedicated faculty overview, academic structure, book library, book editor, enrollment, assessment, review and reporting URLs. Authenticated links survive refresh and browser history. The dashboard uses existing learner APIs and enrolled books. Existing examination paths remain in the exam workspace.
+- [ ] **Portal phase 2 — student experience:** refine the course and week views, assignment states, progress summaries, mobile layouts and accessibility of all authenticated learning screens.
+- [ ] **Portal phase 3 — faculty workflows:** improve book authoring, weekly planning, enrollment, review queues and reporting into focused task screens with clearer validation and feedback.
+- [ ] **Portal phase 4 — organization experience:** complete account provisioning, institutional scope, role based navigation, support and operational reporting across the RLKG group.
+- [ ] **Portal phase 5 — release readiness:** finish the authenticated keyboard/mobile audit, mixed learner/exam load test, restore rehearsal and staging verification described below. Production deployment still requires user permission.
+
 ## Baseline and integration map
 
 - [x] React/Vite single-page app in `src/App.jsx`; admin shell, navy theme, quiz and student-join components live under `src/components`.
