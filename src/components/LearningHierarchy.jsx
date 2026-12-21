@@ -3,7 +3,7 @@ import '../learning-hierarchy.css'
 
 const labels = { CHAPTER: 'Chapter', TOPIC: 'Topic', SUBTOPIC: 'Subtopic', CONCEPT: 'Concept', SECTION: 'Section' }
 
-export function LearningHierarchy({ book, academic = {}, nodes = [], resources = [], questions = [], cards = [], blueprints = [], onSelect, publicView = false }) {
+export function LearningHierarchy({ book, academic = {}, nodes = [], resources = [], cards = [], blueprints = [], onSelect, publicView = false }) {
   const children = new Map()
   for (const node of nodes) children.set(node.parentId || null, [...(children.get(node.parentId || null) || []), node])
   for (const rows of children.values()) rows.sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
@@ -13,9 +13,10 @@ export function LearningHierarchy({ book, academic = {}, nodes = [], resources =
     const next = new Set(ancestors); next.add(node.id)
     const rows = children.get(node.id) || []
     const nodeResources = resources.filter(row => row.nodeId === node.id && (!publicView || row.status === 'APPROVED'))
-    const nodeQuestions = questions.filter(row => row.nodeId === node.id && (!publicView || row.status === 'APPROVED'))
     const nodeCards = cards.filter(row => row.nodeId === node.id && (!publicView || row.status === 'APPROVED'))
     const nodeAssessments = blueprints.filter(row => row.nodeId === node.id && row.active)
+    const practiceQuizzes = nodeAssessments.filter(row => row.assessmentKind === 'PRACTICE_QUIZ' || !row.assessmentKind && row.purpose === 'PRACTICE')
+    const tests = nodeAssessments.filter(row => row.assessmentKind === 'CHAPTER_TEST' || !row.assessmentKind && row.purpose !== 'PRACTICE')
     const concepts = nodeResources.flatMap(row => row.claimEvidence || []).filter(row => row.kind === 'KEY_CONCEPT').length
     const examples = nodeResources.flatMap(row => row.claimEvidence || []).filter(row => row.kind === 'EXAMPLE').length
     const link = publicView ? <a href={publicTopicUrl(book.id, node.id)}>{node.title}</a> : <button type="button" onClick={() => onSelect?.(node.id)}>{node.title}</button>
@@ -27,9 +28,9 @@ export function LearningHierarchy({ book, academic = {}, nodes = [], resources =
         {asset(node, 'Reading material', nodeResources.length)}
         {asset(node, 'Examples', examples)}
         {asset(node, 'Flashcards', nodeCards.length)}
-        {asset(node, 'Practice quiz', nodeQuestions.length)}
+        {asset(node, 'Practice quiz', practiceQuizzes.length)}
       </> : null}
-      {['TOPIC', 'CHAPTER'].includes(node.type) && asset(node, node.type === 'TOPIC' ? 'Topic test' : 'Chapter test', nodeAssessments.length)}
+      {['TOPIC', 'CHAPTER'].includes(node.type) && asset(node, node.type === 'TOPIC' ? 'Topic test' : 'Chapter test', tests.length)}
     </ul></details></li>
   }
   return <section className="lh-tree" aria-label="Learning hierarchy"><h2>Learning hierarchy</h2><p>Open a chapter to explore its topics and materials. Availability reflects reviewed learning content.</p><ol className="lh-roots">

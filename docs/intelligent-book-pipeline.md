@@ -25,3 +25,7 @@ The published 12-week curriculum reserves assessment minutes but has no approved
 
 The Microeconomics book now has a new draft version with source-linked chapter → topic → subtopic headings extracted from numbered PDF sections. The published 12-week version remains chapter-level until faculty review and approve the new lessons and a revised 12-week plan. The public and faculty book views show the academic program → class/semester → subject → book tree, with actual learning material and assessment availability. Concepts, examples, flashcards, practice quizzes, topic/chapter/book/subject assessments are shown as unavailable when no approved record exists. The examination module and its routes remain separate.
 
+## AI book pack
+
+PDF upload in the faculty book editor requests automatic chapter generation. After extraction, faculty reviews the detected chapter outline. The worker then divides every chapter into bounded source-page chunks and queues Gemini jobs with at most two active calls. Each successful chunk creates source-evidenced draft lesson claims, flashcards, and MCQs. Faculty must review drafts before publication. On publication, approved MCQs can activate a practice quiz for each chapter; three or more approved MCQs also activate a chapter test. The published book is never changed by generation jobs. The workflow requires a configured Gemini API key. Existing drafts can be started with **Generate all chapter drafts**. Missing or unreadable source pages and failed jobs require faculty action.
+

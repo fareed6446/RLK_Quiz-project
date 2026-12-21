@@ -272,9 +272,13 @@ test('learning lifecycle is persistent, scoped, and separate from exams', async 
       questions.push(result.data)
       assert.equal((await s(`/questions/${result.data.id}/review`, 'POST', { decision: 'APPROVE' })).status, 200)
     }
+    await updateLearning(db => { db.versions.find(row => row.id === book.draftVersionId).autoChapterTests = true })
     assert.equal((await s(`/books/${book.id}/publish`, 'POST', {})).status, 409)
     assert.equal((await s(`/resources/${splitLesson.data.second.id}/review`, 'POST', { decision: 'APPROVE' })).status, 200)
     assert.equal((await s(`/books/${book.id}/publish`, 'POST', {})).status, 200)
+    const generatedAssessments = (await s('/blueprints')).data.filter(row => row.origin === 'BOOK_PIPELINE')
+    assert.deepEqual(generatedAssessments.map(row => row.assessmentKind).sort(), ['CHAPTER_TEST', 'PRACTICE_QUIZ'])
+    assert.ok(generatedAssessments.every(row => row.active && row.questionCount <= 5 && row.nodeId === node.id))
     const publicBook = (await call('/api/learning/public/books')).data.items[0]
     assert.equal(publicBook.id, book.id)
     assert.equal(publicBook.subject, subject.name)

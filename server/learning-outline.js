@@ -56,3 +56,32 @@ export function suggestBookSections(source, chapters) {
   return [...suggestions.values()].filter(item => item.type === 'TOPIC' || suggestions.has(item.parentKey))
     .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }))
 }
+
+export function suggestPdfChapters(source) {
+  if (source.mediaType !== 'application/pdf') return []
+  const found = new Map()
+  for (const page of source.pages || []) {
+    const lines = String(page.text || '').split(/\r?\n/).map(line => line.trim().replace(/\s+/g, ' ')).filter(Boolean)
+    const marker = lines.findIndex((line, index) => /^CHAPTER$/i.test(line) && /^\d{1,3}$/.test(lines[index + 1] || ''))
+    if (marker < 0) continue
+    const number = Number(lines[marker + 1])
+    if (found.has(number)) continue
+    const before = []
+    for (let index = marker - 1; index >= Math.max(0, marker - 3); index--) {
+      const line = lines[index]
+      if (!line || line.length > 55 || /^\d+$/.test(line) || /[.!?]$/.test(line)) break
+      before.unshift(line)
+    }
+    if (!/^[A-Z]/.test(before[0] || '')) before.length = 0
+    const after = lines.slice(marker + 2)
+    const titleLines = before.length ? before : after.slice(0, 3).filter(line => line.length > 1 && line.length < 55 && !/^Copyright/i.test(line))
+    const title = titleLines.join(' ').trim()
+    if (title.length < 5 || title.length > 130) continue
+    found.set(number, { number, title, pageStart: page.pageNumber })
+  }
+  const ordered = [...found.values()].sort((a, b) => a.number - b.number)
+  const lastStart = ordered.at(-1)?.pageStart || 0
+  const backmatter = (source.pages || []).find(page => page.pageNumber > lastStart && String(page.text || '').split(/\r?\n/).slice(0, 5).some(line => /^(?:Glossary|Index|References)$/i.test(line.trim())))
+  return ordered.map((row, index) => ({ key: `chapter-${row.number}`, type: 'CHAPTER', title: `Chapter ${row.number}: ${row.title}`, parentKey: null,
+    sourceRefs: [{ sourceId: source.id, pageStart: row.pageStart, pageEnd: index + 1 < ordered.length ? ordered[index + 1].pageStart - 1 : backmatter ? backmatter.pageNumber - 1 : source.pages.length }] }))
+}

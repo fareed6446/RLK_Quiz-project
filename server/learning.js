@@ -7,9 +7,10 @@ import { readLearning, updateLearning, listStudents, listAdmins, getOrCreateAuth
 import { hashPassword, verifyPassword, extractBearerToken } from './auth.js'
 import { studentInScope, isMainAdmin } from './scope.js'
 import { extractLearningDocument } from './learning-extractor.js'
-import { suggestOutline, suggestBookSections } from './learning-outline.js'
+import { suggestOutline, suggestBookSections, suggestPdfChapters } from './learning-outline.js'
 import { planCurriculum, validateCurriculumPlan } from './learning-curriculum.js'
 import { chapterPagesFor } from './learning-reading.js'
+import { chapterGenerationChunks, chapterTestPlans } from './learning-batch.js'
 
 const id = () => randomUUID()
 const now = () => new Date().toISOString()
@@ -88,7 +89,9 @@ const validSourceRefs = (db, versionId, refs) => Array.isArray(refs) && refs.eve
   const start = Number(ref?.pageStart), end = Number(ref?.pageEnd)
   return source?.versionId === versionId && source.status === 'SUCCEEDED' && Number.isInteger(start) && Number.isInteger(end) && start >= 1 && end >= start && end <= source.pages.length && source.pages.slice(start - 1, end).every(page => clean(page.text).length > 0)
 })
-const evidenceInRefs = (db, refs, evidence) => clean(evidence).length >= 8 && (refs || []).some(ref => byId(db, 'sources', ref.sourceId)?.pages.slice(Number(ref.pageStart) - 1, Number(ref.pageEnd)).some(page => page.text.includes(clean(evidence))))
+const evidenceText = value => clean(value).replace(/\s+/g, ' ')
+const evidenceInExcerpt = (excerpt, evidence) => evidenceText(evidence).length >= 8 && evidenceText(excerpt).includes(evidenceText(evidence))
+const evidenceInRefs = (db, refs, evidence) => evidenceText(evidence).length >= 8 && (refs || []).some(ref => evidenceInExcerpt(byId(db, 'sources', ref.sourceId)?.pages.slice(Number(ref.pageStart) - 1, Number(ref.pageEnd)).map(page => page.text).join(' ') || '', evidence))
 const claimsInRefs = (db, resource) => Array.isArray(resource.claimEvidence) && resource.claimEvidence.length > 0 && resource.body === resource.claimEvidence.map(item => item.text).join('\n\n') && resource.claimEvidence.every(item => clean(item.text).length >= 10 && evidenceInRefs(db, resource.sourceRefs, item.evidence))
 const descendants = (db, versionId, nodeId) => {
   const nodes = list(db, 'nodes').filter(node => node.versionId === versionId)
@@ -194,7 +197,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       resources: db.resources.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status, claimEvidence: (row.claimEvidence || []).map(item => ({ kind: item.kind })) })),
       questions: db.questions.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status })),
       cards: db.flashcards.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status })),
-      blueprints: db.blueprints.filter(row => row.bookId === book.id && row.active && (!row.nodeId || nodeIds.has(row.nodeId))).map(row => ({ nodeId: row.nodeId, active: true })) })
+      blueprints: db.blueprints.filter(row => row.bookId === book.id && row.versionId === book.activeVersionId && row.active && (!row.nodeId || nodeIds.has(row.nodeId))).map(row => ({ nodeId: row.nodeId, active: true, assessmentKind: row.assessmentKind || null })) })
   })
   router.get('/public/nodes/:nodeId/content', async (request, response) => {
     const db = await readLearning(), node = byId(db, 'nodes', request.params.nodeId), version = byId(db, 'versions', node?.versionId), book = byId(db, 'books', version?.bookId)
@@ -887,6 +890,11 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         item.warning = extraction.warning || (extraction.needsOcr ? `Unreadable pages: ${extraction.ocrPages.join(', ')}. Supply a readable source before publication.` : extraction.textLength < 80 ? 'Source text is too short for reliable learning content.' : null)
         item.updatedAt = now(); work.status = item.status; work.progress = 100; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
       })
+      const updated = await readLearning()
+      if (byId(updated, 'sources', source.id)?.status === 'SUCCEEDED' && byId(updated, 'sources', source.id)?.autoGenerate) {
+        try { await scheduleBookGeneration(source.versionId, source.id) }
+        catch (error) { console.error('Learning automatic generation waiting:', error.message) }
+      }
     } catch {
       await updateLearning(data => {
         const item = byId(data, 'sources', source?.id), work = byId(data, 'jobs', jobId)
@@ -916,7 +924,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (byId(data, 'books', book.id)?.draftVersionId !== book.draftVersionId) throw http(409, 'Book draft changed during upload.')
       const old = data.sources.find(row => row.versionId === book.draftVersionId && row.hash === hash)
       if (old) throw http(409, 'This source is already attached to the draft.')
-      const row = { id: sourceId, versionId: book.draftVersionId, originalName, mediaType: ext === '.pdf' ? 'application/pdf' : ext === '.docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'text/plain', hash, size: request.body.length, filePath, status: 'QUEUED', pages: [], createdAt: now(), updatedAt: now() }
+      const row = { id: sourceId, versionId: book.draftVersionId, originalName, mediaType: ext === '.pdf' ? 'application/pdf' : ext === '.docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'text/plain', hash, size: request.body.length, filePath, autoGenerate: request.query.autoGenerate === 'true', status: 'QUEUED', pages: [], createdAt: now(), updatedAt: now() }
       data.sources.push(row); audit(data, request, 'SOURCE_UPLOADED', row.id); return row
     }).catch(async error => { await import('node:fs/promises').then(fs => fs.unlink(filePath)).catch(() => {}); throw error })
     const job = await updateLearning(data => {
@@ -953,7 +961,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   })
   const runGeneration = async jobId => {
     const lease = await claimJob(jobId, 'GENERATE')
-    if (!lease) return
+    if (!lease) { generationActive.delete(jobId); return }
     try {
       const db = await readLearning(), job = byId(db, 'jobs', jobId), node = byId(db, 'nodes', job?.nodeId), source = byId(db, 'sources', job?.sourceId), version = byId(db, 'versions', job?.versionId), book = byId(db, 'books', version?.bookId)
       if (!node || !source || source.status !== 'SUCCEEDED' || node.versionId !== version.id || source.versionId !== version.id || version.status !== 'DRAFT' || book.draftVersionId !== version.id) throw new Error('Draft input is no longer available.')
@@ -963,13 +971,14 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (!active.service.configured || active.model !== job.model) throw new Error('Generation model configuration changed.')
       const output = await active.service.generateLearningMaterial({ title: node.title, excerpt })
       const claims = Array.isArray(output.lessonClaims) ? output.lessonClaims.map(item => ({ kind: clean(item.kind).toUpperCase(), text: clean(item.text), evidence: clean(item.evidence) })).slice(0, 6) : []
-      const validClaims = claims.filter(item => ['OBJECTIVE', 'SUMMARY', 'EXPLANATION', 'KEY_CONCEPT', 'EXAMPLE', 'GLOSSARY'].includes(item.kind) && item.text.length >= 10 && item.text.length <= 1000 && item.evidence.length >= 8 && excerpt.includes(item.evidence))
+      const validClaims = claims.filter(item => ['OBJECTIVE', 'SUMMARY', 'EXPLANATION', 'KEY_CONCEPT', 'EXAMPLE', 'GLOSSARY'].includes(item.kind) && item.text.length >= 10 && item.text.length <= 1000 && evidenceInExcerpt(excerpt, item.evidence))
       const validQuestions = (Array.isArray(output.questions) ? output.questions : []).filter(item => {
         const options = Array.isArray(item.options) ? item.options.map(clean) : []
-        return clean(item.prompt) && options.length === 4 && new Set(options.map(value => value.toLowerCase())).size === 4 && options.includes(clean(item.correct)) && clean(item.evidence).length >= 8 && excerpt.includes(clean(item.evidence))
+        return clean(item.prompt) && options.length === 4 && new Set(options.map(value => value.toLowerCase())).size === 4 && options.includes(clean(item.correct)) && evidenceInExcerpt(excerpt, item.evidence)
       }).slice(0, 5)
-      const validCards = (Array.isArray(output.flashcards) ? output.flashcards : []).filter(item => clean(item.front) && clean(item.back) && clean(item.evidence).length >= 8 && excerpt.includes(clean(item.evidence))).slice(0, 5)
+      const validCards = (Array.isArray(output.flashcards) ? output.flashcards : []).filter(item => clean(item.front) && clean(item.back) && evidenceInExcerpt(excerpt, item.evidence)).slice(0, 5)
       if (!validClaims.length || validClaims.length !== claims.length || new Set(validClaims.map(item => item.text.toLowerCase())).size !== validClaims.length) throw new Error('AI lesson claims lack distinct exact source evidence.')
+      if (job.batchId && (!validQuestions.length || !validCards.length)) throw new Error('The chapter generation did not produce grounded questions and flashcards.')
       const lesson = validClaims.map(item => item.text).join('\n\n')
       await updateLearning(data => {
         const work = byId(data, 'jobs', jobId)
@@ -990,8 +999,60 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         if (work?.leaseOwner !== lease.owner) return
         work.status = 'FAILED'; work.errorCode = 'GENERATION_FAILED'; work.retryCount += 1; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
       })
-    } finally { lease.stop() }
+    } finally { lease.stop(); generationActive.delete(jobId); setImmediate(() => pumpGeneration().catch(error => console.error('Learning generation queue failed:', error.message))) }
   }
+  const generationActive = new Set()
+  const pumpGeneration = async () => {
+    const db = await readLearning()
+    for (const job of db.jobs.filter(row => row.stage === 'GENERATE' && (row.status === 'QUEUED' || row.status === 'RUNNING' && Date.parse(row.leaseUntil || 0) <= Date.now()))) {
+      if (generationActive.size >= 2) break
+      if (generationActive.has(job.id)) continue
+      generationActive.add(job.id)
+      setImmediate(() => runGeneration(job.id).catch(error => { generationActive.delete(job.id); console.error('Learning generation failed:', error.message) }))
+    }
+  }
+  const scheduleBookGeneration = async (versionId, sourceId) => {
+    const db = await readLearning(), version = byId(db, 'versions', versionId), book = byId(db, 'books', version?.bookId), source = byId(db, 'sources', sourceId)
+    if (!book || version?.status !== 'DRAFT' || book.draftVersionId !== version.id || source?.versionId !== version.id || source.status !== 'SUCCEEDED' || source.mediaType !== 'application/pdf') throw http(409, 'A readable draft PDF is required for book generation.')
+    const chunks = chapterGenerationChunks(db.nodes.filter(row => row.versionId === version.id), source)
+    if (!chunks.length) throw http(409, 'Add source-linked chapter nodes before generating the book pack.')
+    const active = await getActiveGemini()
+    if (!active.service.configured) throw http(409, 'Configure Gemini before generating the book pack.')
+    const result = await updateLearning(data => {
+      const current = byId(data, 'versions', version.id)
+      if (current?.status !== 'DRAFT') throw http(409, 'The book draft changed.')
+      const batchId = id()
+      let added = 0
+      for (const chunk of chunks) {
+        const node = byId(data, 'nodes', chunk.nodeId)
+        const inputHash = createHash('sha256').update(`${version.id}:${node.id}:${node.revision}:${node.title}:${source.hash}:${chunk.pageStart}:${chunk.pageEnd}:${active.model}:5`).digest('hex')
+        if (data.jobs.some(row => row.inputHash === inputHash && ['QUEUED', 'RUNNING', 'NEEDS_REVIEW', 'SUCCEEDED'].includes(row.status))) continue
+        if (data.jobs.filter(row => row.inputHash === inputHash && row.status === 'FAILED').length >= 3) continue
+        data.jobs.push({ id: id(), batchId, versionId: version.id, nodeId: node.id, sourceId: source.id, pageStart: chunk.pageStart, pageEnd: chunk.pageEnd, inputHash, status: 'QUEUED', stage: 'GENERATE', progress: 0, retryCount: 0, model: active.model, promptVersion: 5, createdAt: now(), updatedAt: now() })
+        added++
+      }
+      current.autoChapterTests = true
+      return { added, totalChunks: chunks.length, batchId }
+    })
+    setImmediate(() => pumpGeneration().catch(error => console.error('Learning generation queue failed:', error.message)))
+    return result
+  }
+  router.get('/books/:bookId/generation', staff, async (request, response) => {
+    const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
+    checkBook(db, request, book)
+    const version = byId(db, 'versions', book.draftVersionId)
+    const jobs = db.jobs.filter(row => row.versionId === version?.id && row.stage === 'GENERATE' && row.batchId)
+    const active = await getActiveGemini()
+    response.json({ configured: active.service.configured, draftVersionId: version?.id || null, total: jobs.length, queued: jobs.filter(row => row.status === 'QUEUED').length, running: jobs.filter(row => row.status === 'RUNNING').length, needsReview: jobs.filter(row => row.status === 'NEEDS_REVIEW').length, failed: jobs.filter(row => row.status === 'FAILED').length, questionDrafts: db.questions.filter(row => row.versionId === version?.id && row.origin === 'AI').length, flashcardDrafts: db.flashcards.filter(row => row.versionId === version?.id && row.origin === 'AI').length })
+  })
+  router.post('/books/:bookId/generation', staff, async (request, response) => {
+    const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
+    checkBook(db, request, book)
+    const version = byId(db, 'versions', book.draftVersionId)
+    const source = byId(db, 'sources', request.body?.sourceId) || db.sources.find(row => row.versionId === version?.id && row.status === 'SUCCEEDED' && row.mediaType === 'application/pdf')
+    const result = await scheduleBookGeneration(version?.id, source?.id)
+    response.status(202).json(result)
+  })
   async function queueGeneration(request, response) {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
     checkBook(db, request, book)
@@ -1005,16 +1066,16 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     if (excerpt.length < 80) throw http(409, 'Source text is too short for grounded generation.')
     const active = await getActiveGemini()
     if (!active.service.configured) throw http(409, 'Configure Gemini before generation.')
-    const inputHash = createHash('sha256').update(`${version.id}:${node.id}:${node.revision}:${node.title}:${source.hash}:${pageStart}:${pageEnd}:${active.model}:4`).digest('hex')
+    const inputHash = createHash('sha256').update(`${version.id}:${node.id}:${node.revision}:${node.title}:${source.hash}:${pageStart}:${pageEnd}:${active.model}:5`).digest('hex')
     let created = false
     const job = await updateLearning(data => {
       const old = data.jobs.find(row => row.inputHash === inputHash && ['QUEUED', 'RUNNING', 'NEEDS_REVIEW', 'SUCCEEDED'].includes(row.status))
       if (old) return old
       if (data.jobs.filter(item => item.inputHash === inputHash && item.status === 'FAILED').length >= 3) throw http(409, 'Generation retry limit reached for this source and model.')
-      const row = { id: id(), versionId: version.id, nodeId: node.id, sourceId: source.id, pageStart, pageEnd, inputHash, status: 'QUEUED', stage: 'GENERATE', progress: 0, retryCount: 0, model: active.model, promptVersion: 4, createdAt: now(), updatedAt: now() }
+      const row = { id: id(), batchId: request.generationBatchId || null, versionId: version.id, nodeId: node.id, sourceId: source.id, pageStart, pageEnd, inputHash, status: 'QUEUED', stage: 'GENERATE', progress: 0, retryCount: 0, model: active.model, promptVersion: 5, createdAt: now(), updatedAt: now() }
       data.jobs.push(row); created = true; audit(data, request, 'GENERATION_QUEUED', row.id); return row
     })
-    if (created) setImmediate(() => runGeneration(job.id).catch(error => console.error('Learning generation failed:', error.message)))
+    if (created) setImmediate(() => pumpGeneration().catch(error => console.error('Learning generation queue failed:', error.message)))
     response.status(202).json({ jobId: job.id, status: job.status })
   }
   router.post('/books/:bookId/generate', staff, queueGeneration)
@@ -1026,6 +1087,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     if (job.stage === 'GENERATE') {
       request.params.bookId = version.bookId
       request.body = { nodeId: job.nodeId, sourceId: job.sourceId, pageStart: job.pageStart, pageEnd: job.pageEnd }
+      request.generationBatchId = job.batchId || null
       return queueGeneration(request, response)
     }
     if (job.stage !== 'EXTRACT') throw http(409, 'Job cannot be retried.')
@@ -1051,7 +1113,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const version = byId(db, 'versions', book.draftVersionId), source = byId(db, 'sources', request.params.sourceId)
     if (!version || source?.versionId !== version.id || source.status !== 'SUCCEEDED') throw http(404, 'Readable draft source not found.')
     const chapters = db.nodes.filter(node => node.versionId === version.id && node.type === 'CHAPTER' && node.sourceRefs?.some(ref => ref.sourceId === source.id) && /^chapter-\d+$/.test(node.nodeKey))
-    response.json({ sourceId: source.id, versionRevision: version.revision, suggestions: chapters.length ? suggestBookSections(source, chapters) : suggestOutline(source) })
+    response.json({ sourceId: source.id, versionRevision: version.revision, suggestions: chapters.length ? suggestBookSections(source, chapters) : suggestPdfChapters(source).length ? suggestPdfChapters(source) : suggestOutline(source) })
   })
   router.post('/books/:bookId/sources/:sourceId/outline', staff, async (request, response) => {
     const added = await updateLearning(db => {
@@ -1063,7 +1125,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       const selection = request.body?.selection
       if (!Array.isArray(selection) || !selection.length || selection.length > 500 || new Set(selection).size !== selection.length) throw http(400, 'Choose up to 500 unique outline headings.')
       const chapters = db.nodes.filter(node => node.versionId === version.id && node.type === 'CHAPTER' && node.sourceRefs?.some(ref => ref.sourceId === source.id) && /^chapter-\d+$/.test(node.nodeKey))
-      const suggestions = chapters.length ? suggestBookSections(source, chapters) : suggestOutline(source), byKey = new Map(suggestions.map(item => [item.key, item]))
+      const suggestions = chapters.length ? suggestBookSections(source, chapters) : suggestPdfChapters(source).length ? suggestPdfChapters(source) : suggestOutline(source), byKey = new Map(suggestions.map(item => [item.key, item]))
       if (selection.some(key => typeof key !== 'string' || !byKey.has(key))) throw http(400, 'Outline selection is invalid.')
       const selected = new Set(selection), existing = new Map(db.nodes.filter(node => node.versionId === version.id).map(node => [node.nodeKey, node]))
       const created = []
@@ -1078,6 +1140,13 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (created.length) { version.revision += 1; version.updatedAt = now(); audit(db, request, 'OUTLINE_APPLIED', version.id) }
       return created
     })
+    if (added.length) {
+      const db = await readLearning(), node = added[0], source = byId(db, 'sources', request.params.sourceId)
+      if (source?.autoGenerate && db.nodes.some(row => row.versionId === node.versionId && row.type === 'CHAPTER')) {
+        try { await scheduleBookGeneration(node.versionId, source.id) }
+        catch (error) { console.error('Learning automatic generation waiting:', error.message) }
+      }
+    }
     response.status(201).json({ added })
   })
   router.get('/sources/:sourceId/file', async (request, response) => {
@@ -1230,6 +1299,13 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       }
       if (previous) previous.status = 'ARCHIVED'
       version.status = 'PUBLISHED'; version.publishedAt = now(); version.publishedBy = request.learningActor.admin.id
+      if (version.autoChapterTests) for (const plan of chapterTestPlans(db, book, version)) {
+        if (!plan.approvedQuestions) continue
+        for (const [kind, title, count] of [['PRACTICE_QUIZ', `${plan.title.replace(/ test$/, '')} practice quiz`, Math.min(5, plan.approvedQuestions)], ['CHAPTER_TEST', plan.title, Math.min(10, plan.approvedQuestions)]]) {
+          if (kind === 'CHAPTER_TEST' && plan.approvedQuestions < 3 || db.blueprints.some(row => row.versionId === version.id && row.nodeId === plan.nodeId && row.assessmentKind === kind)) continue
+          db.blueprints.push({ id: id(), bookId: book.id, versionId: version.id, nodeId: plan.nodeId, title, assessmentKind: kind, purpose: kind === 'CHAPTER_TEST' ? 'REVIEW' : 'PRACTICE', questionCount: count, mcqCount: count, writtenCount: 0, difficultyMix: null, durationMinutes: Math.max(15, count * 2), passingScore: 70, attemptCap: 0, feedbackPolicy: 'AFTER_SUBMIT', strictPrerequisites: false, active: true, origin: 'BOOK_PIPELINE', revision: 0, createdAt: now(), updatedAt: now() })
+        }
+      }
       if (curriculum) { curriculum.status = 'PUBLISHED'; curriculum.publishedAt = now(); curriculum.updatedAt = now() }
       book.activeVersionId = version.id; book.draftVersionId = null; book.updatedAt = now()
       audit(db, request, 'BOOK_PUBLISHED', book.id); return { book, version }
@@ -1914,7 +1990,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const db = await readLearning()
     for (const job of db.jobs.filter(item => ['QUEUED', 'RUNNING'].includes(item.status) && (item.status === 'QUEUED' || !item.leaseUntil || Date.parse(item.leaseUntil) <= Date.now()))) {
       if (job.stage === 'EXTRACT') setImmediate(() => runExtraction(job.id).catch(error => console.error('Learning extraction recovery failed:', error.message)))
-      if (job.stage === 'GENERATE') setImmediate(() => runGeneration(job.id).catch(error => console.error('Learning generation recovery failed:', error.message)))
+      if (job.stage === 'GENERATE') setImmediate(() => pumpGeneration().catch(error => console.error('Learning generation recovery failed:', error.message)))
     }
   }
   if (enabled) {
