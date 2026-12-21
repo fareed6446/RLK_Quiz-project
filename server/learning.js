@@ -8,6 +8,7 @@ import { hashPassword, verifyPassword, extractBearerToken } from './auth.js'
 import { studentInScope, isMainAdmin } from './scope.js'
 import { extractLearningDocument } from './learning-extractor.js'
 import { suggestOutline } from './learning-outline.js'
+import { planCurriculum, validateCurriculumPlan } from './learning-curriculum.js'
 
 const id = () => randomUUID()
 const now = () => new Date().toISOString()
@@ -61,6 +62,19 @@ const publicAccount = student => ({ id: student.id, name: student.name, email: s
 const safeQuestion = question => ({ id: question.id, nodeId: question.nodeId, type: question.type, prompt: question.prompt, options: question.options.map(option => ({ id: option.id, text: option.text })), points: question.points })
 const published = (db, book) => !book?.archived && book?.activeVersionId && byId(db, 'versions', book.activeVersionId)?.status === 'PUBLISHED'
 const weeksFor = version => [...(version?.weekPlan || [])].sort((a, b) => a.number - b.number)
+const publishedCurriculum = (db, version) => db.curricula.find(row => row.id === version?.curriculumId && row.status === 'PUBLISHED')
+const learningStructure = (db, version, nodes) => {
+  const curriculum = publishedCurriculum(db, version)
+  if (!curriculum) return { weeks: weeksFor(version), nodes }
+  const assignmentWeek = new Map(curriculum.weeks.flatMap(week => week.assignments.filter(row => row.kind === 'LEARN').map(row => [row.nodeId, week.number])))
+  const descendantsWeek = node => {
+    const direct = assignmentWeek.get(node.id)
+    if (direct) return direct
+    const childWeeks = nodes.filter(child => child.parentId === node.id).map(descendantsWeek).filter(Boolean)
+    return childWeeks.length ? Math.min(...childWeeks) : null
+  }
+  return { weeks: curriculum.weeks.map(week => ({ number: week.number, title: week.kind === 'FINAL' ? 'Final assessment and review' : week.kind === 'REVISION' ? 'Cumulative revision' : `Month ${week.monthIndex}, Week ${week.number}`, description: `${week.usedMinutes} of ${week.budgetMinutes} minutes planned`, kind: week.kind, monthIndex: week.monthIndex, assignments: week.assignments })), nodes: nodes.map(node => ({ ...node, weekNumber: descendantsWeek(node) })) }
+}
 const weekNumberFor = (version, value) => {
   if (value === null || value === '') return null
   const number = Number(value)
@@ -123,7 +137,9 @@ const coverageFor = (db, studentId, books) => books.map(book => {
   const mastery = new Map(nodes.map(node => [node.id, masteryFor(db, studentId, node.id)]))
   const read = new Set(db.progress.filter(row => row.studentId === studentId && row.readAt).map(row => row.nodeId))
   const summary = members => ({ requiredNodes: members.length, readNodes: members.filter(node => read.has(node.id)).length, assessedNodes: members.filter(node => mastery.get(node.id).evidenceCount > 0).length, adequateEvidenceNodes: members.filter(node => !['NOT_ASSESSED', 'INSUFFICIENT'].includes(mastery.get(node.id).status)).length, weakNodes: members.filter(node => mastery.get(node.id).status === 'WEAK').length, coveragePercent: members.length ? Math.round(100 * members.filter(node => read.has(node.id)).length / members.length) : 0 })
+  const assignedWeeks = new Map((publishedCurriculum(db, version)?.weeks || []).flatMap(week => week.assignments.filter(row => row.kind === 'LEARN').map(row => [row.nodeId, week.number])))
   const weekOf = node => {
+    if (assignedWeeks.has(node.id)) return assignedWeeks.get(node.id)
     let root = node
     while (root.parentId) {
       const parent = byId(db, 'nodes', root.parentId)
@@ -132,7 +148,7 @@ const coverageFor = (db, studentId, books) => books.map(book => {
     }
     return root.weekNumber ?? null
   }
-  const weeks = weeksFor(version).map(week => ({ number: week.number, title: week.title, ...summary(nodes.filter(node => weekOf(node) === week.number)) }))
+  const weeks = learningStructure(db, version, nodes).weeks.map(week => ({ number: week.number, title: week.title, ...summary(nodes.filter(node => weekOf(node) === week.number)) }))
   return { bookId: book.id, title: book.title, versionId: version.id, ...summary(nodes), weeks }
 })
 
@@ -162,14 +178,15 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   // version. Enrollment, source files, answer keys, and personal data stay gated.
   router.get('/public/books', async (_request, response) => {
     const db = await readLearning()
-    const items = db.books.filter(book => published(db, book)).map(book => ({ id: book.id, title: book.title, author: book.author || '', subject: byId(db, 'subjects', book.subjectId)?.name || '', lessonCount: publicNodes(db, book).length, weekCount: weeksFor(byId(db, 'versions', book.activeVersionId)).length })).sort((a, b) => a.title.localeCompare(b.title))
+    const items = db.books.filter(book => published(db, book)).map(book => ({ id: book.id, title: book.title, author: book.author || '', subject: byId(db, 'subjects', book.subjectId)?.name || '', lessonCount: publicNodes(db, book).length, weekCount: learningStructure(db, byId(db, 'versions', book.activeVersionId), publicNodes(db, book)).weeks.length })).sort((a, b) => a.title.localeCompare(b.title))
     response.json({ items, total: items.length })
   })
   router.get('/public/books/:bookId/structure', async (request, response) => {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
     if (!published(db, book)) throw http(404, 'Published book not found.')
     const nodes = publicNodes(db, book).sort((a, b) => a.sortOrder - b.sortOrder)
-    response.json({ book: { id: book.id, title: book.title, author: book.author || '' }, weeks: weeksFor(byId(db, 'versions', book.activeVersionId)), nodes: nodes.map(node => ({ id: node.id, parentId: node.parentId, weekNumber: node.weekNumber ?? null, title: node.title, type: node.type, sortOrder: node.sortOrder, objectives: node.objectives || [], estimatedMinutes: node.estimatedMinutes })) })
+    const structure = learningStructure(db, byId(db, 'versions', book.activeVersionId), nodes)
+    response.json({ book: { id: book.id, title: book.title, author: book.author || '' }, weeks: structure.weeks, nodes: structure.nodes.map(node => ({ id: node.id, parentId: node.parentId, weekNumber: node.weekNumber ?? null, title: node.title, type: node.type, sortOrder: node.sortOrder, objectives: node.objectives || [], estimatedMinutes: node.estimatedMinutes })) })
   })
   router.get('/public/nodes/:nodeId/content', async (request, response) => {
     const db = await readLearning(), node = byId(db, 'nodes', request.params.nodeId), version = byId(db, 'versions', node?.versionId), book = byId(db, 'books', version?.bookId)
@@ -459,7 +476,78 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
     checkBook(db, request, book)
     const version = activeVersion(db, request, book)
-    response.json({ book: bookView(request, book), version, weeks: weeksFor(version), nodes: db.nodes.filter(node => node.versionId === version.id && (request.learningActor.type === 'staff' || visibleNode(db, node))).sort((a, b) => a.sortOrder - b.sortOrder) })
+    const nodes = db.nodes.filter(node => node.versionId === version.id && (request.learningActor.type === 'staff' || visibleNode(db, node))).sort((a, b) => a.sortOrder - b.sortOrder)
+    response.json({ book: bookView(request, book), version, ...learningStructure(db, version, nodes) })
+  })
+  router.get('/books/:bookId/curriculum', async (request, response) => {
+    const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
+    checkBook(db, request, book)
+    const version = activeVersion(db, request, book)
+    const curriculum = db.curricula.find(row => row.id === version.curriculumId)
+    if (!curriculum || request.learningActor.type === 'student' && curriculum.status !== 'PUBLISHED') throw http(404, 'Curriculum not found.')
+    response.json(curriculum)
+  })
+  router.post('/books/:bookId/curriculum', staff, async (request, response) => {
+    const curriculum = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.draftVersionId)
+      if (!version) throw http(409, 'Create a book draft before planning its curriculum.')
+      requireRevision(version, request.body)
+      const nodes = db.nodes.filter(node => node.versionId === version.id && visibleNode(db, node))
+      let proposal
+      try { proposal = planCurriculum(nodes, request.body?.config || {}) }
+      catch (error) { throw http(422, error.message) }
+      const previous = db.curricula.find(row => row.id === version.curriculumId)
+      const row = { ...proposal, id: id(), bookId: book.id, versionId: version.id, sourceRevision: version.revision, revision: 0, status: 'DRAFT', createdAt: now(), updatedAt: now() }
+      if (previous?.status === 'PUBLISHED') throw http(409, 'Published curricula cannot be replaced.')
+      if (previous) db.curricula.splice(db.curricula.indexOf(previous), 1)
+      db.curricula.push(row); version.curriculumId = row.id; audit(db, request, 'CURRICULUM_PLANNED', row.id)
+      return row
+    })
+    response.status(201).json(curriculum)
+  })
+  router.patch('/books/:bookId/curriculum', staff, async (request, response) => {
+    const curriculum = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.draftVersionId)
+      const row = db.curricula.find(item => item.id === version?.curriculumId)
+      if (!row || row.status === 'PUBLISHED') throw http(404, 'Editable curriculum not found.')
+      requireRevision(row, request.body)
+      if (row.sourceRevision !== version.revision) throw http(409, 'Book structure changed. Regenerate the curriculum.')
+      const nodeId = request.body?.nodeId, toWeek = Number(request.body?.toWeek)
+      const target = row.weeks.find(week => week.number === toWeek && week.kind === 'LEARN')
+      if (!target) throw http(422, 'Choose a learning week from this curriculum.')
+      const current = row.weeks.find(week => week.assignments.some(item => item.kind === 'LEARN' && item.nodeId === nodeId))
+      if (!current) throw http(404, 'Learning assignment not found.')
+      const assignment = current.assignments.find(item => item.kind === 'LEARN' && item.nodeId === nodeId)
+      current.assignments = current.assignments.filter(item => item !== assignment)
+      current.usedMinutes -= assignment.minutes
+      target.assignments.push(assignment); target.usedMinutes += assignment.minutes
+      try { row.coverage = validateCurriculumPlan(row, db.nodes.filter(node => node.versionId === version.id)) }
+      catch (error) { throw http(422, error.message) }
+      row.status = 'DRAFT'; row.revision++; row.updatedAt = now(); audit(db, request, 'CURRICULUM_EDITED', row.id)
+      return row
+    })
+    response.json(curriculum)
+  })
+  router.post('/books/:bookId/curriculum/review', staff, async (request, response) => {
+    const curriculum = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.draftVersionId)
+      const row = db.curricula.find(item => item.id === version?.curriculumId)
+      if (!row || row.status !== 'DRAFT') throw http(404, 'Draft curriculum not found.')
+      requireRevision(row, request.body)
+      if (row.sourceRevision !== version.revision) throw http(409, 'Book structure changed. Regenerate the curriculum.')
+      try { row.coverage = validateCurriculumPlan(row, db.nodes.filter(node => node.versionId === version.id)) }
+      catch (error) { throw http(422, error.message) }
+      if (row.unscheduled.length) throw http(422, 'Resolve unscheduled content before approval.')
+      row.status = 'APPROVED'; row.reviewedBy = request.learningActor.admin.id; row.reviewedAt = now(); row.revision++; row.updatedAt = now(); audit(db, request, 'CURRICULUM_APPROVED', row.id)
+      return row
+    })
+    response.json(curriculum)
   })
   router.post('/books/:bookId/weeks', staff, async (request, response) => {
     const week = await updateLearning(db => {
@@ -1085,6 +1173,12 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       checkBook(db, request, book)
       const version = byId(db, 'versions', book.draftVersionId)
       if (!version) throw http(409, 'No draft version to publish.')
+      const curriculum = db.curricula.find(row => row.id === version.curriculumId)
+      if (version.curriculumId) {
+        if (!curriculum || curriculum.status !== 'APPROVED' || curriculum.sourceRevision !== version.revision) throw http(409, 'Approve the current 12-week curriculum before publication.')
+        try { validateCurriculumPlan(curriculum, db.nodes.filter(node => node.versionId === version.id)) }
+        catch (error) { throw http(422, error.message) }
+      }
       const nodes = db.nodes.filter(node => node.versionId === version.id && node.status !== 'HIDDEN')
       if (!nodes.length) throw http(409, 'Add at least one node before publication.')
       if (weeksFor(version).length) for (const node of nodes.filter(item => !item.parentId)) if (!weeksFor(version).some(week => week.number === node.weekNumber)) throw http(409, `Assign ${node.title} to a week before publication.`)
@@ -1126,6 +1220,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       }
       if (previous) previous.status = 'ARCHIVED'
       version.status = 'PUBLISHED'; version.publishedAt = now(); version.publishedBy = request.learningActor.admin.id
+      if (curriculum) { curriculum.status = 'PUBLISHED'; curriculum.publishedAt = now(); curriculum.updatedAt = now() }
       book.activeVersionId = version.id; book.draftVersionId = null; book.updatedAt = now()
       audit(db, request, 'BOOK_PUBLISHED', book.id); return { book, version }
     })

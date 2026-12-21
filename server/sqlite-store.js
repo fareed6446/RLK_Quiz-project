@@ -9,7 +9,7 @@ const legacy = {
   admins: 'id', students: 'id', verificationChallenges: 'token',
 }
 const learning = {
-  programs: 'id', cohorts: 'id', subjects: 'id', books: 'id', versions: 'id',
+  programs: 'id', cohorts: 'id', subjects: 'id', books: 'id', versions: 'id', curricula: 'id',
   nodes: 'id', teachingAssignments: 'id', sources: 'id', resources: 'id',
   questions: 'id', blueprints: 'id', enrollments: 'id', accounts: 'studentId',
   attempts: 'id', progress: 'id', preferences: 'studentId', tasks: 'id',
@@ -38,6 +38,7 @@ const indexes = {
   learning_cohorts: [['program_id'], ['department', 'session', 'semester']],
   learning_subjects: [['cohort_id']], learning_books: [['subject_id']],
   learning_versions: [['book_id']], learning_nodes: [['version_id'], ['parent_id']],
+  learning_curricula: [['version_id'], ['book_id', 'status']],
   learning_teachingAssignments: [['admin_id'], ['subject_id']],
   learning_sources: [['version_id']], learning_resources: [['node_id']],
   learning_questions: [['version_id', 'node_id'], ['logical_question_id']],
@@ -142,7 +143,7 @@ export function createSqliteStore(dbPath, initial, emptyLearning) {
     try {
       db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;')
       const version = db.prepare('PRAGMA user_version').get().user_version
-      if (version > 1) throw new Error(`Unsupported Quizora database version ${version}.`)
+      if (version > 2) throw new Error(`Unsupported Quizora database version ${version}.`)
       if (version === 0) {
         db.exec('PRAGMA journal_mode=WAL; BEGIN IMMEDIATE;')
         try {
@@ -155,10 +156,18 @@ export function createSqliteStore(dbPath, initial, emptyLearning) {
               for (const index of indexes[entry.table] || []) db.exec(`CREATE INDEX idx_${entry.table}_${index.join('_')} ON ${entry.table} (${index.join(', ')})`)
             }
             syncState(db, imported, initial, emptyLearning)
-            db.exec('PRAGMA user_version=1;')
+            db.exec('PRAGMA user_version=2;')
           }
           db.exec('COMMIT;')
         } catch (error) { db.exec('ROLLBACK'); throw error }
+      }
+      if (version === 1) {
+        db.exec('BEGIN IMMEDIATE;')
+        try {
+          db.exec(`CREATE TABLE IF NOT EXISTS learning_curricula (id TEXT PRIMARY KEY, position INTEGER NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)), ${columns.map(column => `${column} TEXT`).join(', ')})`)
+          for (const index of indexes.learning_curricula) db.exec(`CREATE INDEX IF NOT EXISTS idx_learning_curricula_${index.join('_')} ON learning_curricula (${index.join(', ')})`)
+          db.exec('PRAGMA user_version=2; COMMIT;')
+        } catch (error) { db.exec('ROLLBACK;'); throw error }
       }
       return db
     } catch (error) { db.close(); throw error }

@@ -4,6 +4,8 @@ The 8 December 2026 specification is a requirements source, not an instruction t
 
 Detailed implemented routes, test mapping, deployment steps and remaining release blockers are in [learning-handoff.md](learning-handoff.md).
 
+The newer intelligent book processing specification and its current phase status are tracked in [intelligent-book-pipeline.md](intelligent-book-pipeline.md).
+
 ## Professional portal roadmap
 
 - [x] **Portal phase 1 — navigable workspaces:** dedicated student dashboard, library, book, topic, practice, plan, revision, flashcard, note and progress URLs; dedicated faculty overview, academic structure, book library, book editor, enrollment, assessment, review and reporting URLs. Authenticated links survive refresh and browser history. The dashboard uses existing learner APIs and enrolled books. Existing examination paths remain in the exam workspace.

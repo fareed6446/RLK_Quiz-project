@@ -19,6 +19,6 @@ if (!existsSync(file)) {
       return [name, db.prepare(`SELECT COUNT(*) AS count FROM ${name}`).get().count]
     }))
     console.log(JSON.stringify({ file, integrity, schemaVersion, indexes, counts }, null, 2))
-    if (integrity !== 'ok' || schemaVersion !== 1 || tables.length !== 31 || indexes < 47) process.exitCode = 1
+    if (integrity !== 'ok' || schemaVersion !== 2 || tables.length !== 32 || indexes < 49) process.exitCode = 1
   } finally { db.close() }
 }

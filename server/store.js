@@ -17,7 +17,7 @@ const initial = {
 }
 
 export const emptyLearning = () => ({
-  programs: [], cohorts: [], subjects: [], books: [], versions: [], nodes: [],
+  programs: [], cohorts: [], subjects: [], books: [], versions: [], curricula: [], nodes: [],
   teachingAssignments: [],
   sources: [], resources: [], questions: [], blueprints: [], enrollments: [],
   accounts: [], attempts: [], progress: [], preferences: [], tasks: [],

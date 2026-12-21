@@ -1,0 +1,23 @@
+# Intelligent book pipeline implementation
+
+The 20 December 2026 specification is the requirements source. This page records verified repository choices and phase status. Quiz/exam endpoints and their legacy SQLite tables remain separate from `/api/learning` and indexed learning tables.
+
+## Discovery and compatibility
+
+- React/Vite 8, Express 5, Node 22+, SQLite schema version 1 before this pass; `npm test` passed 15 tests with one skipped OCR test. `npm run build` passed with existing bundle warnings.
+- Existing book upload accepts PDF/DOCX/TXT, extracts native PDF text, selectively OCRs pages without usable text, and stores a draft source and job. Existing teacher review, practice, mastery, enrollment and public reader remain in use.
+- The live local Microeconomics publication contains 22 weekly chapters. A verified backup was created under `tmp/backups/before-intelligent-pipeline-2026-12-20` before schema migration. No exam records or routes were changed.
+- The specification proposes PostgreSQL, Prisma and Redis; the existing project uses indexed SQLite and in-process leased jobs. Infrastructure replacement has not been performed or claimed. Any future move must preserve exams and use a separately verified migration.
+
+## Phase gates
+
+- [x] **Phase 0, baseline:** inspected repository data, routes, tests, upload, study and worker structure; ran baseline tests.
+- [x] **Phase 1, 12-week curriculum foundation:** additive SQLite schema version 2 and indexed `learning_curricula`; deterministic planner with three four-week blocks, learning/revision/final weeks, minute budgets, prerequisite ordering, evidence and coverage checks; staff generation, move and approval APIs with revision checks; faculty plan controls; published reader compatibility. Tests and build passed.
+- [x] **Local book draft:** cloned the published Microeconomics book into a draft and generated a 100%-coverage 12-week proposal. The existing 22-week version remains published. The new plan is DRAFT and must be reviewed before any publication.
+- [ ] **Phase 2, ingest and evidence:** streaming upload/idempotency, page manifest and classification, bounded parser/OCR workers, normalized evidence spans and coverage checks.
+- [ ] **Phase 3, structure:** chapter boundary reconciliation, topic extraction by chapter, side-by-side teacher evidence review and approval invalidation.
+- [ ] **Phase 4, generation:** schema-validated Gemini tasks, provider budget/retry policy, source-span verifier, assessment coverage and teacher review.
+- [ ] **Phase 5, publish and learner integration:** approved plan plus content publication, cohort assignment, month/week learner navigation and practice blueprint scope.
+- [ ] **Phase 6, hardening:** durable stage checkpoints and outbox, cancel/retry/SSE, permission matrix, adversarial fixtures, load and staging restoration rehearsal.
+
+The current 12-week proposal reserves assessment minutes but has no approved weekly/monthly/final assessment blueprints. These are not represented as completed assessments. Existing exam question pools and endpoints are unchanged. Production deployment requires separate user authorization.
