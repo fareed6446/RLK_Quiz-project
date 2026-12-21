@@ -9,6 +9,7 @@ import { studentInScope, isMainAdmin } from './scope.js'
 import { extractLearningDocument } from './learning-extractor.js'
 import { suggestOutline, suggestBookSections } from './learning-outline.js'
 import { planCurriculum, validateCurriculumPlan } from './learning-curriculum.js'
+import { chapterPagesFor } from './learning-reading.js'
 
 const id = () => randomUUID()
 const now = () => new Date().toISOString()
@@ -200,7 +201,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     if (!published(db, book) || version.id !== book.activeVersionId || !visibleNode(db, node)) throw http(404, 'Published lesson not found.')
     const resources = db.resources.filter(resource => resource.nodeId === node.id && resource.status === 'APPROVED').map(resource => ({ id: resource.id, kind: resource.kind, body: resource.body, sections: (resource.claimEvidence || []).map(item => ({ kind: item.kind, text: item.text })), sourcePages: (resource.sourceRefs || []).map(ref => ({ pageStart: ref.pageStart, pageEnd: ref.pageEnd })) }))
     if (!resources.length) throw http(404, 'Published lesson not found.')
-    response.json({ node: { id: node.id, title: node.title, objectives: node.objectives || [] }, resources })
+    response.json({ node: { id: node.id, title: node.title, objectives: node.objectives || [] }, resources, chapterPages: chapterPagesFor(db, book, node) })
   })
 
   router.post('/auth/login', async (request, response) => {
@@ -1174,7 +1175,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     checkBook(db, request, book)
     if (request.learningActor.type === 'student' && (version.id !== book.activeVersionId || !visibleNode(db, node))) throw http(404, 'Lesson not found.')
     const resources = db.resources.filter(item => item.nodeId === node.id && (request.learningActor.type === 'staff' || item.status === 'APPROVED'))
-    response.json({ node, resources })
+    response.json({ node, resources, chapterPages: chapterPagesFor(db, book, node) })
   })
   router.post('/books/:bookId/publish', staff, async (request, response) => {
     const row = await updateLearning(db => {

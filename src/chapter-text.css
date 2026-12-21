@@ -1,0 +1,7 @@
+.chapter-text { margin: 2rem 0; border-top: 1px solid #d8e0db; }
+.chapter-text-heading { padding: 1.4rem 0 .5rem; }
+.chapter-text-heading h2 { margin: 0 0 .35rem; font-size: 1.35rem; }
+.chapter-text-heading p { margin: 0; color: #60736b; font-size: .9rem; }
+.chapter-text-page { padding: 1.3rem 0; border-bottom: 1px solid #e3e9e5; }
+.chapter-text-page h3 { margin: 0 0 .8rem; color: #536b5d; font-size: .8rem; text-transform: uppercase; letter-spacing: .07em; }
+.chapter-text-page p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.75; }
