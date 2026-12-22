@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 
-export const CURRICULUM_SOLVER_VERSION = 'balanced-v1'
+export const CURRICULUM_SOLVER_VERSION = 'adaptive-v2'
 export const defaultCurriculumConfig = Object.freeze({
   durationWeeks: 12, weeksPerMonth: 4, weeklyMinutes: 360,
-  revisionWeeks: [11], finalAssessmentWeeks: [12],
+  revisionWeeks: [], finalAssessmentWeeks: [12],
   weeklyAssessmentMinutes: 20, monthlyAssessmentWeeks: [4, 8],
   monthlyAssessmentMinutes: 40, finalAssessmentMinutes: 90,
   reviewMinutesPerUnit: 10,
@@ -13,25 +13,29 @@ const integer = (value, low, high, label) => {
   if (!Number.isInteger(value) || value < low || value > high) throw new Error(`${label} must be an integer from ${low} to ${high}.`)
   return value
 }
-const sortedWeeks = (value, label) => {
-  if (!Array.isArray(value) || value.some(n => !Number.isInteger(n) || n < 1 || n > 12) || new Set(value).size !== value.length) throw new Error(`${label} must contain unique week numbers from 1 to 12.`)
+const sortedWeeks = (value, label, durationWeeks) => {
+  if (!Array.isArray(value) || value.some(n => !Number.isInteger(n) || n < 1 || n > durationWeeks) || new Set(value).size !== value.length) throw new Error(`${label} must contain unique week numbers from 1 to ${durationWeeks}.`)
   return [...value].sort((a, b) => a - b)
 }
 
 export function validateCurriculumConfig(input = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !(key in defaultCurriculumConfig))) throw new Error('Curriculum configuration contains unsupported fields.')
   const config = { ...defaultCurriculumConfig, ...input }
-  if (config.durationWeeks !== 12 || config.weeksPerMonth !== 4) throw new Error('This curriculum requires 12 weeks in three four-week blocks.')
+  integer(config.durationWeeks, 2, 52, 'Duration weeks')
+  if (config.weeksPerMonth !== 4) throw new Error('A curriculum month has four weeks.')
+  if (!Object.hasOwn(input, 'revisionWeeks')) config.revisionWeeks = []
+  if (!Object.hasOwn(input, 'finalAssessmentWeeks')) config.finalAssessmentWeeks = [config.durationWeeks]
+  if (!Object.hasOwn(input, 'monthlyAssessmentWeeks')) config.monthlyAssessmentWeeks = Array.from({ length: Math.floor((config.durationWeeks - 1) / 4) }, (_, index) => (index + 1) * 4)
   integer(config.weeklyMinutes, 60, 2400, 'Weekly minutes')
   integer(config.weeklyAssessmentMinutes, 0, 600, 'Weekly assessment minutes')
   integer(config.monthlyAssessmentMinutes, 0, 600, 'Monthly assessment minutes')
   integer(config.finalAssessmentMinutes, 0, 600, 'Final assessment minutes')
   integer(config.reviewMinutesPerUnit, 1, 120, 'Review minutes per unit')
-  config.revisionWeeks = sortedWeeks(config.revisionWeeks, 'Revision weeks')
-  config.finalAssessmentWeeks = sortedWeeks(config.finalAssessmentWeeks, 'Final weeks')
-  config.monthlyAssessmentWeeks = sortedWeeks(config.monthlyAssessmentWeeks, 'Monthly assessment weeks')
+  config.revisionWeeks = sortedWeeks(config.revisionWeeks, 'Revision weeks', config.durationWeeks)
+  config.finalAssessmentWeeks = sortedWeeks(config.finalAssessmentWeeks, 'Final weeks', config.durationWeeks)
+  config.monthlyAssessmentWeeks = sortedWeeks(config.monthlyAssessmentWeeks, 'Monthly assessment weeks', config.durationWeeks)
   if (config.revisionWeeks.some(n => config.finalAssessmentWeeks.includes(n))) throw new Error('Revision and final weeks must be distinct.')
-  if (!Array.from({ length: 12 }, (_, i) => i + 1).some(n => !config.revisionWeeks.includes(n) && !config.finalAssessmentWeeks.includes(n))) throw new Error('At least one learning week is required.')
+  if (!Array.from({ length: config.durationWeeks }, (_, i) => i + 1).some(n => !config.revisionWeeks.includes(n) && !config.finalAssessmentWeeks.includes(n))) throw new Error('At least one learning week is required.')
   return config
 }
 
@@ -40,13 +44,17 @@ export function curriculumConfigHash(config) {
 }
 
 export function planCurriculum(nodes, input = {}) {
-  const config = validateCurriculumConfig(input)
   if (!Array.isArray(nodes)) throw new Error('Content nodes are required.')
   const visible = nodes.filter(node => node.status !== 'HIDDEN')
   const byKey = new Map(visible.map(node => [node.nodeKey, node]))
   if (byKey.size !== visible.length) throw new Error('Content node keys must be unique.')
   const required = visible.filter(node => node.required !== false && !visible.some(child => child.parentId === node.id))
   if (!required.length) throw new Error('Add required learning units before planning.')
+  const rootCount = visible.filter(node => node.type === 'CHAPTER').length || visible.filter(node => !node.parentId).length || required.length
+  const targetMinutes = Math.max(60, Number(input.weeklyMinutes ?? defaultCurriculumConfig.weeklyMinutes) - Number(input.weeklyAssessmentMinutes ?? defaultCurriculumConfig.weeklyAssessmentMinutes) - Number(input.monthlyAssessmentMinutes ?? defaultCurriculumConfig.monthlyAssessmentMinutes) / 4)
+  const estimatedMinutes = required.reduce((sum, node) => sum + (Number(node.estimatedMinutes) || 0), 0)
+  const learningWeekCount = Math.max(1, Math.ceil(rootCount / 2), Math.ceil(estimatedMinutes / targetMinutes))
+  const config = validateCurriculumConfig({ ...input, durationWeeks: input.durationWeeks ?? Math.min(52, learningWeekCount + 1) })
   for (const node of required) {
     if (!node.id || !node.nodeKey || !node.sourceRefs?.length) throw new Error(`Add source evidence for ${node.title || 'a learning unit'}.`)
     integer(node.estimatedMinutes, 1, 600, `Estimated minutes for ${node.title}`)
@@ -80,7 +88,7 @@ export function planCurriculum(nodes, input = {}) {
     visiting.delete(node.id); visited.add(node.id); ordered.push(node)
   }
   bookOrder.forEach(visitPrerequisites)
-  const weeks = Array.from({ length: 12 }, (_, index) => {
+  const weeks = Array.from({ length: config.durationWeeks }, (_, index) => {
     const number = index + 1
     const kind = config.finalAssessmentWeeks.includes(number) ? 'FINAL' : config.revisionWeeks.includes(number) ? 'REVISION' : 'LEARN'
     const reservedMinutes = kind === 'FINAL' ? config.finalAssessmentMinutes : config.weeklyAssessmentMinutes + (config.monthlyAssessmentWeeks.includes(number) ? config.monthlyAssessmentMinutes : 0)
@@ -93,7 +101,7 @@ export function planCurriculum(nodes, input = {}) {
   const assigned = new Map()
   let cursor = 0
   const unscheduled = []
-  for (const node of ordered) {
+  for (const [index, node] of ordered.entries()) {
     const prerequisites = (node.prerequisiteKeys || []).map(key => byKey.get(key)).filter(Boolean)
     if (prerequisites.some(item => !assigned.has(item.id))) {
       unscheduled.push({ nodeId: node.id, title: node.title, minutes: node.estimatedMinutes, reason: 'A prerequisite could not be scheduled.' })
@@ -101,13 +109,12 @@ export function planCurriculum(nodes, input = {}) {
     }
     const earliest = prerequisites.reduce((week, item) => Math.max(week, assigned.get(item.id) || 1), 1)
     let placed = false
-    for (let i = cursor; i < learningWeeks.length; i++) {
+    const preferredWeek = Math.floor(index * learningWeeks.length / ordered.length)
+    for (let i = Math.max(cursor, preferredWeek); i < learningWeeks.length; i++) {
       const week = learningWeeks[i]
       if (week.number < earliest) continue
       const room = week.budgetMinutes - week.usedMinutes
       if (node.estimatedMinutes > room) continue
-      const target = Math.ceil(totalMinutes / learningWeeks.length)
-      if (i < learningWeeks.length - 1 && week.assignments.length && week.assignments.reduce((sum, row) => sum + row.minutes, 0) >= target) continue
       week.assignments.push({ nodeId: node.id, kind: 'LEARN', minutes: node.estimatedMinutes })
       week.usedMinutes += node.estimatedMinutes
       assigned.set(node.id, week.number)
@@ -123,7 +130,7 @@ export function planCurriculum(nodes, input = {}) {
     while (root.parentId && visibleById.has(root.parentId)) root = visibleById.get(root.parentId)
     return root
   }).filter((node, index, roots) => roots.findIndex(item => item.id === node.id) === index)
-  for (const week of weeks.filter(row => row.kind !== 'LEARN')) {
+  for (const week of weeks.filter(row => row.kind === 'REVISION')) {
     for (const node of reviewable) {
       if (week.usedMinutes + config.reviewMinutesPerUnit > week.budgetMinutes) break
       week.assignments.push({ nodeId: node.id, kind: 'REVIEW', minutes: config.reviewMinutesPerUnit })
@@ -137,12 +144,12 @@ export function planCurriculum(nodes, input = {}) {
 
 export function validateCurriculumPlan(plan, nodes) {
   const config = validateCurriculumConfig(plan.config)
-  if (!Array.isArray(plan.weeks) || plan.weeks.length !== 12) throw new Error('A curriculum must have exactly 12 weeks.')
+  if (!Array.isArray(plan.weeks) || plan.weeks.length !== config.durationWeeks) throw new Error(`A curriculum must have exactly ${config.durationWeeks} weeks.`)
   const byId = new Map(nodes.filter(node => node.status !== 'HIDDEN').map(node => [node.id, node]))
   const required = [...byId.values()].filter(node => node.required !== false && ![...byId.values()].some(child => child.parentId === node.id))
   const seen = new Map()
   for (const [index, week] of plan.weeks.entries()) {
-    if (week.number !== index + 1 || week.monthIndex !== Math.floor(index / 4) + 1) throw new Error('Weeks must be ordered in three four-week blocks.')
+    if (week.number !== index + 1 || week.monthIndex !== Math.floor(index / config.weeksPerMonth) + 1) throw new Error('Weeks must be ordered in four-week months.')
     const kind = config.finalAssessmentWeeks.includes(week.number) ? 'FINAL' : config.revisionWeeks.includes(week.number) ? 'REVISION' : 'LEARN'
     if (week.kind !== kind) throw new Error(`Week ${week.number} has an invalid type.`)
     const assigned = week.assignments.reduce((sum, row) => sum + row.minutes, 0)

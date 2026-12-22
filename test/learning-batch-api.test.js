@@ -61,7 +61,7 @@ test('book batch drafts grounded cards and questions, then publishes runnable ch
     assert.equal((await staff('/books/book/generation')).data.readiness.ready, true)
     assert.equal((await staff('/books/book/publish', 'POST', {})).status, 200)
     const blueprints = (await staff('/blueprints')).data.filter(row => row.origin === 'BOOK_PIPELINE')
-    assert.deepEqual(blueprints.map(row => row.assessmentKind).sort(), ['CHAPTER_TEST', 'PRACTICE_QUIZ'])
+    assert.deepEqual(blueprints.map(row => row.assessmentKind).sort(), ['BOOK_ASSESSMENT', 'CHAPTER_TEST', 'PRACTICE_QUIZ', 'SUBJECT_ASSESSMENT'])
     assert.ok(blueprints.every(row => row.active && row.questionCount === 3))
     assert.deepEqual(await listQuizzes(), [])
   } finally {

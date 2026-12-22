@@ -17,7 +17,7 @@ const initial = {
 }
 
 export const emptyLearning = () => ({
-  programs: [], cohorts: [], subjects: [], books: [], versions: [], curricula: [], nodes: [],
+  departments: [], programs: [], cohorts: [], subjects: [], books: [], versions: [], curricula: [], nodes: [],
   teachingAssignments: [],
   sources: [], resources: [], questions: [], blueprints: [], enrollments: [],
   accounts: [], attempts: [], progress: [], preferences: [], tasks: [],
@@ -424,8 +424,8 @@ export function addAdmin({ name, email, passwordHash, salt, role = 'main', scope
       email: normalized,
       passwordHash,
       salt,
-      role: role === 'department' ? 'department' : 'main',
-      scope: role === 'department' ? scope : null,
+      role: ['department', 'hod', 'teacher'].includes(role) ? role : 'main',
+      scope: ['department', 'hod', 'teacher'].includes(role) ? scope : null,
       active: true,
       createdBy,
       createdAt: new Date().toISOString(),
@@ -448,6 +448,16 @@ export function updateAdminPassword(email, { passwordHash, salt }) {
   })
 }
 
+export function revokeAdminSessions(id) {
+  return serializedUpdate(data => {
+    const admin = (data.admins || []).find(row => row.id === id)
+    if (!admin) return false
+    admin.tokenVersion = (admin.tokenVersion || 0) + 1
+    admin.updatedAt = new Date().toISOString()
+    return true
+  })
+}
+
 // Changes name / role / scopes / active, or password (passwordHash + salt).
 // A password change or deactivation bumps tokenVersion, which signs the admin out everywhere.
 export function updateAdmin(id, patch) {
@@ -455,12 +465,12 @@ export function updateAdmin(id, patch) {
     const admin = (data.admins || []).find(a => a.id === id)
     if (!admin) return null
     if (typeof patch.name === 'string' && patch.name.trim()) admin.name = patch.name.trim()
-    if (patch.role) admin.role = patch.role === 'department' ? 'department' : 'main'
+    if (patch.role) admin.role = ['department', 'hod', 'teacher'].includes(patch.role) ? patch.role : 'main'
     if (patch.scope && typeof patch.scope === 'object') {
-      admin.scope = admin.role === 'department' ? patch.scope : null
+      admin.scope = admin.role !== 'main' ? patch.scope : null
       delete admin.scopes // older "scope lines" format
     }
-    if (admin.role !== 'department') {
+    if (admin.role === 'main') {
       admin.scope = null
       delete admin.scopes
     }

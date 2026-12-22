@@ -9,6 +9,7 @@
     "server": "node server/index.js",
     "test": "node --test",
     "db:check": "node server/check-db.js",
+    "db:backfill-topic-quizzes": "node server/backfill-topic-quizzes.js",
     "seed:learning-demo": "node server/seed-learning-demo.js",
     "dev:full": "node server/index.js",
     "build": "vite build",

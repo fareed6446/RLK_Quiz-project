@@ -3,6 +3,7 @@ const TOKEN_KEY = 'quizora:auth_token'
 const LEARNING_TOKEN_KEY = 'quizora:learning_token'
 
 let unauthorizedHandler = null
+let learningUnauthorizedHandler = null
 
 export function getAuthToken() {
   try {
@@ -29,10 +30,25 @@ export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = fn
 }
 
+export function setLearningUnauthorizedHandler(fn) {
+  learningUnauthorizedHandler = fn
+}
+
+function getLearningToken() {
+  try { return localStorage.getItem(LEARNING_TOKEN_KEY) || '' } catch { return '' }
+}
+
+function setLearningToken(token) {
+  try {
+    if (token) localStorage.setItem(LEARNING_TOKEN_KEY, token)
+    else localStorage.removeItem(LEARNING_TOKEN_KEY)
+  } catch { /* Storage may be unavailable. */ }
+}
+
 async function request(path, options = {}) {
   const { skipAuth = false, learningAuth = false, ...fetchOptions } = options
   const isFormData = fetchOptions.body instanceof FormData
-  const token = learningAuth ? (localStorage.getItem(LEARNING_TOKEN_KEY) || '') : !skipAuth ? getAuthToken() : ''
+  const token = learningAuth ? getLearningToken() : !skipAuth ? getAuthToken() : ''
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -40,8 +56,11 @@ async function request(path, options = {}) {
   }
 
   const response = await fetch(`${apiBase}${path}`, { ...fetchOptions, headers })
-  if (response.status === 401 && learningAuth) localStorage.removeItem(LEARNING_TOKEN_KEY)
-  if (response.status === 401 && !skipAuth && !learningAuth && !path.startsWith('/auth/login')) {
+  if (response.status === 401 && learningAuth && token === getLearningToken()) {
+    setLearningToken('')
+    learningUnauthorizedHandler?.()
+  }
+  if (response.status === 401 && !skipAuth && !learningAuth && !path.startsWith('/auth/login') && token === getAuthToken()) {
     clearAuthToken()
     unauthorizedHandler?.()
   }
@@ -52,12 +71,30 @@ async function request(path, options = {}) {
 }
 
 export const learningApi = {
-  public: path => request(`/learning/public${path}`, { skipAuth: true }),
-  token: () => localStorage.getItem(LEARNING_TOKEN_KEY) || '',
-  setToken: token => token ? localStorage.setItem(LEARNING_TOKEN_KEY, token) : localStorage.removeItem(LEARNING_TOKEN_KEY),
+  public: (path, method = 'GET', payload) => request(`/learning/public${path}`, { method, skipAuth: true, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) }),
+  token: getLearningToken,
+  setToken: setLearningToken,
   staff: (path, method = 'GET', payload) => request(`/learning${path}`, { method, ...(payload === undefined ? {} : { body: payload instanceof File ? payload : JSON.stringify(payload) }), ...(payload instanceof File ? { headers: { 'Content-Type': 'application/octet-stream' } } : {}) }),
+  uploadBook: ({ programId, title, file }, onProgress) => new Promise((resolve, reject) => {
+    const query = new URLSearchParams({ programId, title, fileName: file.name, rightsStatus: 'AUTHORIZED' })
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${apiBase}/learning/books/intake?${query}`)
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.setRequestHeader('Authorization', `Bearer ${getAuthToken()}`)
+    xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress?.(Math.round(100 * event.loaded / event.total)) }
+    xhr.onerror = () => reject(new Error('Book upload failed. Check the server connection and try again.'))
+    xhr.onload = () => {
+      let result
+      try { result = JSON.parse(xhr.responseText) } catch { result = {} }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(result)
+      else reject(new Error(result.message || `Book upload failed (${xhr.status})`))
+    }
+    xhr.send(file)
+  }),
   student: (path, method = 'GET', payload) => request(`/learning${path}`, { method, learningAuth: true, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) }),
   login: payload => request('/learning/auth/login', { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
+  logout: () => request('/learning/auth/logout', { method: 'POST', learningAuth: true }),
+  changePassword: payload => request('/learning/auth/change-password', { method: 'POST', body: JSON.stringify(payload), learningAuth: true }),
   file: async (sourceId, student = true) => {
     const token = student ? localStorage.getItem(LEARNING_TOKEN_KEY) : getAuthToken()
     const response = await fetch(`${apiBase}/learning/sources/${sourceId}/file`, { headers: { Authorization: `Bearer ${token}` } })

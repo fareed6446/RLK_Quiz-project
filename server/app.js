@@ -16,6 +16,7 @@ import {
   hasAttempted,
   listAdmins,
   updateAdmin,
+  revokeAdminSessions,
   getDocument,
   getJob,
   getQuiz,
@@ -253,6 +254,7 @@ export async function createApiApp(env = process.env) {
   await mkdir(uploadDirectory, { recursive: true })
 
   const authService = createAuthService(env.SECRET_KEY)
+  const adminLoginAttempts = new Map()
   const envDefaultKey = env.GEMINI_API_KEY || env.GOOGLE_API_KEY || ''
   const envDefaultModel = env.GEMINI_MODEL || 'gemini-3.8-flash'
 
@@ -361,10 +363,19 @@ export async function createApiApp(env = process.env) {
   // Admin sign-up is disabled. Accounts are created on the server: node server/create-admin.js
 
   app.post('/api/auth/login', async (request, response) => {
+    const key = `${request.ip}:${String(request.body?.email || '').trim().toLowerCase()}`
+    const recent = (adminLoginAttempts.get(key) || []).filter(at => Date.now() - at < 600000)
+    if (recent.length >= 10) return response.status(429).json({ message: 'Too many sign-in attempts. Try again later.' })
     try {
       const result = await authService.login(request.body || {})
+      adminLoginAttempts.delete(key)
       response.json(result)
     } catch (error) {
+      if (error.status === 401) {
+        recent.push(Date.now())
+        if (adminLoginAttempts.size > 10000) adminLoginAttempts.clear()
+        adminLoginAttempts.set(key, recent)
+      }
       response.status(error.status || 401).json({ message: error.message })
     }
   })
@@ -373,7 +384,8 @@ export async function createApiApp(env = process.env) {
     response.json({ user: request.admin })
   })
 
-  app.post('/api/auth/logout', (_, response) => {
+  app.post('/api/auth/logout', requireAdmin, async (request, response) => {
+    await revokeAdminSessions(request.admin.id)
     response.json({ ok: true })
   })
 
@@ -386,13 +398,14 @@ export async function createApiApp(env = process.env) {
     const name = String(body?.name || '').trim()
     const email = String(body?.email || '').trim().toLowerCase()
     const password = String(body?.password || '')
-    const role = body?.role === 'department' ? 'department' : 'main'
+    const role = body?.role || 'main'
+    if (!['main', 'department', 'hod', 'teacher'].includes(role)) throw new Error('Choose a valid staff role.')
     const scope = normalizeScopeInput(body?.scope)
     if (body?.name !== undefined && name.length < 2) throw new Error('Please enter the full name.')
     if (body?.email !== undefined && !EMAIL_PATTERN.test(email)) throw new Error('Please enter a valid email address.')
     if (requirePassword && password.length < MIN_PASSWORD) throw new Error(`Password must be at least ${MIN_PASSWORD} characters.`)
-    if (role === 'department' && !scope.departments.length) throw new Error('A department admin needs at least one department in their scope.')
-    return { name, email, password, role, scope: role === 'department' ? scope : null }
+    if (role !== 'main' && !scope.departments.length) throw new Error('A scoped account needs at least one department.')
+    return { name, email, password, role, scope: role === 'main' ? null : scope }
   }
 
   app.get('/api/admins', requireAdmin, requireMain, async (_, response) => {
@@ -415,17 +428,18 @@ export async function createApiApp(env = process.env) {
       const target = await findAdminById(request.params.adminId)
       if (!target) return response.status(404).json({ message: 'Admin not found.' })
       const body = request.body || {}
-      const role = body.role ? (body.role === 'department' ? 'department' : 'main') : target.role === 'department' ? 'department' : 'main'
+      const role = body.role || target.role || 'main'
+      if (!['main', 'department', 'hod', 'teacher'].includes(role)) throw new Error('Choose a valid staff role.')
       const scope = body.scope !== undefined ? normalizeScopeInput(body.scope) : adminScope(target)
-      if (role === 'department' && !scope.departments.length) throw new Error('A department admin needs at least one department in their scope.')
+      if (role !== 'main' && !scope.departments.length) throw new Error('A scoped account needs at least one department.')
       if (body.name !== undefined && String(body.name).trim().length < 2) throw new Error('Please enter the full name.')
       const isSelf = target.id === request.admin.id
-      if (isSelf && (role === 'department' || body.active === false)) {
+      if (isSelf && (role !== 'main' || body.active === false)) {
         throw new Error('You cannot remove your own main-admin access or deactivate yourself.')
       }
-      const losingMain = target.role !== 'department' && (role === 'department' || body.active === false)
+      const losingMain = isMainAdmin(target) && (role !== 'main' || body.active === false)
       if (losingMain) {
-        const activeMains = (await listAdmins()).filter(a => a.role !== 'department' && a.active !== false)
+        const activeMains = (await listAdmins()).filter(a => isMainAdmin(a) && a.active !== false)
         if (activeMains.length <= 1) throw new Error('At least one active main administrator must remain.')
       }
       const updated = await updateAdmin(target.id, {

@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { learningApi } from '../lib/api'
+import { api, clearAuthToken, getAuthToken, learningApi } from '../lib/api'
 import { groupLearningNodes } from '../lib/learningWeeks'
 import { parsePublicLearningPath, publicBookUrl, publicTopicUrl } from '../lib/publicLearningRoutes'
 import { Icon } from './Icons'
 import { InstitutionsFooter } from './Brand'
-import { LearningHierarchy } from './LearningHierarchy'
-import { ChapterText } from './ChapterText'
+import { ChapterText, TopicQuiz } from './ChapterText'
 import '../public-learning-pages.css'
 
 const route = parsePublicLearningPath(window.location.pathname)
@@ -15,14 +14,48 @@ const pathways = [
   { icon: 'results', label: 'Practice', title: 'Build lasting understanding', description: 'Use practice, revision and your own study plan in the student portal.', href: '/study', action: 'Open personal study' },
 ]
 
+function ProfileMenu() {
+  const [account, setAccount] = useState(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      try {
+        if (learningApi.token()) {
+          const user = await learningApi.student('/auth/me')
+          if (active) setAccount({ type: 'learner', user })
+        } else if (getAuthToken()) {
+          const { user } = await api.authMe()
+          if (active) setAccount({ type: 'staff', user })
+        }
+      } catch { if (active) setAccount(null) }
+    }
+    load()
+    return () => { active = false }
+  }, [])
+  const signOut = async () => {
+    setBusy(true)
+    try {
+      if (account?.type === 'learner') await learningApi.logout()
+      else if (account?.type === 'staff') await api.authLogout()
+    } catch { /* Local sign-out remains available if the server cannot be reached. */ }
+    if (account?.type === 'learner') learningApi.setToken('')
+    else clearAuthToken()
+    setAccount(null); setBusy(false)
+  }
+  return <details className="pl-profile"><summary aria-label="User profile" title="User profile"><Icon name="user" size={20} /></summary><div className="pl-profile-menu">
+    {account ? <><div className="pl-profile-identity"><strong>{account.user?.name || 'Your account'}</strong><small>{account.user?.email || ''}</small></div><a href={account.type === 'staff' ? '/admin/learning' : '/study/account'}>{account.type === 'staff' ? 'Learning management' : 'My account'}</a><a href={account.type === 'staff' ? '/' : '/study'}>{account.type === 'staff' ? 'Quiz workspace' : 'Personal study'}</a><button type="button" disabled={busy} onClick={signOut}>Sign out</button></> : <><span className="pl-profile-guest">You’re browsing as a guest</span><a href="/study">Learning sign in</a></>}
+  </div></details>
+}
+
 function SiteShell({ children, search }) {
   return <div className="pl-page">
     <a className="pl-skip" href="#main-content">Skip to content</a>
-    <div className="pl-utility"><div className="pl-container pl-utility-inner"><span>Rashid Latif Khan Group</span><div><a href="/study">Personal study</a><a href="/">Faculty workspace</a></div></div></div>
     <header className="pl-header"><div className="pl-container pl-header-inner">
       <a className="pl-brand" href="/learning" aria-label="RLKG Learning home"><img src="/brand/rlk-logo-gold.png" alt="" /><span><strong>RLKG</strong><small>LEARNING</small></span></a>
       <nav className="pl-nav" aria-label="Learning navigation"><a href="/learning" aria-current={route.page === 'home' ? 'page' : undefined}>Home</a><a href="/learning/library" aria-current={['library', 'book', 'topic'].includes(route.page) ? 'page' : undefined}>Library</a><a href="/learning/about" aria-current={route.page === 'about' ? 'page' : undefined}>How it works</a></nav>
       <form className="pl-search" action="/learning/library" method="get"><Icon name="search" size={17} /><input name="q" type="search" aria-label="Search published books" placeholder="Search learning" defaultValue={search} /><button type="submit" aria-label="Search books"><Icon name="arrowRight" size={15} /></button></form>
+      <ProfileMenu />
     </div></header>
     <main id="main-content">{children}</main>
     <div className="pl-institutions"><InstitutionsFooter /></div>
@@ -62,9 +95,10 @@ function Breadcrumb({ items }) {
 function BookPage({ structure }) {
   const { book, weeks, nodes } = structure
   const byId = new Map(nodes.map(node => [node.id, node]))
-  return <section className="pl-inner-page"><div className="pl-container"><Breadcrumb items={[{ title: 'Library', href: '/learning/library' }, { title: book.title }]} /><div className="pl-book-landing"><div><p className="pl-overline">PUBLISHED BOOK</p><h1>{book.title}</h1>{book.author && <p>By {book.author}</p>}<p className="pl-page-lead">{weeks.length} {weeks.length === 1 ? 'week' : 'weeks'} · {nodes.length} {nodes.length === 1 ? 'learning unit' : 'learning units'}. Explore the hierarchy or follow the weekly plan.</p></div><div className="pl-book-landing-mark" aria-hidden="true">RLKG<br />LEARNING</div></div><LearningHierarchy book={book} academic={structure.academic} nodes={nodes} resources={structure.resources} questions={structure.questions} cards={structure.cards} blueprints={structure.blueprints} publicView /><div className="pl-week-list">{groupLearningNodes(weeks, nodes).map(group => {
+  const finalAssessments = structure.blueprints.filter(row => ['BOOK_ASSESSMENT', 'SUBJECT_ASSESSMENT'].includes(row.assessmentKind))
+  return <section className="pl-inner-page"><div className="pl-container"><Breadcrumb items={[{ title: 'Library', href: '/learning/library' }, { title: book.title }]} /><div className="pl-book-landing"><div><p className="pl-overline">PUBLISHED BOOK</p><h1>{book.title}</h1>{book.author && <p>By {book.author}</p>}<p className="pl-page-lead">{weeks.length} {weeks.length === 1 ? 'week' : 'weeks'} · {nodes.length} {nodes.length === 1 ? 'learning unit' : 'learning units'}. Follow the weekly plan below.</p></div><div className="pl-book-landing-mark" aria-hidden="true">RLKG<br />LEARNING</div></div><div className="pl-week-list">{groupLearningNodes(weeks, nodes).map(group => {
     const review = (group.assignments || []).filter(item => item.kind === 'REVIEW').map(item => byId.get(item.nodeId)).filter(Boolean)
-    return <section className="pl-week-card" key={group.number ?? 'unassigned'}><div><p className="pl-overline">{group.number ? `WEEK ${group.number}` : 'BOOK CONTENTS'}</p><h2>{group.title}</h2>{group.description && <p>{group.description}</p>}</div>{review.length > 0 && <p>Review earlier chapters:</p>}<ul>{[...group.nodes, ...review].map((node, index) => <li key={`${node.id}-${index}`}><a href={publicTopicUrl(book.id, node.id)}>{node.parentId && <span aria-hidden="true">↳ </span>}{node.title}<Icon name="arrowRight" size={16} /></a></li>)}</ul></section>
+    return <section className="pl-week-card" key={group.number ?? 'unassigned'}><div><p className="pl-overline">{group.number ? `WEEK ${group.number}` : 'BOOK CONTENTS'}</p><h2>{group.title}</h2>{group.description && <p>{group.description}</p>}</div>{review.length > 0 && <p>Review earlier chapters:</p>}<ul>{[...group.nodes, ...review].map((node, index) => <li key={`${node.id}-${index}`}><a href={publicTopicUrl(book.id, node.id)}>{node.parentId && <span aria-hidden="true">↳ </span>}{node.title}<Icon name="arrowRight" size={16} /></a></li>)}{group.kind === 'FINAL' && finalAssessments.map(row => <li key={row.assessmentKind}><a href="/study/practice">{row.assessmentKind === 'BOOK_ASSESSMENT' ? 'Book assessment' : 'Subject assessment'} · Sign in to take<Icon name="arrowRight" size={16} /></a></li>)}</ul></section>
   })}</div></div></section>
 }
 
@@ -72,8 +106,30 @@ function TopicPage({ structure, lesson }) {
   const { book, weeks, nodes } = structure
   const groups = groupLearningNodes(weeks, nodes), order = groups.flatMap(group => group.nodes)
   const index = order.findIndex(node => node.id === lesson.node.id)
+  const activeWeek = groups.find(group => group.nodes.some(node => node.id === lesson.node.id))
+  const [openWeek, setOpenWeek] = useState(String(activeWeek?.number ?? 'contents'))
+  const [openChapter, setOpenChapter] = useState(lesson.node.parentId || lesson.node.id)
+  const requestedTopic = Number(new URLSearchParams(window.location.search).get('topic'))
+  const [topicIndex, setTopicIndex] = useState(Number.isInteger(requestedTopic) && requestedTopic > 0 ? requestedTopic - 1 : 0)
+  const [activeQuiz, setActiveQuiz] = useState(null)
+  const [completedQuizzes, setCompletedQuizzes] = useState(() => new Set())
+  const jumpToTopic = position => {
+    setTopicIndex(position)
+    document.querySelector('.chapter-text')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   if (index < 0) return <NotFoundPage />
-  return <section className="pl-inner-page"><div className="pl-container"><Breadcrumb items={[{ title: 'Library', href: '/learning/library' }, { title: book.title, href: publicBookUrl(book.id) }, { title: lesson.node.title }]} /><div className="pl-reader pl-topic-reader"><aside className="pl-contents" aria-label="Book contents"><h2><a href={publicBookUrl(book.id)}>{book.title}</a></h2>{groups.map(group => <div className="pl-week-group" key={group.number ?? 'contents'}><h3>{group.number ? `Week ${group.number}: ${group.title}` : group.title}</h3>{group.nodes.map(node => <a className="pl-contents-link" key={node.id} aria-current={node.id === lesson.node.id ? 'page' : undefined} href={publicTopicUrl(book.id, node.id)}>{node.parentId ? '↳ ' : ''}{node.title}<Icon name="arrowRight" size={15} /></a>)}</div>)}</aside><article className="pl-lesson"><p className="pl-overline">LESSON {index + 1} OF {order.length}</p><h1>{lesson.node.title}</h1>{lesson.node.objectives?.length > 0 && <div className="pl-objectives"><strong>Learning objectives</strong><ul>{lesson.node.objectives.map(objective => <li key={objective}>{objective}</li>)}</ul></div>}{!lesson.chapterPages?.length && lesson.resources.map(resource => <section key={resource.id}>{resource.sections?.length ? resource.sections.map((part, partIndex) => <section className="learning-lesson-section" key={partIndex}><h2>{part.kind?.replaceAll('_', ' ')}</h2><p className="learning-text">{part.text}</p></section>) : <p className="learning-text">{resource.body}</p>}{resource.sourcePages.map((ref, refIndex) => <small key={refIndex}>Source pages {ref.pageStart}–{ref.pageEnd}{refIndex < resource.sourcePages.length - 1 ? ', ' : ''}</small>)}</section>)}<ChapterText pages={lesson.chapterPages} title={lesson.node.title} /><nav className="pl-topic-pagination" aria-label="Topic navigation">{index > 0 ? <a href={publicTopicUrl(book.id, order[index - 1].id)}><Icon name="arrowLeft" size={16} /> Previous topic</a> : <span />}{index < order.length - 1 ? <a href={publicTopicUrl(book.id, order[index + 1].id)}>Next topic <Icon name="arrowRight" size={16} /></a> : <a href={publicBookUrl(book.id)}>Back to book <Icon name="arrowRight" size={16} /></a>}</nav></article></div></div></section>
+  if (activeQuiz) return <section className="pl-inner-page"><div className="pl-container"><div className="chapter-quiz-screen"><button type="button" className="chapter-quiz-return" onClick={() => setActiveQuiz(null)}>← Back to topic</button><p className="pl-overline">{lesson.node.title}</p><h1>Quick Quiz</h1><p>Answer the questions for {activeQuiz.topicTitle}, then return to your reading.</p><TopicQuiz key={activeQuiz.id} meta={activeQuiz} autoStart onComplete={id => setCompletedQuizzes(previous => new Set([...previous, id]))} /></div></div></section>
+  return <section className="pl-inner-page"><div className="pl-container"><Breadcrumb items={[{ title: 'Library', href: '/learning/library' }, { title: book.title, href: publicBookUrl(book.id) }, { title: lesson.node.title }]} /><div className="pl-reader pl-topic-reader"><aside className="pl-contents" aria-label="Book contents"><h2><a href={publicBookUrl(book.id)}>{book.title}</a></h2>{groups.map(group => {
+    const weekKey = String(group.number ?? 'contents')
+    const expanded = openWeek === weekKey
+    const roots = group.nodes.filter(node => !node.parentId || !group.nodes.some(parent => parent.id === node.parentId))
+    return <div className="pl-week-group" key={weekKey}><button type="button" className="pl-week-toggle" aria-expanded={expanded} onClick={() => setOpenWeek(expanded ? '' : weekKey)}><span>{group.number ? `Week ${group.number}` : group.title}<small>{group.number ? group.title : ''}</small></span><span aria-hidden="true">{expanded ? '−' : '+'}</span></button>{expanded && <div className="pl-week-contents">{roots.map(node => {
+      const chapterOpen = openChapter === node.id
+      const childNodes = group.nodes.filter(child => child.parentId === node.id)
+      const checkpointTopics = structure.blueprints.filter(row => row.assessmentKind === 'TOPIC_QUIZ' && row.nodeId === node.id).sort((a, b) => a.pageNumber - b.pageNumber)
+      return <div className="pl-chapter-group" key={node.id}><div className="pl-chapter-row"><a className="pl-contents-link" aria-current={node.id === lesson.node.id ? 'page' : undefined} href={publicTopicUrl(book.id, node.id)}>{node.title}</a>{(checkpointTopics.length > 0 || childNodes.length > 0) && <button type="button" aria-label={`${chapterOpen ? 'Collapse' : 'Expand'} ${node.title}`} aria-expanded={chapterOpen} onClick={() => setOpenChapter(chapterOpen ? '' : node.id)}>{chapterOpen ? '−' : '+'}</button>}</div>{chapterOpen && <div className="pl-chapter-topics">{childNodes.map(child => <a key={child.id} className="pl-topic-link" aria-current={child.id === lesson.node.id ? 'page' : undefined} href={publicTopicUrl(book.id, child.id)}>{child.title}</a>)}{checkpointTopics.map((topic, position) => node.id === lesson.node.id ? <button type="button" key={`${topic.pageNumber}-${position}`} className="pl-topic-link" aria-current={topicIndex === position ? 'step' : undefined} onClick={() => jumpToTopic(position)}>{position + 1}. {topic.topicTitle}</button> : <a key={`${topic.pageNumber}-${position}`} className="pl-topic-link" href={`${publicTopicUrl(book.id, node.id)}?topic=${position + 1}`}>{position + 1}. {topic.topicTitle}</a>)}</div>}</div>
+    })}</div>}</div>
+  })}</aside><article className="pl-lesson"><p className="pl-overline">LESSON {index + 1} OF {order.length}</p><h1>{lesson.node.title}</h1>{lesson.node.objectives?.length > 0 && <div className="pl-objectives"><strong>Learning objectives</strong><ul>{lesson.node.objectives.map(objective => <li key={objective}>{objective}</li>)}</ul></div>}{!lesson.chapterPages?.length && lesson.resources.map(resource => <section key={resource.id}>{resource.sections?.length ? resource.sections.map((part, partIndex) => <section className="learning-lesson-section" key={partIndex}><h2>{part.kind?.replaceAll('_', ' ')}</h2><p className="learning-text">{part.text}</p></section>) : <p className="learning-text">{resource.body}</p>}{resource.sourcePages.map((ref, refIndex) => <small key={refIndex}>Source pages {ref.pageStart}–{ref.pageEnd}{refIndex < resource.sourcePages.length - 1 ? ', ' : ''}</small>)}</section>)}<ChapterText key={lesson.node.id} pages={lesson.chapterPages} title={lesson.node.title} topicQuizzes={lesson.topicQuizzes} flashcards={lesson.flashcards} completedQuizIds={[...completedQuizzes]} onStartQuiz={id => { const quiz = lesson.topicQuizzes.find(row => row.id === id); if (quiz) { setActiveQuiz(quiz); window.scrollTo(0, 0) } }} selectedTopicIndex={topicIndex} onTopicChange={setTopicIndex} nextChapterHref={index < order.length - 1 ? publicTopicUrl(book.id, order[index + 1].id) : null} bookHref={publicBookUrl(book.id)} /></article></div></div></section>
 }
 
 function AboutPage() {

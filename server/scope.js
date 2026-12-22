@@ -15,7 +15,7 @@ export function clean(value) {
 }
 
 export function isMainAdmin(admin) {
-  return Boolean(admin) && admin.role !== 'department'
+  return Boolean(admin) && (!admin.role || admin.role === 'main')
 }
 
 // Scope = four lists. Departments is required; an empty sessions / semesters / sections list means "all".

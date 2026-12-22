@@ -9,7 +9,7 @@ const legacy = {
   admins: 'id', students: 'id', verificationChallenges: 'token',
 }
 const learning = {
-  programs: 'id', cohorts: 'id', subjects: 'id', books: 'id', versions: 'id', curricula: 'id',
+  departments: 'id', programs: 'id', cohorts: 'id', subjects: 'id', books: 'id', versions: 'id', curricula: 'id',
   nodes: 'id', teachingAssignments: 'id', sources: 'id', resources: 'id',
   questions: 'id', blueprints: 'id', enrollments: 'id', accounts: 'studentId',
   attempts: 'id', progress: 'id', preferences: 'studentId', tasks: 'id',
@@ -22,7 +22,7 @@ const fields = {
   version_id: 'versionId', node_id: 'nodeId', parent_id: 'parentId',
   cohort_id: 'cohortId', subject_id: 'subjectId', admin_id: 'adminId',
   source_id: 'sourceId', blueprint_id: 'blueprintId', card_id: 'cardId',
-  logical_question_id: 'logicalQuestionId', program_id: 'programId',
+  logical_question_id: 'logicalQuestionId', program_id: 'programId', department_id: 'departmentId',
   actor_id: 'actorId', status: 'status', email: 'email',
   roll_number: 'rollNumber', department: 'department', session: 'session',
   semester: 'semester', section: 'section', updated_at: 'updatedAt',
@@ -34,6 +34,7 @@ const indexes = {
   legacy_attempts: [['quiz_id'], ['quiz_id', 'roll_number'], ['quiz_id', 'email'], ['student_id']],
   legacy_documents: [['updated_at']], legacy_jobs: [['status']],
   legacy_admins: [['email']], legacy_students: [['roll_number'], ['email'], ['department', 'session', 'semester']],
+  learning_departments: [['department']], learning_programs: [['department_id']],
   legacy_verificationChallenges: [['quiz_id'], ['student_id'], ['expires_at']],
   learning_cohorts: [['program_id'], ['department', 'session', 'semester']],
   learning_subjects: [['cohort_id']], learning_books: [['subject_id']],
@@ -66,8 +67,8 @@ function rowId(row, key, collection) {
   return value
 }
 
-function values(row) {
-  return columns.map(column => {
+function values(row, selectedColumns) {
+  return selectedColumns.map(column => {
     const value = row[fields[column]]
     if (value == null) return null
     if (['email', 'roll_number'].includes(column)) return String(value).trim().toLowerCase()
@@ -78,8 +79,9 @@ function values(row) {
 function syncCollection(db, entry, rows) {
   if (!Array.isArray(rows)) throw new Error(`${entry.scope}.${entry.name} must be an array.`)
   const existing = new Map(db.prepare(`SELECT id, position, payload FROM ${entry.table}`).all().map(row => [row.id, row]))
-  const placeholders = Array(columns.length + 3).fill('?').join(', ')
-  const names = ['id', 'position', 'payload', ...columns]
+  const selectedColumns = entry.table === 'learning_programs' || entry.table === 'learning_departments' ? columns : columns.filter(column => column !== 'department_id')
+  const placeholders = Array(selectedColumns.length + 3).fill('?').join(', ')
+  const names = ['id', 'position', 'payload', ...selectedColumns]
   const updates = names.slice(1).map(name => `${name}=excluded.${name}`).join(', ')
   const upsert = db.prepare(`INSERT INTO ${entry.table} (${names.join(', ')}) VALUES (${placeholders}) ON CONFLICT(id) DO UPDATE SET ${updates}`)
   const remove = db.prepare(`DELETE FROM ${entry.table} WHERE id=?`)
@@ -90,7 +92,7 @@ function syncCollection(db, entry, rows) {
     seen.add(id)
     const payload = JSON.stringify(row)
     const old = existing.get(id)
-    if (!old || old.payload !== payload || old.position !== position) upsert.run(id, position, payload, ...values(row))
+    if (!old || old.payload !== payload || old.position !== position) upsert.run(id, position, payload, ...values(row, selectedColumns))
     existing.delete(id)
   })
   for (const id of existing.keys()) remove.run(id)
@@ -143,7 +145,7 @@ export function createSqliteStore(dbPath, initial, emptyLearning) {
     try {
       db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;')
       const version = db.prepare('PRAGMA user_version').get().user_version
-      if (version > 2) throw new Error(`Unsupported Quizora database version ${version}.`)
+      if (version > 3) throw new Error(`Unsupported Quizora database version ${version}.`)
       if (version === 0) {
         db.exec('PRAGMA journal_mode=WAL; BEGIN IMMEDIATE;')
         try {
@@ -156,7 +158,7 @@ export function createSqliteStore(dbPath, initial, emptyLearning) {
               for (const index of indexes[entry.table] || []) db.exec(`CREATE INDEX idx_${entry.table}_${index.join('_')} ON ${entry.table} (${index.join(', ')})`)
             }
             syncState(db, imported, initial, emptyLearning)
-            db.exec('PRAGMA user_version=2;')
+            db.exec('PRAGMA user_version=3;')
           }
           db.exec('COMMIT;')
         } catch (error) { db.exec('ROLLBACK'); throw error }
@@ -167,6 +169,16 @@ export function createSqliteStore(dbPath, initial, emptyLearning) {
           db.exec(`CREATE TABLE IF NOT EXISTS learning_curricula (id TEXT PRIMARY KEY, position INTEGER NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)), ${columns.map(column => `${column} TEXT`).join(', ')})`)
           for (const index of indexes.learning_curricula) db.exec(`CREATE INDEX IF NOT EXISTS idx_learning_curricula_${index.join('_')} ON learning_curricula (${index.join(', ')})`)
           db.exec('PRAGMA user_version=2; COMMIT;')
+        } catch (error) { db.exec('ROLLBACK;'); throw error }
+      }
+      if (version === 2 || version === 1) {
+        db.exec('BEGIN IMMEDIATE;')
+        try {
+          db.exec(`ALTER TABLE learning_programs ADD COLUMN department_id TEXT`)
+          db.exec('CREATE INDEX idx_learning_programs_department_id ON learning_programs (department_id)')
+          db.exec(`CREATE TABLE learning_departments (id TEXT PRIMARY KEY, position INTEGER NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)), ${columns.map(column => `${column} TEXT`).join(', ')})`)
+          db.exec('CREATE INDEX idx_learning_departments_department ON learning_departments (department)')
+          db.exec('PRAGMA user_version=3; COMMIT;')
         } catch (error) { db.exec('ROLLBACK;'); throw error }
       }
       return db

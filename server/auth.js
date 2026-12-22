@@ -57,8 +57,8 @@ export function publicAdmin(admin) {
     id: admin.id,
     name: admin.name,
     email: admin.email,
-    role: admin.role === 'department' ? 'department' : 'main',
-    scope: admin.role === 'department' ? adminScope(admin) : null,
+    role: ['department', 'hod', 'teacher'].includes(admin.role) ? admin.role : 'main',
+    scope: ['department', 'hod', 'teacher'].includes(admin.role) ? adminScope(admin) : null,
     active: admin.active !== false,
     createdAt: admin.createdAt,
   }
@@ -82,7 +82,7 @@ export function createAuthService(envSecret) {
       if (!token) return null
       const secret = await resolveSecret()
       const payload = verifyToken(token, secret)
-      if (!payload?.sub) return null
+      if (!payload?.sub || payload.role !== 'admin') return null
       const admin = await findAdminById(payload.sub)
       // A password reset bumps tokenVersion, which signs out every existing session.
       if (!admin || admin.active === false || (payload.tv || 0) !== (admin.tokenVersion || 0)) return null

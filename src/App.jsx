@@ -17,7 +17,7 @@ import { StudentLearning } from './components/StudentLearning'
 import { PublicLearning } from './components/PublicLearning'
 import { parsePublicLearningPath } from './lib/publicLearningRoutes'
 import { parseStaffLearningPath, parseStudentLearningPath, staffLearningUrl } from './lib/learningPortalRoutes'
-import { InstitutionsFooter, RlkBrand } from './components/Brand'
+import { InstitutionsFooter, RlkBrand, LearningBrand } from './components/Brand'
 
 // Workspace pages work without a quiz; quiz pages act on the quiz that is currently open.
 const WORKSPACE_ITEMS = [
@@ -151,7 +151,7 @@ function Sidebar({ view, setView, quiz, hasQuiz, attemptsCount, isMain, adminUse
         <span className="rlk-initials rlk-initials--gold" aria-hidden="true">{getInitials(adminUser?.name)}</span>
         <div className="rlk-me__text">
           <span className="rlk-me__name">{adminUser?.name || 'Administrator'}</span>
-          <span className="rlk-me__role">{adminUser?.role === 'department' ? 'Department admin' : 'Admin'}</span>
+          <span className="rlk-me__role">{({ department: 'Department admin', hod: 'HOD', teacher: 'Teacher' })[adminUser?.role] || 'Admin'}</span>
         </div>
         <button type="button" onClick={onLogout} aria-label="Sign out" title="Sign out" className="rlk-iconbtn rlk-iconbtn--dark">
           <Icon name="logout" size={18} />
@@ -190,7 +190,7 @@ function AccountMenu({ adminUser, onLogout, openSettings, dark = false }) {
           <div className="account-info">
             <b>{adminUser?.name || 'Administrator'}</b>
             <small>{adminUser?.email}</small>
-            <small>{adminUser?.role === 'department' ? 'Department admin' : 'Main admin'}</small>
+            <small>{({ department: 'Department admin', hod: 'Head of Department', teacher: 'Teacher' })[adminUser?.role] || 'Main admin'}</small>
           </div>
           <Button className="secondary sm full" onClick={() => { setOpen(false); openSettings() }}>
             <Icon name="settings" size={14} />
@@ -295,7 +295,7 @@ export default function App() {
 
   const publicMatch = window.location.pathname.match(/^\/join\/([^/]+)\/?$/)
   const publicJoin = Boolean(publicMatch)
-  const isMain = adminUser?.role !== 'department'
+  const isMain = adminUser?.role === 'main'
   const hasQuiz = Boolean(currentQuizId) && quizLoaded && quiz.id === currentQuizId
 
   const setView = target => {
@@ -327,11 +327,16 @@ export default function App() {
       setAuthLoading(false)
       return
     }
+    if (onStudyPath() || onLearningPath()) {
+      api.health().then(health => setLearningEnabled(Boolean(health.learningEnabled))).catch(() => setLearningEnabled(false)).finally(() => setAuthLoading(false))
+      return
+    }
     Promise.allSettled([api.authStatus(), api.health()])
       .then(([authResult, healthResult]) => {
         if (authResult.status === 'fulfilled') {
           setHasAdmin(Boolean(authResult.value.hasAdmin))
           setAdminUser(authResult.value.user || null)
+          if (!authResult.value.user) clearAuthToken()
         } else setAdminUser(null)
         setLearningEnabled(healthResult.status === 'fulfilled' && Boolean(healthResult.value.learningEnabled))
       })
@@ -530,6 +535,7 @@ export default function App() {
   }
 
   if (authLoading) {
+    if (onStudyPath() || onLearningPath() || parseStaffLearningPath(window.location.pathname)) return <div className="learning-auth-shell"><div className="learning-auth-card"><LearningBrand /><h1>Opening learning portal…</h1></div></div>
     return (
       <div className="auth-shell">
         <div className="card auth-card" style={{ textAlign: 'center' }}>
@@ -548,6 +554,7 @@ export default function App() {
   if (onLearningPath()) return learningEnabled ? <PublicLearning /> : <div className="auth-shell"><div className="card auth-card"><Brand /><h1>Learning is unavailable</h1><p>Please contact your administrator.</p></div></div>
 
   if (!adminUser) {
+    if (parseStaffLearningPath(window.location.pathname)) return <StudentLearning />
     return (
       <AuthView
         hasAdmin={hasAdmin}
@@ -565,6 +572,13 @@ export default function App() {
   if (student) {
     return <Student quiz={quiz} onComplete={saveAttempt} exit={() => setStudent(false)} />
   }
+
+  if (parseStaffLearningPath(window.location.pathname)) return <div className="learning-staff-portal">
+    <a className="rlk-skip" href="#learning-staff-main">Skip to learning management</a>
+    <header className="learning-header"><LearningBrand /><nav className="learning-staff-links" aria-label="Portal links"><a href="/learning">Public library</a><a href="/">Quiz workspace</a></nav><details className="learning-profile"><summary aria-label="User profile" title="User profile"><Icon name="user" size={20} /></summary><div className="learning-profile-menu"><div className="learning-profile-identity"><strong>{adminUser.name}</strong><small>{adminUser.email}</small></div><a href="/">Quiz workspace</a><button type="button" onClick={handleLogout}>Sign out</button></div></details></header>
+    <main id="learning-staff-main" tabIndex="-1" className="learning-staff-main">{learningEnabled ? <StaffLearning adminUser={adminUser} /> : <div className="card card-padded"><h1>Learning is unavailable</h1><p>Please contact your administrator.</p></div>}</main>
+    <InstitutionsFooter />
+  </div>
 
   const quizLoading = Boolean(currentQuizId) && !quizLoaded && QUIZ_VIEWS.has(view)
 

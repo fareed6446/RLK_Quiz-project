@@ -60,7 +60,7 @@ function ChangePasswordCard({ onPasswordChanged }) {
 }
 
 export function SettingsView({ adminUser, onLogout, onPasswordChanged }) {
-  const isMain = adminUser?.role !== 'department'
+  const isMain = adminUser?.role === 'main'
   const [loading, setLoading] = useState(true)
   const [aiStatus, setAiStatus] = useState(null)
   const [apiKey, setApiKey] = useState('')

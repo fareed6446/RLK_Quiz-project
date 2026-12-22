@@ -4,6 +4,8 @@ import '../learning-hierarchy.css'
 const labels = { CHAPTER: 'Chapter', TOPIC: 'Topic', SUBTOPIC: 'Subtopic', CONCEPT: 'Concept', SECTION: 'Section' }
 
 export function LearningHierarchy({ book, academic = {}, nodes = [], resources = [], cards = [], blueprints = [], onSelect, publicView = false }) {
+  const currentVersionId = book.draftVersionId || book.activeVersionId
+  const publishedAssessment = kind => blueprints.some(row => row.assessmentKind === kind && row.active && (!currentVersionId || row.versionId === currentVersionId))
   const children = new Map()
   for (const node of nodes) children.set(node.parentId || null, [...(children.get(node.parentId || null) || []), node])
   for (const rows of children.values()) rows.sort((a, b) => a.sortOrder - b.sortOrder || a.title.localeCompare(b.title))
@@ -35,6 +37,6 @@ export function LearningHierarchy({ book, academic = {}, nodes = [], resources =
     </ul></details></li>
   }
   return <section className="lh-tree" aria-label="Learning hierarchy"><h2>Learning hierarchy</h2><p>Open a chapter to explore its topics and materials. {publicView ? 'This view shows the current published version. New AI materials appear after faculty review and publication.' : 'This editor shows approved content and drafts awaiting faculty review in the selected version.'}</p><ol className="lh-roots">
-    <li><strong>Academic program</strong> <span>{academic.program || 'Unassigned'}</span><ol><li><strong>Class / semester</strong> <span>{academic.cohort || 'Unassigned'}</span><ol><li><strong>Subject</strong> <span>{academic.subject || 'Unassigned'}</span><ol><li><strong>Book</strong> <span>{book.title}</span><ol>{(children.get(null) || []).map(node => render(node))}<li className="lh-asset"><span>Book assessment</span><small>{blueprints.filter(row => !row.nodeId && row.active).length ? 'Available in personal study' : 'Not published'}</small></li></ol></li><li className="lh-asset"><span>Subject assessment</span><small>Not published</small></li></ol></li></ol></li></ol></li>
+    <li><strong>Academic program</strong> <span>{academic.program || 'Unassigned'}</span><ol><li><strong>Class / semester</strong> <span>{academic.cohort || 'Unassigned'}</span><ol><li><strong>Subject</strong> <span>{academic.subject || 'Unassigned'}</span><ol><li><strong>Book</strong> <span>{book.title}</span><ol>{(children.get(null) || []).map(node => render(node))}<li className="lh-asset"><span>Book assessment</span><small>{publishedAssessment('BOOK_ASSESSMENT') ? 'Available in personal study' : 'Not published'}</small></li></ol></li><li className="lh-asset"><span>Subject assessment</span><small>{publishedAssessment('SUBJECT_ASSESSMENT') ? 'Available in personal study' : 'Not published'}</small></li></ol></li></ol></li></ol></li>
   </ol></section>
 }

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { suggestPdfChapters } from '../server/learning-outline.js'
 import { chapterGenerationChunks, chapterTestPlans, pdfBookReadiness } from '../server/learning-batch.js'
+import { topicQuizPlans } from '../server/learning-topic-quizzes.js'
 
 test('PDF chapter openers produce source page ranges for review', () => {
   const source = { id: 'source', mediaType: 'application/pdf', pages: [
@@ -58,4 +59,23 @@ test('PDF publication requires reviewed generated material for each chapter chun
   db.resources[0].claimEvidence.push({ kind: 'EXAMPLE' })
   db.jobs[0].status = 'FAILED'
   assert.match(pdfBookReadiness(db, version).blockers.join(' '), /finish AI generation/)
+})
+
+test('printed Quick Quiz checkpoints use approved questions from their own topic text', () => {
+  const db = {
+    nodes: [{ id: 'chapter', versionId: 'version', type: 'CHAPTER', status: 'DRAFT', sourceRefs: [{ sourceId: 'pdf', pageStart: 1, pageEnd: 2 }] }],
+    sources: [{ id: 'pdf', versionId: 'version', status: 'SUCCEEDED', mediaType: 'application/pdf', pages: [
+      { text: '1-1 First Topic\nScarcity means limited resources.\nQuick Quiz\nExplain scarcity.\n1-2 Second Topic\nTrade enables specialization.' },
+      { text: 'Quick Quiz\nExplain trade.' },
+    ] }],
+    questions: [
+      { id: 'first', versionId: 'version', nodeId: 'chapter', status: 'APPROVED', type: 'MCQ', evidence: 'Scarcity means limited resources.' },
+      { id: 'second', versionId: 'version', nodeId: 'chapter', status: 'APPROVED', type: 'MCQ', evidence: 'Trade enables specialization.' },
+      { id: 'draft', versionId: 'version', nodeId: 'chapter', status: 'DRAFT', type: 'MCQ', evidence: 'Trade enables specialization.' },
+    ],
+  }
+  const plans = topicQuizPlans(db, { id: 'book' }, { id: 'version' })
+  assert.deepEqual(plans.map(plan => [plan.topicTitle, plan.pageNumber, plan.questionIds]), [
+    ['First Topic', 1, ['first']], ['Second Topic', 2, ['second']],
+  ])
 })

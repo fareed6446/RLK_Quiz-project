@@ -3,12 +3,13 @@ const decode = value => {
 }
 
 const staffPaths = {
-  overview: '', curriculum: 'curriculum', books: 'books', access: 'enrollment',
+  overview: '', curriculum: 'curriculum', team: 'team', books: 'books', content: 'content', access: 'enrollment',
   assessments: 'assessments', reviews: 'reviews', analytics: 'reporting',
 }
 const studentPaths = {
   dashboard: '', library: 'library', practice: 'practice', plan: 'plan',
   revision: 'revision', flashcards: 'flashcards', notes: 'notes', progress: 'progress',
+  account: 'account',
 }
 
 export function parseStaffLearningPath(pathname) {

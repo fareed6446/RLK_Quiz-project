@@ -99,7 +99,7 @@ function StudentEditor({ student, students, onClose, onSaved }) {
 }
 
 export function StudentDirectory({ adminUser }) {
-  const isDepartmentAdmin = adminUser?.role === 'department'
+  const isDepartmentAdmin = adminUser?.role !== 'main'
   const fileInput = useRef(null)
   const [students, setStudents] = useState([])
   const [loading, setLoading] = useState(true)

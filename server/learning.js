@@ -1,15 +1,17 @@
 import express from 'express'
-import { createHmac, randomUUID, createHash, randomInt } from 'node:crypto'
+import { createHmac, randomUUID, createHash, randomInt, timingSafeEqual } from 'node:crypto'
 import { mkdir, readFile, writeFile, stat, unlink } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import path from 'node:path'
 import { readLearning, updateLearning, listStudents, listAdmins, getOrCreateAuthSecret } from './store.js'
 import { hashPassword, verifyPassword, extractBearerToken } from './auth.js'
-import { studentInScope, isMainAdmin } from './scope.js'
+import { studentInScope, isMainAdmin, adminScope, clean as cleanScope } from './scope.js'
 import { extractLearningDocument } from './learning-extractor.js'
 import { suggestOutline, suggestBookSections, suggestPdfChapters } from './learning-outline.js'
 import { planCurriculum, validateCurriculumPlan } from './learning-curriculum.js'
 import { chapterPagesFor } from './learning-reading.js'
+import { topicQuizPlans } from './learning-topic-quizzes.js'
+import { bookAssessmentPlans } from './learning-assessments.js'
 import { chapterGenerationChunks, chapterTestPlans, pdfBookReadiness } from './learning-batch.js'
 
 const id = () => randomUUID()
@@ -62,7 +64,7 @@ const visibleNode = (db, node) => {
 }
 const publicAccount = student => ({ id: student.id, name: student.name, email: student.email, rollNumber: student.rollNumber })
 const safeQuestion = question => ({ id: question.id, nodeId: question.nodeId, type: question.type, prompt: question.prompt, options: question.options.map(option => ({ id: option.id, text: option.text })), points: question.points })
-const published = (db, book) => !book?.archived && book?.activeVersionId && byId(db, 'versions', book.activeVersionId)?.status === 'PUBLISHED'
+const published = (db, book) => !book?.archived && !book?.unpublished && book?.activeVersionId && byId(db, 'versions', book.activeVersionId)?.status === 'PUBLISHED'
 const weeksFor = version => [...(version?.weekPlan || [])].sort((a, b) => a.number - b.number)
 const publishedCurriculum = (db, version) => db.curricula.find(row => row.id === version?.curriculumId && row.status === 'PUBLISHED')
 const learningStructure = (db, version, nodes) => {
@@ -75,7 +77,7 @@ const learningStructure = (db, version, nodes) => {
     const childWeeks = nodes.filter(child => child.parentId === node.id).map(descendantsWeek).filter(Boolean)
     return childWeeks.length ? Math.min(...childWeeks) : null
   }
-  return { weeks: curriculum.weeks.map(week => ({ number: week.number, title: week.kind === 'FINAL' ? 'Final review' : week.kind === 'REVISION' ? 'Cumulative revision' : `Month ${week.monthIndex}, Week ${week.number}`, description: `${week.usedMinutes} of ${week.budgetMinutes} minutes planned${week.kind === 'FINAL' ? ' (assessment time reserved)' : ''}`, kind: week.kind, monthIndex: week.monthIndex, assignments: week.assignments })), nodes: nodes.map(node => ({ ...node, weekNumber: descendantsWeek(node) })) }
+  return { weeks: curriculum.weeks.map(week => ({ number: week.number, title: week.kind === 'FINAL' ? 'Final assessment' : week.kind === 'REVISION' ? 'Cumulative revision' : `Month ${week.monthIndex}, Week ${week.number}`, description: `${week.usedMinutes} of ${week.budgetMinutes} minutes planned${week.kind === 'FINAL' ? ' (assessment time reserved)' : ''}`, kind: week.kind, monthIndex: week.monthIndex, assignments: week.assignments })), nodes: nodes.map(node => ({ ...node, weekNumber: descendantsWeek(node) })) }
 }
 const weekNumberFor = (version, value) => {
   if (value === null || value === '') return null
@@ -164,7 +166,8 @@ function readStudentToken(token, secret) {
   const [body, signature] = String(token || '').split('.')
   if (!body || !signature) return null
   const expected = createHmac('sha256', secret).update(body).digest('base64url')
-  if (signature !== expected) return null
+  const actualBytes = Buffer.from(signature), expectedBytes = Buffer.from(expected)
+  if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) return null
   try {
     const parsed = JSON.parse(Buffer.from(body, 'base64url').toString())
     return parsed.role === 'learner' && parsed.exp > Date.now() ? parsed : null
@@ -197,27 +200,59 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       resources: db.resources.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status, claimEvidence: (row.claimEvidence || []).map(item => ({ kind: item.kind })) })),
       questions: db.questions.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status })),
       cards: db.flashcards.filter(row => nodeIds.has(row.nodeId) && row.status === 'APPROVED').map(row => ({ nodeId: row.nodeId, status: row.status })),
-      blueprints: db.blueprints.filter(row => row.bookId === book.id && row.versionId === book.activeVersionId && row.active && (!row.nodeId || nodeIds.has(row.nodeId))).map(row => ({ nodeId: row.nodeId, active: true, assessmentKind: row.assessmentKind || null })) })
+      blueprints: db.blueprints.filter(row => row.bookId === book.id && row.versionId === book.activeVersionId && row.active && (!row.nodeId || nodeIds.has(row.nodeId))).map(row => ({ nodeId: row.nodeId, active: true, assessmentKind: row.assessmentKind || null, ...(row.assessmentKind === 'TOPIC_QUIZ' ? { topicTitle: row.topicTitle, pageNumber: row.pageNumber } : {}) })) })
   })
   router.get('/public/nodes/:nodeId/content', async (request, response) => {
     const db = await readLearning(), node = byId(db, 'nodes', request.params.nodeId), version = byId(db, 'versions', node?.versionId), book = byId(db, 'books', version?.bookId)
     if (!published(db, book) || version.id !== book.activeVersionId || !visibleNode(db, node)) throw http(404, 'Published lesson not found.')
     const resources = db.resources.filter(resource => resource.nodeId === node.id && resource.status === 'APPROVED').map(resource => ({ id: resource.id, kind: resource.kind, body: resource.body, sections: (resource.claimEvidence || []).map(item => ({ kind: item.kind, text: item.text })), sourcePages: (resource.sourceRefs || []).map(ref => ({ pageStart: ref.pageStart, pageEnd: ref.pageEnd })) }))
     if (!resources.length) throw http(404, 'Published lesson not found.')
-    response.json({ node: { id: node.id, title: node.title, objectives: node.objectives || [] }, resources, chapterPages: chapterPagesFor(db, book, node) })
+    const topicQuizzes = db.blueprints.filter(row => row.bookId === book.id && row.versionId === version.id && row.nodeId === node.id && row.assessmentKind === 'TOPIC_QUIZ' && row.active).map(row => ({ id: row.id, pageNumber: row.pageNumber, topicTitle: row.topicTitle, questionCount: row.questionIds.length }))
+    const flashcards = db.flashcards.filter(row => row.nodeId === node.id && row.versionId === version.id && row.status === 'APPROVED').map(row => ({ id: row.id, front: row.front, back: row.back, evidence: row.evidence || '', sourcePages: (row.sourceRefs || []).map(ref => ({ pageStart: ref.pageStart, pageEnd: ref.pageEnd })) }))
+    response.json({ node: { id: node.id, title: node.title, objectives: node.objectives || [] }, resources, chapterPages: chapterPagesFor(db, book, node), topicQuizzes, flashcards })
+  })
+
+  router.get('/public/topic-quizzes/:quizId', async (request, response) => {
+    const db = await readLearning(), quiz = byId(db, 'blueprints', request.params.quizId), book = byId(db, 'books', quiz?.bookId)
+    if (!published(db, book) || quiz?.versionId !== book.activeVersionId || !quiz.active || quiz.assessmentKind !== 'TOPIC_QUIZ') throw http(404, 'Topic quiz not found.')
+    const questions = quiz.questionIds.map(questionId => byId(db, 'questions', questionId)).filter(row => row?.versionId === quiz.versionId && row.status === 'APPROVED' && row.type === 'MCQ')
+    response.json({ id: quiz.id, title: quiz.title, topicTitle: quiz.topicTitle, questions: questions.map(safeQuestion) })
+  })
+  router.post('/public/topic-quizzes/:quizId/submit', async (request, response) => {
+    const db = await readLearning(), quiz = byId(db, 'blueprints', request.params.quizId), book = byId(db, 'books', quiz?.bookId)
+    if (!published(db, book) || quiz?.versionId !== book.activeVersionId || !quiz.active || quiz.assessmentKind !== 'TOPIC_QUIZ') throw http(404, 'Topic quiz not found.')
+    const answers = request.body?.answers
+    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw http(400, 'Submit answers for this quiz.')
+    const questions = quiz.questionIds.map(questionId => byId(db, 'questions', questionId)).filter(row => row?.versionId === quiz.versionId && row.status === 'APPROVED' && row.type === 'MCQ')
+    const results = questions.map(question => ({ id: question.id, correct: answers[question.id] === question.correctOptionId, correctOptionId: question.correctOptionId, explanation: question.explanation || '' }))
+    response.json({ total: results.length, correct: results.filter(row => row.correct).length, results })
   })
 
   router.post('/auth/login', async (request, response) => {
     const email = clean(request.body?.email).toLowerCase()
+    const password = String(request.body?.password || '')
+    if (!email || !password) throw http(400, 'Email and password are required.')
     const rateKey = `${request.ip}:${email}`
     const recent = (loginAttempts.get(rateKey) || []).filter(at => Date.now() - at < 600000)
     if (recent.length >= 10) throw http(429, 'Too many sign-in attempts. Try again later.')
-    recent.push(Date.now()); loginAttempts.set(rateKey, recent)
+    try {
+      const staffLogin = await authService.login({ email, password })
+      loginAttempts.delete(rateKey)
+      return response.json({ ...staffLogin, role: 'staff' })
+    } catch (error) {
+      if (error.status !== 401) throw error
+    }
     const account = (await readLearning()).accounts.find(row => row.email === email)
     const student = (await listStudents()).find(row => row.id === account?.studentId && row.active !== false)
-    if (!student || !account?.active || !verifyPassword(request.body?.password || '', account.salt, account.passwordHash)) throw http(401, 'Invalid email or password.')
+    if (!student || !account?.active || !verifyPassword(password, account.salt, account.passwordHash)) {
+      recent.push(Date.now())
+      if (loginAttempts.size > 10000) loginAttempts.clear()
+      loginAttempts.set(rateKey, recent)
+      throw http(401, 'Invalid email or password.')
+    }
+    loginAttempts.delete(rateKey)
     const secret = env.SECRET_KEY && env.SECRET_KEY !== 'replace-for-production' ? env.SECRET_KEY : await getOrCreateAuthSecret()
-    response.json({ token: signStudent(student.id, secret, account.tokenVersion || 0), user: publicAccount(student) })
+    response.json({ token: signStudent(student.id, secret, account.tokenVersion || 0), user: publicAccount(student), role: 'learner' })
   })
 
   router.use(async (request, response, next) => {
@@ -245,6 +280,16 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     return students.filter(student => cohorts.some(cohort => cohort.department.toLowerCase() === student.department.toLowerCase() && cohort.session.toLowerCase() === student.session.toLowerCase() && cohort.semester.toLowerCase() === student.semester.toLowerCase() && (!cohort.section || cohort.section.toLowerCase() === student.section.toLowerCase())))
   }
   const cohortInScope = (admin, cohort) => isMainAdmin(admin) || studentInScope(admin, { department: cohort.department, session: cohort.session, semester: cohort.semester, section: cohort.section })
+  const departmentInScope = (admin, department) => Boolean(department && adminScope(admin).departments.some(value => cleanScope(value) === cleanScope(department.code)))
+  const canUseProgram = (db, admin, program) => {
+    if (!program) return false
+    if (isMainAdmin(admin)) return true
+    const department = byId(db, 'departments', program.departmentId)
+    if (!department?.active || !departmentInScope(admin, department)) return false
+    return admin.role === 'hod' ? department.hodAdminId === admin.id : admin.role === 'teacher'
+  }
+  const canUploadProgram = (db, admin, program) => isMainAdmin(admin) || admin.role === 'teacher' && canUseProgram(db, admin, program)
+  const canManageProgram = (db, admin, program) => isMainAdmin(admin) || admin.role === 'hod' && canUseProgram(db, admin, program)
   const inCohort = (cohort, student) => cohort.department.toLowerCase() === student.department.toLowerCase() && cohort.session.toLowerCase() === student.session.toLowerCase() && cohort.semester.toLowerCase() === student.semester.toLowerCase() && (!cohort.section || cohort.section.toLowerCase() === student.section.toLowerCase())
   const checkBook = (db, request, book, draft = false) => {
     if (!book) throw http(404, 'Book not found.')
@@ -252,6 +297,8 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const cohort = byId(db, 'cohorts', subject?.cohortId)
     if (!cohort) throw http(404, 'Book not found.')
     if (request.learningActor.type === 'staff') {
+      const program = byId(db, 'programs', cohort.programId)
+      if (program?.departmentId && canUseProgram(db, request.learningActor.admin, program)) return { subject, cohort }
       if (!cohortInScope(request.learningActor.admin, cohort)) throw http(404, 'Book not found.')
       if (!isMainAdmin(request.learningActor.admin) && !db.teachingAssignments.some(row => row.adminId === request.learningActor.admin.id && row.subjectId === subject.id && row.active)) throw http(404, 'Book not found.')
     } else {
@@ -268,6 +315,31 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   const audit = (db, request, action, targetId) => db.audit.push({ id: id(), actorId: request.learningActor.admin?.id || request.learningActor.student?.id, action, targetId, at: now() })
 
   router.get('/auth/me', (request, response) => response.json(request.learningActor.type === 'staff' ? request.learningActor.admin : publicAccount(request.learningActor.student)))
+  router.post('/auth/logout', learner, async (request, response) => {
+    await updateLearning(db => {
+      const account = db.accounts.find(row => row.studentId === request.learningActor.student.id && row.active)
+      if (!account) throw http(401, 'Learning sign-in required.')
+      account.tokenVersion = (account.tokenVersion || 0) + 1
+      account.updatedAt = now()
+      audit(db, request, 'LEARNER_SIGNED_OUT', account.studentId)
+    })
+    response.json({ ok: true })
+  })
+  router.post('/auth/change-password', learner, async (request, response) => {
+    const currentPassword = String(request.body?.currentPassword || '')
+    const newPassword = String(request.body?.newPassword || '')
+    if (newPassword.length < 12) throw http(400, 'New password must contain at least 12 characters.')
+    const result = await updateLearning(db => {
+      const account = db.accounts.find(row => row.studentId === request.learningActor.student.id && row.active)
+      if (!account || !verifyPassword(currentPassword, account.salt, account.passwordHash)) throw http(400, 'Current password is incorrect.')
+      if (currentPassword === newPassword) throw http(400, 'Choose a different new password.')
+      Object.assign(account, hashPassword(newPassword), { tokenVersion: (account.tokenVersion || 0) + 1, updatedAt: now() })
+      audit(db, request, 'LEARNER_PASSWORD_CHANGED', account.studentId)
+      return { studentId: account.studentId, tokenVersion: account.tokenVersion }
+    })
+    const secret = env.SECRET_KEY && env.SECRET_KEY !== 'replace-for-production' ? env.SECRET_KEY : await getOrCreateAuthSecret()
+    response.json({ token: signStudent(result.studentId, secret, result.tokenVersion) })
+  })
   router.get('/students', staff, async (request, response) => response.json((await studentsInScope(request.learningActor.admin)).map(publicAccount)))
   router.post('/students/:studentId/account', staff, async (request, response) => {
     const student = (await studentsInScope(request.learningActor.admin)).find(row => row.id === request.params.studentId)
@@ -286,28 +358,77 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     response.json(account)
   })
 
+  router.get('/departments', staff, async (request, response) => {
+    const db = await readLearning()
+    response.json(db.departments.filter(row => isMainAdmin(request.learningActor.admin) || departmentInScope(request.learningActor.admin, row) && (request.learningActor.admin.role !== 'hod' || row.hodAdminId === request.learningActor.admin.id)))
+  })
+  router.post('/departments', staff, mainOnly, async (request, response) => {
+    const row = await updateLearning(db => {
+      const name = requireText(request.body?.name, 'Department name')
+      const code = requireText(request.body?.code, 'Department code', 30).toUpperCase()
+      if (db.departments.some(item => item.code === code || cleanScope(item.name) === cleanScope(name))) throw http(409, 'Department already exists.')
+      const department = { id: id(), name, code, hodAdminId: null, active: true, revision: 0, createdAt: now(), updatedAt: now() }
+      db.departments.push(department); audit(db, request, 'DEPARTMENT_CREATED', department.id)
+      return department
+    })
+    response.status(201).json(row)
+  })
+  router.patch('/departments/:departmentId', staff, mainOnly, async (request, response) => {
+    const admins = await listAdmins()
+    const row = await updateLearning(db => {
+      const department = byId(db, 'departments', request.params.departmentId)
+      if (!department) throw http(404, 'Department not found.')
+      requireRevision(department, request.body)
+      if (request.body?.name !== undefined) department.name = requireText(request.body.name, 'Department name')
+      if (request.body?.hodAdminId !== undefined) {
+        const hod = admins.find(admin => admin.id === request.body.hodAdminId && admin.role === 'hod' && admin.active !== false)
+        if (request.body.hodAdminId && (!hod || !departmentInScope(hod, department))) throw http(400, 'Choose an active HOD assigned to this department.')
+        department.hodAdminId = request.body.hodAdminId || null
+      }
+      if (request.body?.active !== undefined) {
+        if (typeof request.body.active !== 'boolean') throw http(400, 'Active must be true or false.')
+        if (!request.body.active && db.programs.some(item => item.departmentId === department.id && item.active)) throw http(409, 'Archive department programs first.')
+        department.active = request.body.active
+      }
+      department.revision++; department.updatedAt = now(); audit(db, request, 'DEPARTMENT_UPDATED', department.id)
+      return department
+    })
+    response.json(row)
+  })
+
   router.get('/programs', staff, async (request, response) => {
     const db = await readLearning()
     if (isMainAdmin(request.learningActor.admin)) return response.json(db.programs)
     const subjectIds = new Set(db.teachingAssignments.filter(row => row.adminId === request.learningActor.admin.id && row.active).map(row => row.subjectId))
     const programIds = new Set(db.subjects.filter(row => subjectIds.has(row.id)).map(row => byId(db, 'cohorts', row.cohortId)).filter(row => row && cohortInScope(request.learningActor.admin, row)).map(row => row.programId))
-    response.json(db.programs.filter(row => programIds.has(row.id)))
+    response.json(db.programs.filter(row => programIds.has(row.id) || row.departmentId && canUseProgram(db, request.learningActor.admin, row)))
   })
-  router.post('/programs', staff, mainOnly, async (request, response) => {
+  router.post('/programs', staff, async (request, response) => {
     const name = requireText(request.body?.name, 'Program name')
     const code = requireText(request.body?.code, 'Program code', 30).toUpperCase()
     const row = await updateLearning(db => {
       if (db.programs.some(item => item.code === code)) throw http(409, 'Program code already exists.')
-      const program = { id: id(), name, code, active: true, revision: 0, createdAt: now(), updatedAt: now() }
+      const department = byId(db, 'departments', request.body?.departmentId)
+      if (!isMainAdmin(request.learningActor.admin) && request.learningActor.admin.role !== 'hod') throw http(403, 'HOD access required.')
+      if (request.learningActor.admin.role === 'hod' && (!department?.active || department.hodAdminId !== request.learningActor.admin.id || !departmentInScope(request.learningActor.admin, department))) throw http(403, 'This department is not assigned to you.')
+      if (request.body?.departmentId && !department?.active) throw http(400, 'Choose an active department.')
+      const program = { id: id(), departmentId: department?.id || null, name, code, active: true, revision: 0, createdAt: now(), updatedAt: now() }
       db.programs.push(program); audit(db, request, 'PROGRAM_CREATED', program.id); return program
     })
     response.status(201).json(row)
   })
-  router.patch('/programs/:programId', staff, mainOnly, async (request, response) => {
+  router.patch('/programs/:programId', staff, async (request, response) => {
     const row = await updateLearning(db => {
       const program = byId(db, 'programs', request.params.programId)
       if (!program) throw http(404, 'Program not found.')
+      if (!canManageProgram(db, request.learningActor.admin, program)) throw http(404, 'Program not found.')
       requireRevision(program, request.body)
+      if (request.body?.departmentId !== undefined) {
+        if (!isMainAdmin(request.learningActor.admin)) throw http(403, 'Only the main admin can reassign a program.')
+        const department = byId(db, 'departments', request.body.departmentId)
+        if (!department?.active) throw http(400, 'Choose an active department.')
+        program.departmentId = department.id
+      }
       if (request.body?.name !== undefined) program.name = requireText(request.body.name, 'Program name')
       if (request.body?.code !== undefined) {
         const code = requireText(request.body.code, 'Program code', 30).toUpperCase()
@@ -327,7 +448,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   router.get('/cohorts', staff, async (request, response) => {
     const db = await readLearning()
     const assigned = new Set(db.teachingAssignments.filter(row => row.adminId === request.learningActor.admin.id && row.active).map(row => byId(db, 'subjects', row.subjectId)?.cohortId))
-    response.json(db.cohorts.filter(row => cohortInScope(request.learningActor.admin, row) && (isMainAdmin(request.learningActor.admin) || assigned.has(row.id))))
+    response.json(db.cohorts.filter(row => row.programId && byId(db, 'programs', row.programId)?.departmentId && canUseProgram(db, request.learningActor.admin, byId(db, 'programs', row.programId)) || cohortInScope(request.learningActor.admin, row) && (isMainAdmin(request.learningActor.admin) || assigned.has(row.id))))
   })
   router.post('/cohorts', staff, mainOnly, async (request, response) => {
     const input = request.body || {}
@@ -373,7 +494,10 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   })
   router.get('/subjects', staff, async (request, response) => {
     const db = await readLearning()
-    response.json(db.subjects.filter(row => cohortInScope(request.learningActor.admin, byId(db, 'cohorts', row.cohortId) || {}) && (isMainAdmin(request.learningActor.admin) || db.teachingAssignments.some(assignment => assignment.adminId === request.learningActor.admin.id && assignment.subjectId === row.id && assignment.active))))
+    response.json(db.subjects.filter(row => {
+      const cohort = byId(db, 'cohorts', row.cohortId), program = byId(db, 'programs', cohort?.programId)
+      return program?.departmentId && canUseProgram(db, request.learningActor.admin, program) || cohortInScope(request.learningActor.admin, cohort || {}) && (isMainAdmin(request.learningActor.admin) || db.teachingAssignments.some(assignment => assignment.adminId === request.learningActor.admin.id && assignment.subjectId === row.id && assignment.active))
+    }))
   })
   router.post('/subjects', staff, mainOnly, async (request, response) => {
     const input = request.body || {}
@@ -460,6 +584,45 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       return book
     })
     response.status(201).json(row)
+  })
+  // A program-wide PDF intake keeps the admin form small while preserving the
+  // existing program -> cohort -> subject -> book data model.
+  router.post('/books/intake', staff, express.raw({ type: 'application/octet-stream', limit: '30mb' }), async (request, response) => {
+    const programId = requireText(request.query.programId, 'Program ID', 100)
+    const title = requireText(request.query.title, 'Book name')
+    const originalName = requireText(request.query.fileName, 'File name', 255)
+    if (request.query.rightsStatus !== 'AUTHORIZED') throw http(400, 'Authorized content rights must be confirmed.')
+    if (path.extname(originalName).toLowerCase() !== '.pdf' || !Buffer.isBuffer(request.body) || !request.body.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw http(400, 'Upload a valid PDF book.')
+    if (request.body.length > 30 * 1024 * 1024) throw http(413, 'PDF exceeds 30 MB.')
+    const existing = await readLearning()
+    if (!canUploadProgram(existing, request.learningActor.admin, byId(existing, 'programs', programId))) throw http(403, 'Choose a program in your assigned department.')
+    const sourceId = id(), bookId = id(), filePath = path.resolve('server/data/learning-sources', `${sourceId}.pdf`)
+    await mkdir(path.dirname(filePath), { recursive: true })
+    await writeFile(filePath, request.body)
+    const result = await updateLearning(db => {
+      const program = byId(db, 'programs', programId)
+      if (!program?.active) throw http(404, 'Active program not found.')
+      if (!canUploadProgram(db, request.learningActor.admin, program)) throw http(403, 'Choose a program in your assigned department.')
+      const cohortCode = `PROGRAM-${program.id.slice(0, 20).toUpperCase()}`
+      let cohort = db.cohorts.find(row => row.programId === program.id && row.code === cohortCode)
+      if (!cohort) {
+        cohort = { id: id(), programId: program.id, name: 'Program-wide learning', code: cohortCode, department: byId(db, 'departments', program.departmentId)?.code || 'Program-wide', session: 'Open', semester: 'All', section: '', active: true, revision: 0, createdAt: now(), updatedAt: now() }
+        db.cohorts.push(cohort)
+      }
+      if (!cohort.active) throw http(409, 'Restore the program-wide learning cohort before uploading.')
+      const subject = { id: id(), cohortId: cohort.id, name: title, code: `BOOK-${bookId.slice(0, 20).toUpperCase()}`, active: true, revision: 0, createdAt: now(), updatedAt: now() }
+      const version = { id: id(), bookId, number: 1, status: 'DRAFT', revision: 0, weekPlan: [], createdAt: now(), updatedAt: now() }
+      const book = { id: bookId, subjectId: subject.id, title, author: '', edition: '', rightsStatus: 'AUTHORIZED', createdBy: request.learningActor.admin.id, activeVersionId: null, draftVersionId: version.id, archived: false, revision: 0, createdAt: now(), updatedAt: now() }
+      const source = { id: sourceId, versionId: version.id, originalName, mediaType: 'application/pdf', hash: createHash('sha256').update(request.body).digest('hex'), size: request.body.length, filePath, autoGenerate: false, status: 'QUEUED', pages: [], createdAt: now(), updatedAt: now() }
+      const extractJob = { id: id(), sourceId, versionId: version.id, status: 'QUEUED', stage: 'EXTRACT', progress: 0, retryCount: 0, createdAt: now(), updatedAt: now() }
+      const intakeJob = { id: id(), sourceId, versionId: version.id, status: 'QUEUED', stage: 'INTAKE', progress: 0, retryCount: 0, createdAt: now(), updatedAt: now() }
+      book.intakeJobId = intakeJob.id
+      db.subjects.push(subject); db.versions.push(version); db.books.push(book); db.sources.push(source); db.jobs.push(extractJob, intakeJob)
+      audit(db, request, 'BOOK_INTAKE_CREATED', book.id)
+      return { bookId, sourceId, extractJobId: extractJob.id, intakeJobId: intakeJob.id }
+    }).catch(async error => { await unlink(filePath).catch(() => {}); throw error })
+    setImmediate(() => runExtraction(result.extractJobId).catch(error => console.error('Book intake extraction failed:', error.message)))
+    response.status(202).json(result)
   })
   router.patch('/books/:bookId', staff, async (request, response) => {
     const row = await updateLearning(db => {
@@ -875,6 +1038,50 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     timer.unref()
     return { owner, stop: () => clearInterval(timer) }
   }
+  const runIntake = async jobId => {
+    const lease = await claimJob(jobId, 'INTAKE')
+    if (!lease) return
+    try {
+      const db = await readLearning(), job = byId(db, 'jobs', jobId), source = byId(db, 'sources', job?.sourceId)
+      if (source?.status !== 'SUCCEEDED') throw new Error(source?.warning || 'PDF extraction did not produce readable pages.')
+      const version = byId(db, 'versions', job.versionId)
+      if (version?.status !== 'DRAFT') throw new Error('The book draft is no longer available.')
+      await updateLearning(data => {
+        const work = byId(data, 'jobs', jobId), current = byId(data, 'versions', version.id), pdf = byId(data, 'sources', source.id)
+        if (work?.leaseOwner !== lease.owner || current?.status !== 'DRAFT') return
+        let chapters = data.nodes.filter(node => node.versionId === current.id && node.type === 'CHAPTER')
+        if (!chapters.length) {
+          const suggestions = suggestPdfChapters(pdf)
+          if (!suggestions.length) throw new Error('No reliable chapter boundaries were found. Review the PDF and add chapters manually.')
+          chapters = suggestions.map((item, index) => ({ id: id(), versionId: current.id, parentId: null, weekNumber: null, nodeKey: item.key, type: 'CHAPTER', title: item.title, sortOrder: index + 1, objectives: [], estimatedMinutes: Math.min(120, Math.max(30, (item.sourceRefs[0].pageEnd - item.sourceRefs[0].pageStart + 1) * 4)), sourceRefs: item.sourceRefs, prerequisiteKeys: [], status: 'DRAFT', revision: 0, createdAt: now(), updatedAt: now() }))
+          data.nodes.push(...chapters)
+          current.revision += 1; current.updatedAt = now()
+        }
+        if (!current.curriculumId) {
+          const proposal = planCurriculum(chapters)
+          if (proposal.unscheduled.length) throw new Error(`The curriculum could not place ${proposal.unscheduled.length} chapters. Review their estimated study time.`)
+          current.weekPlan = proposal.weeks.map(week => ({ number: week.number, title: `Month ${week.monthIndex}, Week ${((week.number - 1) % 4) + 1}` }))
+          for (const week of proposal.weeks) for (const assignment of week.assignments.filter(item => item.kind === 'LEARN')) byId(data, 'nodes', assignment.nodeId).weekNumber = week.number
+          const curriculum = { ...proposal, id: id(), bookId: current.bookId, versionId: current.id, sourceRevision: current.revision, revision: 0, status: 'DRAFT', createdAt: now(), updatedAt: now() }
+          data.curricula.push(curriculum); current.curriculumId = curriculum.id
+        }
+        work.progress = 45; work.updatedAt = now()
+      })
+      const result = await scheduleBookGeneration(version.id, source.id)
+      await updateLearning(data => {
+        const work = byId(data, 'jobs', jobId)
+        if (work?.leaseOwner !== lease.owner) return
+        work.status = 'NEEDS_REVIEW'; work.progress = 55; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
+        work.queuedChunks = result.totalChunks
+      })
+    } catch (error) {
+      await updateLearning(data => {
+        const work = byId(data, 'jobs', jobId)
+        if (work?.leaseOwner !== lease.owner) return
+        work.status = 'FAILED'; work.errorCode = 'INTAKE_FAILED'; work.errorMessage = String(error.message || 'Book preparation failed.').slice(0, 300); work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
+      })
+    } finally { lease.stop() }
+  }
   const runExtraction = async jobId => {
     const lease = await claimJob(jobId, 'EXTRACT')
     if (!lease) return
@@ -902,7 +1109,11 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         if (item) { item.status = 'FAILED'; item.warning = 'Extraction failed. Check that the document is readable.' }
         work.status = 'FAILED'; work.errorCode = 'EXTRACTION_FAILED'; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
       })
-    } finally { lease.stop() }
+    } finally {
+      lease.stop()
+      const db = await readLearning(), intake = db.jobs.find(row => row.stage === 'INTAKE' && row.sourceId === source?.id && row.status === 'QUEUED')
+      if (intake) setImmediate(() => runIntake(intake.id).catch(error => console.error('Book intake failed:', error.message)))
+    }
   }
   router.post('/books/:bookId/sources', staff, express.raw({ type: 'application/octet-stream', limit: '30mb' }), async (request, response) => {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
@@ -1002,18 +1213,26 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         work.status = 'NEEDS_REVIEW'; work.progress = 100; work.questionCount = validQuestions.length; work.cardCount = validCards.length; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
       })
     } catch (error) {
-      console.error(`Learning generation ${jobId} failed:`, error.message)
+      const networkBlocked = ['EACCES', 'EPERM'].includes(error.cause?.code || error.code)
+      const transient = !networkBlocked && (error.name === 'TimeoutError' || ['ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(error.cause?.code || error.code) || /\(429\)|\(503\)|timeout/i.test(error.message || ''))
+      const errorMessage = networkBlocked ? 'The local server cannot connect to Gemini over HTTPS. Restart it with outbound network access, then retry the pipeline.' : String(error.message || 'Gemini generation failed.').slice(0, 300)
+      console.error(`Learning generation ${jobId} failed:`, errorMessage)
       await updateLearning(data => {
         const work = byId(data, 'jobs', jobId)
         if (work?.leaseOwner !== lease.owner) return
-        work.status = 'FAILED'; work.errorCode = 'GENERATION_FAILED'; work.retryCount += 1; work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
+        work.retryCount += 1
+        work.status = transient && work.retryCount < 3 ? 'QUEUED' : 'FAILED'
+        work.errorCode = networkBlocked ? 'GEMINI_NETWORK_BLOCKED' : transient ? 'GEMINI_TRANSIENT_FAILURE' : 'GENERATION_FAILED'
+        work.errorMessage = errorMessage
+        work.nextAttemptAt = work.status === 'QUEUED' ? new Date(Date.now() + work.retryCount * 30000).toISOString() : null
+        work.leaseOwner = null; work.leaseUntil = null; work.updatedAt = now()
       })
     } finally { lease.stop(); generationActive.delete(jobId); setImmediate(() => pumpGeneration().catch(error => console.error('Learning generation queue failed:', error.message))) }
   }
   const generationActive = new Set()
   const pumpGeneration = async () => {
     const db = await readLearning()
-    for (const job of db.jobs.filter(row => row.stage === 'GENERATE' && (row.status === 'QUEUED' || row.status === 'RUNNING' && Date.parse(row.leaseUntil || 0) <= Date.now()))) {
+    for (const job of db.jobs.filter(row => row.stage === 'GENERATE' && (row.status === 'QUEUED' && (!row.nextAttemptAt || Date.parse(row.nextAttemptAt) <= Date.now()) || row.status === 'RUNNING' && Date.parse(row.leaseUntil || 0) <= Date.now()))) {
       if (generationActive.size >= 2) break
       if (generationActive.has(job.id)) continue
       generationActive.add(job.id)
@@ -1060,6 +1279,103 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     })
     const active = await getActiveGemini()
     response.json({ configured: active.service.configured, draftVersionId: version?.id || null, readiness: version ? pdfBookReadiness(db, version) : null, total: chunks.length, queued: chunkStatus.filter(status => status === 'QUEUED').length, running: chunkStatus.filter(status => status === 'RUNNING').length, needsReview: chunkStatus.filter(status => status === 'NEEDS_REVIEW' || status === 'SUCCEEDED').length, failed: chunkStatus.filter(status => status === 'FAILED').length, questionDrafts: db.questions.filter(row => row.versionId === version?.id && row.origin === 'AI').length, flashcardDrafts: db.flashcards.filter(row => row.versionId === version?.id && row.origin === 'AI').length })
+  })
+  router.get('/books/:bookId/review-summary', staff, async (request, response) => {
+    const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
+    checkBook(db, request, book)
+    const version = activeVersion(db, request, book)
+    const curriculum = db.curricula.find(row => row.id === version.curriculumId)
+    const chapters = db.nodes.filter(row => row.versionId === version.id && row.type === 'CHAPTER' && row.status !== 'HIDDEN').sort((a, b) => a.sortOrder - b.sortOrder)
+    const rows = chapters.map(chapter => {
+      const resources = db.resources.filter(row => row.nodeId === chapter.id)
+      const questions = db.questions.filter(row => row.nodeId === chapter.id)
+      const cards = db.flashcards.filter(row => row.nodeId === chapter.id)
+      const count = (items, status) => items.filter(row => row.status === status).length
+      return { id: chapter.id, title: chapter.title, weekNumber: chapter.weekNumber, draftLessons: count(resources, 'DRAFT'), approvedLessons: count(resources, 'APPROVED'), draftQuestions: count(questions, 'DRAFT'), approvedQuestions: count(questions, 'APPROVED'), draftCards: count(cards, 'DRAFT'), approvedCards: count(cards, 'APPROVED') }
+    })
+    const readiness = version.status === 'DRAFT' ? pdfBookReadiness(db, version) : { ready: true, blockers: [] }
+    response.json({ version: { number: version.number, status: version.status }, curriculum: curriculum ? { status: curriculum.status, revision: curriculum.revision, coverage: curriculum.coverage } : null, chapters: rows, totals: { chapters: rows.length, draftLessons: rows.reduce((sum, row) => sum + row.draftLessons, 0), approvedLessons: rows.reduce((sum, row) => sum + row.approvedLessons, 0), draftQuestions: rows.reduce((sum, row) => sum + row.draftQuestions, 0), approvedQuestions: rows.reduce((sum, row) => sum + row.approvedQuestions, 0), draftCards: rows.reduce((sum, row) => sum + row.draftCards, 0), approvedCards: rows.reduce((sum, row) => sum + row.approvedCards, 0) }, readiness: { ready: readiness.ready, blockerCount: readiness.blockers.length, firstBlocker: readiness.blockers[0] || null } })
+  })
+  router.post('/books/:bookId/review-batch', staff, async (request, response) => {
+    const result = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.draftVersionId)
+      if (!version || version.status !== 'DRAFT') throw http(409, 'Only draft books can be reviewed.')
+      const scope = request.body?.scope
+      if (!['CHAPTER', 'BOOK'].includes(scope)) throw http(400, 'Choose a chapter or the whole book.')
+      const chapter = scope === 'CHAPTER' ? byId(db, 'nodes', request.body?.nodeId) : null
+      if (scope === 'CHAPTER' && (chapter?.versionId !== version.id || chapter.type !== 'CHAPTER')) throw http(404, 'Chapter not found in this draft.')
+      const nodeIds = new Set(descendants(db, version.id, chapter?.id).map(node => node.id))
+      const selected = [
+        ['lessons', db.resources.filter(row => nodeIds.has(row.nodeId) && row.status === 'DRAFT')],
+        ['questions', db.questions.filter(row => row.versionId === version.id && nodeIds.has(row.nodeId) && row.status === 'DRAFT')],
+        ['flashcards', db.flashcards.filter(row => row.versionId === version.id && nodeIds.has(row.nodeId) && row.status === 'DRAFT')],
+      ]
+      const approved = { lessons: 0, questions: 0, flashcards: 0 }, skipped = []
+      const reviewedAt = now()
+      for (const [kind, rows] of selected) for (const row of rows) {
+        let reason = ''
+        if (!row.sourceRefs?.length || !validSourceRefs(db, version.id, row.sourceRefs)) reason = 'Missing or unreadable PDF source pages'
+        else if (row.origin === 'AI' && kind === 'lessons' && !(row.claimEvidence ? claimsInRefs(db, row) : evidenceInRefs(db, row.sourceRefs, row.evidence))) reason = 'Lesson claim does not match PDF evidence'
+        else if (row.origin === 'AI' && kind !== 'lessons' && !evidenceInRefs(db, row.sourceRefs, row.evidence)) reason = 'Generated item does not match PDF evidence'
+        if (reason) { skipped.push({ id: row.id, nodeId: row.nodeId, kind, reason }); continue }
+        row.status = 'APPROVED'; row.reviewedBy = request.learningActor.admin.id; row.reviewedAt = reviewedAt; row.updatedAt = reviewedAt
+        if (kind === 'lessons') {
+          const node = byId(db, 'nodes', row.nodeId)
+          if (row.claimEvidence?.length && !node.objectives?.length) {
+            const objectives = row.claimEvidence.filter(item => item.kind === 'OBJECTIVE').map(item => item.text)
+            if (objectives.length) { node.objectives = objectives; node.revision += 1; node.updatedAt = reviewedAt }
+          }
+        }
+        approved[kind] += 1
+      }
+      audit(db, request, 'BOOK_CONTENT_BATCH_REVIEWED', scope === 'CHAPTER' ? chapter.id : book.id)
+      return { approved, skipped, readiness: pdfBookReadiness(db, version) }
+    })
+    response.json(result)
+  })
+  router.get('/books/:bookId/intake', staff, async (request, response) => {
+    const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
+    checkBook(db, request, book)
+    const intake = byId(db, 'jobs', book.intakeJobId)
+    if (!intake) throw http(404, 'This book was not created through the upload pipeline.')
+    const version = byId(db, 'versions', intake.versionId)
+    const source = byId(db, 'sources', intake.sourceId)
+    const extract = db.jobs.find(row => row.sourceId === source?.id && row.stage === 'EXTRACT')
+    const generation = db.jobs.filter(row => row.versionId === version.id && row.sourceId === source?.id && row.stage === 'GENERATE' && row.batchId)
+    const chapters = db.nodes.filter(row => row.versionId === version.id && row.type === 'CHAPTER')
+    let chunks = [], chunkError = null
+    if (source?.status === 'SUCCEEDED') {
+      try { chunks = chapterGenerationChunks(chapters, source) }
+      catch (error) { chunkError = error.message }
+    }
+    const chunkStatuses = chunks.map(chunk => {
+      const attempts = generation.filter(row => row.nodeId === chunk.nodeId && row.pageStart === chunk.pageStart && row.pageEnd === chunk.pageEnd)
+      return ['NEEDS_REVIEW', 'SUCCEEDED', 'RUNNING', 'QUEUED', 'FAILED'].find(status => attempts.some(row => row.status === status)) || 'QUEUED'
+    })
+    const completed = chunkStatuses.filter(status => ['NEEDS_REVIEW', 'SUCCEEDED'].includes(status)).length
+    const failed = chunkStatuses.filter(status => status === 'FAILED').length
+    const status = version.status === 'PUBLISHED' ? 'PUBLISHED' : intake.status === 'FAILED' || source?.status === 'FAILED' || source?.status === 'NEEDS_REVIEW' || chunkError || failed && !chunkStatuses.some(item => ['QUEUED', 'RUNNING'].includes(item)) ? 'NEEDS_ATTENTION' : chunks.length && completed === chunks.length ? 'READY_FOR_REVIEW' : source?.status === 'SUCCEEDED' && chapters.length ? 'GENERATING' : source?.status === 'SUCCEEDED' ? 'PREPARING' : 'EXTRACTING'
+    const progress = status === 'PUBLISHED' || status === 'READY_FOR_REVIEW' ? 100 : ['GENERATING', 'NEEDS_ATTENTION'].includes(status) && chunks.length ? Math.min(99, 50 + Math.round(49 * completed / chunks.length)) : status === 'PREPARING' ? 35 : Math.min(25, Math.round((extract?.progress || 0) / 4))
+    const failedJob = generation.find(row => row.status === 'FAILED' && row.errorMessage)
+    response.json({ bookId: book.id, title: book.title, status, progress, sourceStatus: source?.status || null, chapters: chapters.length, totalChunks: chunks.length, completedChunks: completed, failedChunks: failed, questionDrafts: db.questions.filter(row => row.versionId === version.id && row.origin === 'AI').length, flashcardDrafts: db.flashcards.filter(row => row.versionId === version.id && row.origin === 'AI').length, error: intake.errorMessage || source?.warning || chunkError || failedJob?.errorMessage || (failed ? `${failed} chapter chunks failed generation. Retry the pipeline.` : null), updatedAt: intake.updatedAt })
+  })
+  router.post('/books/:bookId/intake/retry', staff, mainOnly, async (request, response) => {
+    const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
+    checkBook(db, request, book)
+    const version = byId(db, 'versions', book.draftVersionId)
+    const intake = db.jobs.find(row => row.versionId === version?.id && row.stage === 'INTAKE')
+    const source = byId(db, 'sources', intake?.sourceId)
+    if (!intake || source?.status !== 'SUCCEEDED') throw http(409, 'A readable draft PDF is required before retrying.')
+    if (intake.status === 'FAILED') {
+      await updateLearning(data => { const work = byId(data, 'jobs', intake.id); work.status = 'QUEUED'; work.errorCode = null; work.errorMessage = null; work.updatedAt = now() })
+      setImmediate(() => runIntake(intake.id).catch(error => console.error('Book intake retry failed:', error.message)))
+    } else {
+      const result = await scheduleBookGeneration(version.id, source.id)
+      if (!result.added) throw http(409, 'No chapter chunks can be retried. Review failed jobs or change the Gemini configuration.')
+    }
+    response.status(202).json({ bookId: book.id, status: 'QUEUED' })
   })
   router.post('/books/:bookId/generation', staff, async (request, response) => {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)
@@ -1249,7 +1565,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       resource.reviewedBy = request.learningActor.admin.id; resource.reviewedAt = now(); resource.updatedAt = now()
       if (resource.status === 'APPROVED' && resource.claimEvidence?.length && !node.objectives?.length) {
         const objectives = resource.claimEvidence.filter(item => item.kind === 'OBJECTIVE').map(item => item.text)
-        if (objectives.length) { node.objectives = objectives; node.revision += 1; node.updatedAt = now(); version.revision += 1; version.updatedAt = now() }
+        if (objectives.length) { node.objectives = objectives; node.revision += 1; node.updatedAt = now() }
       }
       audit(db, request, 'RESOURCE_REVIEWED', resource.id); return resource
     })
@@ -1260,9 +1576,11 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     checkBook(db, request, book)
     if (request.learningActor.type === 'student' && (version.id !== book.activeVersionId || !visibleNode(db, node))) throw http(404, 'Lesson not found.')
     const resources = db.resources.filter(item => item.nodeId === node.id && (request.learningActor.type === 'staff' || item.status === 'APPROVED'))
-    response.json({ node, resources, chapterPages: chapterPagesFor(db, book, node) })
+    const topicQuizzes = db.blueprints.filter(row => row.bookId === book.id && row.versionId === version.id && row.nodeId === node.id && row.assessmentKind === 'TOPIC_QUIZ' && row.active).map(row => ({ id: row.id, pageNumber: row.pageNumber, topicTitle: row.topicTitle, questionCount: row.questionIds.length }))
+    const flashcards = db.flashcards.filter(row => row.nodeId === node.id && row.versionId === version.id && row.status === 'APPROVED').map(row => ({ id: row.id, front: row.front, back: row.back, evidence: row.evidence || '', sourcePages: (row.sourceRefs || []).map(ref => ({ pageStart: ref.pageStart, pageEnd: ref.pageEnd })) }))
+    response.json({ node, resources, chapterPages: chapterPagesFor(db, book, node), topicQuizzes, flashcards })
   })
-  router.post('/books/:bookId/publish', staff, async (request, response) => {
+  router.post('/books/:bookId/publish', staff, mainOnly, async (request, response) => {
     const row = await updateLearning(db => {
       const book = byId(db, 'books', request.params.bookId)
       checkBook(db, request, book)
@@ -1272,7 +1590,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       if (!readiness.ready) throw http(409, `PDF learning pack incomplete: ${readiness.blockers[0]}`)
       const curriculum = db.curricula.find(row => row.id === version.curriculumId)
       if (version.curriculumId) {
-        if (!curriculum || curriculum.status !== 'APPROVED' || curriculum.sourceRevision !== version.revision) throw http(409, 'Approve the current 12-week curriculum before publication.')
+        if (!curriculum || curriculum.status !== 'APPROVED' || curriculum.sourceRevision !== version.revision) throw http(409, 'Approve the current curriculum before publication.')
         try { validateCurriculumPlan(curriculum, db.nodes.filter(node => node.versionId === version.id)) }
         catch (error) { throw http(422, error.message) }
       }
@@ -1324,21 +1642,42 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
           db.blueprints.push({ id: id(), bookId: book.id, versionId: version.id, nodeId: plan.nodeId, title, assessmentKind: kind, purpose: kind === 'CHAPTER_TEST' ? 'REVIEW' : 'PRACTICE', questionCount: count, mcqCount: count, writtenCount: 0, difficultyMix: null, durationMinutes: Math.max(15, count * 2), passingScore: 70, attemptCap: 0, feedbackPolicy: 'AFTER_SUBMIT', strictPrerequisites: false, active: true, origin: 'BOOK_PIPELINE', revision: 0, createdAt: now(), updatedAt: now() })
         }
       }
+      if (readiness.required) for (const plan of topicQuizPlans(db, book, version)) {
+        if (db.blueprints.some(row => row.versionId === version.id && row.assessmentKind === 'TOPIC_QUIZ' && row.nodeId === plan.nodeId && row.pageNumber === plan.pageNumber)) continue
+        db.blueprints.push({ id: id(), bookId: book.id, versionId: version.id, nodeId: plan.nodeId, title: `${plan.topicTitle} quick quiz`, assessmentKind: 'TOPIC_QUIZ', purpose: 'PRACTICE', questionCount: plan.questionIds.length, mcqCount: plan.questionIds.length, writtenCount: 0, questionIds: plan.questionIds, pageNumber: plan.pageNumber, topicTitle: plan.topicTitle, active: true, origin: 'BOOK_PIPELINE', createdAt: now(), updatedAt: now() })
+      }
+      for (const plan of bookAssessmentPlans(db, book, version)) {
+        if (db.blueprints.some(row => row.versionId === version.id && row.assessmentKind === plan.assessmentKind && row.active)) continue
+        db.blueprints.push({ id: id(), ...plan, revision: 0, createdAt: now(), updatedAt: now() })
+      }
       if (curriculum) { curriculum.status = 'PUBLISHED'; curriculum.publishedAt = now(); curriculum.updatedAt = now() }
-      book.activeVersionId = version.id; book.draftVersionId = null; book.updatedAt = now()
+      book.activeVersionId = version.id; book.draftVersionId = null; book.unpublished = false; book.updatedAt = now()
       audit(db, request, 'BOOK_PUBLISHED', book.id); return { book, version }
     })
     response.json(row)
   })
-  router.post('/books/:bookId/unpublish', staff, async (request, response) => {
+  router.post('/books/:bookId/unpublish', staff, mainOnly, async (request, response) => {
     const result = await updateLearning(db => {
       const book = byId(db, 'books', request.params.bookId)
       checkBook(db, request, book)
       const version = byId(db, 'versions', book.activeVersionId)
       if (!version) throw http(409, 'Book is not published.')
-      version.status = 'ARCHIVED'; book.activeVersionId = null; book.updatedAt = now()
+      if (book.unpublished) throw http(409, 'Book is already unpublished.')
+      book.unpublished = true; book.updatedAt = now()
       audit(db, request, 'BOOK_UNPUBLISHED', book.id)
       return { bookId: book.id, status: 'UNPUBLISHED' }
+    })
+    response.json(result)
+  })
+  router.post('/books/:bookId/republish', staff, mainOnly, async (request, response) => {
+    const result = await updateLearning(db => {
+      const book = byId(db, 'books', request.params.bookId)
+      checkBook(db, request, book)
+      const version = byId(db, 'versions', book.activeVersionId)
+      if (!book.unpublished || !version || version.status !== 'PUBLISHED' || book.archived) throw http(409, 'No unpublished version is ready to restore.')
+      book.unpublished = false; book.updatedAt = now()
+      audit(db, request, 'BOOK_REPUBLISHED', book.id)
+      return { bookId: book.id, status: 'PUBLISHED' }
     })
     response.json(result)
   })
@@ -1550,7 +1889,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
           if (!prerequisite || !['PROFICIENT', 'MASTERED'].includes(masteryFor(db, studentId, prerequisite.id).status)) throw http(409, `Complete prerequisite ${key} before starting.`)
         }
       }
-      const candidates = db.questions.filter(item => item.versionId === blueprint.versionId && item.status === 'APPROVED' && scopeIds.has(item.nodeId) && visibleNode(db, byId(db, 'nodes', item.nodeId)))
+      const candidates = db.questions.filter(item => item.versionId === blueprint.versionId && item.status === 'APPROVED' && scopeIds.has(item.nodeId) && visibleNode(db, byId(db, 'nodes', item.nodeId)) && (!blueprint.questionIds || blueprint.questionIds.includes(item.id)))
       if (candidates.filter(item => item.type === 'MCQ').length < blueprint.mcqCount || candidates.filter(item => item.type === 'WRITTEN').length < blueprint.writtenCount) throw http(409, 'Approved question pool is no longer sufficient.')
       const select = (type, count, difficulty = null) => {
         const pool = candidates.filter(item => item.type === type && (!difficulty || (item.difficulty || 'MEDIUM') === difficulty))
@@ -2008,6 +2347,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const db = await readLearning()
     for (const job of db.jobs.filter(item => ['QUEUED', 'RUNNING'].includes(item.status) && (item.status === 'QUEUED' || !item.leaseUntil || Date.parse(item.leaseUntil) <= Date.now()))) {
       if (job.stage === 'EXTRACT') setImmediate(() => runExtraction(job.id).catch(error => console.error('Learning extraction recovery failed:', error.message)))
+      if (job.stage === 'INTAKE' && db.sources.find(source => source.id === job.sourceId && !['QUEUED', 'RUNNING'].includes(source.status))) setImmediate(() => runIntake(job.id).catch(error => console.error('Book intake recovery failed:', error.message)))
       if (job.stage === 'GENERATE') setImmediate(() => pumpGeneration().catch(error => console.error('Learning generation recovery failed:', error.message)))
     }
   }

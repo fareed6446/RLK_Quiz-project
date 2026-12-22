@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api } from '../lib/api'
+import { api, learningApi } from '../lib/api'
 import { Icon } from './Icons'
 import { Button } from './Shared'
 import { MultiSelect } from './MultiSelect'
@@ -24,8 +24,9 @@ export function scopeSummary(scope) {
 }
 
 // Departments → Sessions → Semesters → Sections, each list limited by the choices above it.
-function ScopePicker({ scope, setScope, students }) {
+function ScopePicker({ scope, setScope, students, departments = [] }) {
   const optionsFor = index => {
+    if (index === 0) return [...new Set([...departments.map(row => row.code), ...students.map(row => row.department)].filter(Boolean))].sort()
     const upstream = SCOPE_FIELDS.slice(0, index)
     const pool = students.filter(student => upstream.every(({ key, field }) => !scope[key].length || scope[key].includes(String(student[field] || ''))))
     return [...new Set(pool.map(student => String(student[SCOPE_FIELDS[index].field] || '')).filter(Boolean))].sort((a, b) =>
@@ -69,19 +70,21 @@ function ScopePicker({ scope, setScope, students }) {
   )
 }
 
-export function AdminsView({ adminUser }) {
+export function AdminsView({ adminUser, learningMode = false }) {
   const [admins, setAdmins] = useState([])
   const [students, setStudents] = useState([])
+  const [departments, setDepartments] = useState([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
 
   useEffect(() => {
-    Promise.all([api.listAdmins(), api.getStudents()])
-      .then(([adminList, studentList]) => {
+    Promise.all([api.listAdmins(), api.getStudents(), learningApi.staff('/departments').catch(() => [])])
+      .then(([adminList, studentList, departmentList]) => {
         setAdmins(adminList)
         setStudents(studentList)
+        setDepartments(departmentList)
       })
       .catch(err => setNotice({ type: 'error', text: err.message || 'Could not load admins.' }))
       .finally(() => setLoading(false))
@@ -89,7 +92,7 @@ export function AdminsView({ adminUser }) {
 
   const startCreate = () => {
     setNotice(null)
-    setForm({ ...EMPTY_FORM, scope: { ...EMPTY_SCOPE } })
+    setForm({ ...EMPTY_FORM, role: learningMode ? 'hod' : EMPTY_FORM.role, scope: { ...EMPTY_SCOPE } })
   }
 
   const startEdit = admin => {
@@ -110,7 +113,7 @@ export function AdminsView({ adminUser }) {
     if (saving) return
     setSaving(true)
     setNotice(null)
-    const scope = form.role === 'department' ? form.scope : null
+    const scope = form.role !== 'main' ? form.scope : null
     try {
       if (form.id) {
         const updated = await api.updateAdmin(form.id, { name: form.name, role: form.role, scope })
@@ -155,14 +158,14 @@ export function AdminsView({ adminUser }) {
     <>
       <div className="page-head split">
         <div>
-          <p className="eyebrow">Admins</p>
-          <h1>Administrator accounts</h1>
-          <p>Department admins can only see and manage the students and quizzes inside their assigned scope.</p>
+          <p className="eyebrow">{learningMode ? 'Learning management' : 'Admins'}</p>
+          <h1>{learningMode ? 'Staff accounts' : 'Administrator accounts'}</h1>
+          <p>Create HOD and teacher accounts for departments, or manage existing exam administrators.</p>
         </div>
         {!form && (
           <Button className="gold" onClick={startCreate}>
             <Icon name="plus" size={16} />
-            New admin
+            {learningMode ? 'New staff account' : 'New admin'}
           </Button>
         )}
       </div>
@@ -176,7 +179,7 @@ export function AdminsView({ adminUser }) {
 
       {form && (
         <section className="card card-padded admin-form-card">
-          <h2>{form.id ? `Edit ${form.name}` : 'New admin'}</h2>
+          <h2>{form.id ? `Edit ${form.name}` : learningMode ? 'New staff account' : 'New admin'}</h2>
           <form onSubmit={handleSave} className="admin-form">
             <div className="admin-form-grid">
               <label className="field">
@@ -217,23 +220,25 @@ export function AdminsView({ adminUser }) {
                   disabled={form.id === adminUser?.id}
                 >
                   <option value="department">Department admin (limited scope)</option>
+                  <option value="hod">Head of Department</option>
+                  <option value="teacher">Teacher</option>
                   <option value="main">Main admin (full access)</option>
                 </select>
               </label>
             </div>
 
-            {form.role === 'department' ? (
+            {form.role !== 'main' ? (
               <>
                 <p className="card-label" style={{ marginTop: 6 }}>Scope: what this admin can manage</p>
-                <ScopePicker scope={form.scope} setScope={scope => setForm({ ...form, scope })} students={students} />
+                <ScopePicker scope={form.scope} setScope={scope => setForm({ ...form, scope })} students={students} departments={departments} />
               </>
             ) : (
               <p className="scope-help">A main admin can see and manage everything, including other admins and AI settings.</p>
             )}
 
             <div className="settings-actions">
-              <Button type="submit" disabled={saving || (form.role === 'department' && !form.scope.departments.length)}>
-                {saving ? 'Saving…' : form.id ? 'Save changes' : 'Create admin'}
+              <Button type="submit" disabled={saving || (form.role !== 'main' && !form.scope.departments.length)}>
+                {saving ? 'Saving…' : form.id ? 'Save changes' : learningMode ? 'Create staff account' : 'Create admin'}
               </Button>
               <Button type="button" className="secondary" onClick={() => setForm(null)} disabled={saving}>Cancel</Button>
             </div>
@@ -265,9 +270,9 @@ export function AdminsView({ adminUser }) {
                       {admin.id === adminUser?.id && <small className="quiz-id"> (you)</small>}
                     </td>
                     <td>{admin.email}</td>
-                    <td>{admin.role === 'department' ? 'Department admin' : 'Main admin'}</td>
+                    <td>{({ department: 'Department admin', hod: 'Head of Department', teacher: 'Teacher', main: 'Main admin' })[admin.role] || 'Main admin'}</td>
                     <td className="admin-scope-cell">
-                      {admin.role === 'department'
+                      {admin.role !== 'main'
                         ? scopeSummary(admin.scope).map((part, index) => <div key={index}>{part}</div>)
                         : 'Everything'}
                     </td>

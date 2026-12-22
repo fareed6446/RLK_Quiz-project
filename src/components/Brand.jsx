@@ -46,6 +46,10 @@ export function RlkLogo({ size = 40, white = false }) {
   return <img src={white ? '/brand/rlk-logo-white.png' : '/brand/rlk-logo-gold.png'} alt="RLK Group logo" width={size} height={size} />
 }
 
+export function LearningBrand() {
+  return <a className="learning-brand" href="/learning" aria-label="RLKG Learning home"><RlkLogo size={42} /><span><strong>RLKG</strong><small>LEARNING</small></span></a>
+}
+
 // Logo + "RLKG Exams" lock-up. `dark` = on the charcoal sidebar / sign-in panel.
 export function RlkBrand({ dark = false, sub = 'RLK Group' }) {
   return (
