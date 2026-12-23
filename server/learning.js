@@ -13,6 +13,8 @@ import { chapterPagesFor } from './learning-reading.js'
 import { topicQuizPlans } from './learning-topic-quizzes.js'
 import { bookAssessmentPlans } from './learning-assessments.js'
 import { chapterGenerationChunks, chapterTestPlans, pdfBookReadiness } from './learning-batch.js'
+import { extractBookTitle, titleFromFileName } from '../shared/bookTitle.js'
+import { parseAcademicFile, planAcademicImport } from './academicImport.js'
 
 const id = () => randomUUID()
 const now = () => new Date().toISOString()
@@ -403,6 +405,37 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const programIds = new Set(db.subjects.filter(row => subjectIds.has(row.id)).map(row => byId(db, 'cohorts', row.cohortId)).filter(row => row && cohortInScope(request.learningActor.admin, row)).map(row => row.programId))
     response.json(db.programs.filter(row => programIds.has(row.id) || row.departmentId && canUseProgram(db, request.learningActor.admin, row)))
   })
+  router.post('/academic-import/:mode', staff, express.raw({ type: 'application/octet-stream', limit: '2mb' }), async (request, response) => {
+    const actor = request.learningActor.admin
+    if (!isMainAdmin(actor) && actor.role !== 'hod') throw http(403, 'HOD access required.')
+    if (!['preview', 'apply'].includes(request.params.mode)) throw http(404, 'Import action not found.')
+    if (!Buffer.isBuffer(request.body)) throw http(400, 'Choose an Excel or CSV file.')
+    let rows
+    try { rows = parseAcademicFile(request.body, clean(request.query.fileName)) }
+    catch (error) { throw http(error.status || 400, error.message) }
+    const admins = await listAdmins()
+    if (request.params.mode === 'preview') {
+      const plan = planAcademicImport(await readLearning(), admins, actor, rows)
+      return response.json({ valid: plan.valid, errors: plan.errors, rows: plan.rows, counts: plan.counts })
+    }
+    const result = await updateLearning(db => {
+      const plan = planAcademicImport(db, admins, actor, rows)
+      if (!plan.valid) throw http(400, `Import has ${plan.errors.length} invalid row(s). Preview the file again.`)
+      const timestamp = now()
+      for (const [collection, entries] of Object.entries(plan.create)) {
+        for (const entry of entries) {
+          const existing = collection === 'assignments' && db.teachingAssignments.find(item => item.adminId === entry.adminId && item.subjectId === entry.subjectId)
+          if (existing) { Object.assign(existing, entry, { id: existing.id, assignedAt: timestamp }); audit(db, request, 'TEACHER_ASSIGNED', existing.id); continue }
+          const record = { ...entry, ...(collection === 'assignments' ? { assignedAt: timestamp } : { createdAt: timestamp, updatedAt: timestamp }) }
+          const target = collection === 'assignments' ? db.teachingAssignments : db[collection]
+          target.push(record)
+          audit(db, request, { programs: 'PROGRAM_CREATED', cohorts: 'COHORT_CREATED', subjects: 'SUBJECT_CREATED', assignments: 'TEACHER_ASSIGNED' }[collection], record.id)
+        }
+      }
+      return { counts: plan.counts, rows: plan.rows.length }
+    })
+    response.json(result)
+  })
   router.post('/programs', staff, async (request, response) => {
     const name = requireText(request.body?.name, 'Program name')
     const code = requireText(request.body?.code, 'Program code', 30).toUpperCase()
@@ -589,11 +622,21 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
   // existing program -> cohort -> subject -> book data model.
   router.post('/books/intake', staff, express.raw({ type: 'application/octet-stream', limit: '30mb' }), async (request, response) => {
     const programId = requireText(request.query.programId, 'Program ID', 100)
-    const title = requireText(request.query.title, 'Book name')
     const originalName = requireText(request.query.fileName, 'File name', 255)
     if (request.query.rightsStatus !== 'AUTHORIZED') throw http(400, 'Authorized content rights must be confirmed.')
     if (path.extname(originalName).toLowerCase() !== '.pdf' || !Buffer.isBuffer(request.body) || !request.body.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw http(400, 'Upload a valid PDF book.')
     if (request.body.length > 30 * 1024 * 1024) throw http(413, 'PDF exceeds 30 MB.')
+    let suggestedTitle = titleFromFileName(originalName)
+    if (!clean(request.query.title)) {
+      let task
+      try {
+        const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+        task = getDocument({ data: new Uint8Array(request.body) })
+        suggestedTitle = (await extractBookTitle(await task.promise, originalName)).title || suggestedTitle
+      } catch { /* The extraction pipeline will report unreadable PDFs separately. */ }
+      finally { if (task) await task.destroy().catch(() => {}) }
+    }
+    const title = requireText(clean(request.query.title) || suggestedTitle, 'Book name')
     const existing = await readLearning()
     if (!canUploadProgram(existing, request.learningActor.admin, byId(existing, 'programs', programId))) throw http(403, 'Choose a program in your assigned department.')
     const sourceId = id(), bookId = id(), filePath = path.resolve('server/data/learning-sources', `${sourceId}.pdf`)
@@ -1214,14 +1257,14 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
       })
     } catch (error) {
       const networkBlocked = ['EACCES', 'EPERM'].includes(error.cause?.code || error.code)
-      const transient = !networkBlocked && (error.name === 'TimeoutError' || ['ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(error.cause?.code || error.code) || /\(429\)|\(503\)|timeout/i.test(error.message || ''))
-      const errorMessage = networkBlocked ? 'The local server cannot connect to Gemini over HTTPS. Restart it with outbound network access, then retry the pipeline.' : String(error.message || 'Gemini generation failed.').slice(0, 300)
+      const transient = networkBlocked || error.name === 'TimeoutError' || ['ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(error.cause?.code || error.code) || /\(429\)|\(503\)|timeout/i.test(error.message || '')
+      const errorMessage = networkBlocked ? 'Gemini HTTPS connection was refused. Check access to generativelanguage.googleapis.com:443, then retry the pipeline.' : String(error.message || 'Gemini generation failed.').slice(0, 300)
       console.error(`Learning generation ${jobId} failed:`, errorMessage)
       await updateLearning(data => {
         const work = byId(data, 'jobs', jobId)
         if (work?.leaseOwner !== lease.owner) return
         work.retryCount += 1
-        work.status = transient && work.retryCount < 3 ? 'QUEUED' : 'FAILED'
+        work.status = transient && work.retryCount < 4 ? 'QUEUED' : 'FAILED'
         work.errorCode = networkBlocked ? 'GEMINI_NETWORK_BLOCKED' : transient ? 'GEMINI_TRANSIENT_FAILURE' : 'GENERATION_FAILED'
         work.errorMessage = errorMessage
         work.nextAttemptAt = work.status === 'QUEUED' ? new Date(Date.now() + work.retryCount * 30000).toISOString() : null
@@ -1256,7 +1299,7 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
         if (data.jobs.some(row => row.versionId === version.id && row.nodeId === node.id && row.sourceId === source.id && row.pageStart === chunk.pageStart && row.pageEnd === chunk.pageEnd && ['QUEUED', 'RUNNING', 'NEEDS_REVIEW', 'SUCCEEDED'].includes(row.status))) continue
         const inputHash = createHash('sha256').update(`${version.id}:${node.id}:${node.revision}:${node.title}:${source.hash}:${chunk.pageStart}:${chunk.pageEnd}:${active.model}:6`).digest('hex')
         if (data.jobs.some(row => row.inputHash === inputHash && ['QUEUED', 'RUNNING', 'NEEDS_REVIEW', 'SUCCEEDED'].includes(row.status))) continue
-        if (data.jobs.filter(row => row.inputHash === inputHash && row.status === 'FAILED').length >= 3) continue
+        if (data.jobs.filter(row => row.inputHash === inputHash && row.status === 'FAILED' && !['GEMINI_NETWORK_BLOCKED', 'GEMINI_TRANSIENT_FAILURE'].includes(row.errorCode)).length >= 3) continue
         data.jobs.push({ id: id(), batchId, versionId: version.id, nodeId: node.id, sourceId: source.id, pageStart: chunk.pageStart, pageEnd: chunk.pageEnd, inputHash, status: 'QUEUED', stage: 'GENERATE', progress: 0, retryCount: 0, model: active.model, promptVersion: 6, createdAt: now(), updatedAt: now() })
         added++
       }
@@ -1358,8 +1401,9 @@ export function createLearningRouter({ authService, env, getActiveGemini }) {
     const failed = chunkStatuses.filter(status => status === 'FAILED').length
     const status = version.status === 'PUBLISHED' ? 'PUBLISHED' : intake.status === 'FAILED' || source?.status === 'FAILED' || source?.status === 'NEEDS_REVIEW' || chunkError || failed && !chunkStatuses.some(item => ['QUEUED', 'RUNNING'].includes(item)) ? 'NEEDS_ATTENTION' : chunks.length && completed === chunks.length ? 'READY_FOR_REVIEW' : source?.status === 'SUCCEEDED' && chapters.length ? 'GENERATING' : source?.status === 'SUCCEEDED' ? 'PREPARING' : 'EXTRACTING'
     const progress = status === 'PUBLISHED' || status === 'READY_FOR_REVIEW' ? 100 : ['GENERATING', 'NEEDS_ATTENTION'].includes(status) && chunks.length ? Math.min(99, 50 + Math.round(49 * completed / chunks.length)) : status === 'PREPARING' ? 35 : Math.min(25, Math.round((extract?.progress || 0) / 4))
-    const failedJob = generation.find(row => row.status === 'FAILED' && row.errorMessage)
-    response.json({ bookId: book.id, title: book.title, status, progress, sourceStatus: source?.status || null, chapters: chapters.length, totalChunks: chunks.length, completedChunks: completed, failedChunks: failed, questionDrafts: db.questions.filter(row => row.versionId === version.id && row.origin === 'AI').length, flashcardDrafts: db.flashcards.filter(row => row.versionId === version.id && row.origin === 'AI').length, error: intake.errorMessage || source?.warning || chunkError || failedJob?.errorMessage || (failed ? `${failed} chapter chunks failed generation. Retry the pipeline.` : null), updatedAt: intake.updatedAt })
+    const failedJob = chunks.flatMap((chunk, index) => chunkStatuses[index] === 'FAILED' ? generation.filter(row => row.nodeId === chunk.nodeId && row.pageStart === chunk.pageStart && row.pageEnd === chunk.pageEnd && row.status === 'FAILED' && row.errorMessage) : []).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0]
+    const error = status === 'NEEDS_ATTENTION' ? intake.errorMessage || source?.warning || chunkError || failedJob?.errorMessage || (failed ? `${failed} chapter chunks failed generation. Retry the pipeline.` : null) : null
+    response.json({ bookId: book.id, title: book.title, status, progress, sourceStatus: source?.status || null, chapters: chapters.length, totalChunks: chunks.length, completedChunks: completed, failedChunks: failed, questionDrafts: db.questions.filter(row => row.versionId === version.id && row.origin === 'AI').length, flashcardDrafts: db.flashcards.filter(row => row.versionId === version.id && row.origin === 'AI').length, error, updatedAt: intake.updatedAt })
   })
   router.post('/books/:bookId/intake/retry', staff, mainOnly, async (request, response) => {
     const db = await readLearning(), book = byId(db, 'books', request.params.bookId)

@@ -123,13 +123,19 @@ function readCsvRows(text) {
   return rows
 }
 
+export function readSpreadsheetRows(buffer, fileName = '') {
+  if (/\.csv$/i.test(fileName)) return readCsvRows(Buffer.from(buffer).toString('utf8'))
+  if (/\.xlsx$/i.test(fileName)) return readXlsxRows(buffer)
+  throw new Error('Please upload an Excel (.xlsx) or CSV (.csv) file.')
+}
+
 // Returns { records: [{ row, rollNumber, … }], skipped: [{ row, reason }] }
 export function parseStudentFile(buffer, fileName = '') {
   const isCsv = /\.csv$/i.test(fileName)
   const isXlsx = /\.xlsx$/i.test(fileName)
   if (!isCsv && !isXlsx) throw new Error('Please upload an Excel (.xlsx) or CSV (.csv) file.')
 
-  const rows = (isCsv ? readCsvRows(Buffer.from(buffer).toString('utf8')) : readXlsxRows(buffer))
+  const rows = readSpreadsheetRows(buffer, fileName)
     .map((cells, index) => ({ cells, rowNumber: index + 1 }))
     .filter(({ cells }) => cells.some(cell => String(cell || '').trim()))
   if (!rows.length) throw new Error('The file is empty.')

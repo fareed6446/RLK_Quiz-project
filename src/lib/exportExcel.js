@@ -167,12 +167,7 @@ function triggerDownload(blob, fileName) {
   URL.revokeObjectURL(url)
 }
 
-// Single-sheet workbook used for the student import template.
-export function downloadStudentTemplate() {
-  const rows = [
-    ['Roll Number', 'Name', 'Email', 'Section', 'Department', 'Session', 'Semester'],
-    ['CS-001', 'Ali Khan', 'ali.khan@example.com', 'A', 'Computer Science', '2025-2029', '2'],
-  ]
+function templateWorkbook(rows, sheetName, widths) {
   const files = [
     {
       name: '[Content_Types].xml',
@@ -196,7 +191,7 @@ export function downloadStudentTemplate() {
       name: 'xl/workbook.xml',
       content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <sheets><sheet name="Students" sheetId="1" r:id="rId1"/></sheets>
+  <sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets>
 </workbook>`,
     },
     {
@@ -208,9 +203,29 @@ export function downloadStudentTemplate() {
 </Relationships>`,
     },
     { name: 'xl/styles.xml', content: STYLES_XML },
-    { name: 'xl/worksheets/sheet1.xml', content: buildSheetXml(rows, [16, 26, 32, 10, 24, 14, 12]) },
+    { name: 'xl/worksheets/sheet1.xml', content: buildSheetXml(rows, widths) },
   ]
-  triggerDownload(buildZip(files), 'student-import-template.xlsx')
+  return buildZip(files)
+}
+
+// Single-sheet workbook used for the student import template.
+export function downloadStudentTemplate() {
+  const rows = [
+    ['Roll Number', 'Name', 'Email', 'Section', 'Department', 'Session', 'Semester'],
+    ['CS-001', 'Ali Khan', 'ali.khan@example.com', 'A', 'Computer Science', '2025-2029', '2'],
+  ]
+  triggerDownload(templateWorkbook(rows, 'Students', [16, 26, 32, 10, 24, 14, 12]), 'student-import-template.xlsx')
+}
+
+export function academicTemplateWorkbook() {
+  return templateWorkbook([
+    ['Department Code', 'Program Code', 'Program Name', 'Cohort Code', 'Cohort Name', 'Session', 'Semester', 'Section', 'Subject Code', 'Subject Name', 'Teacher Email'],
+    ['SCI', 'BIO', 'Biology', 'BIO-Y1-2026', 'Biology Year 1', '2026-2027', '1', 'A', 'BIO101', 'Introduction to Biology', 'teacher@example.com'],
+  ], 'Academic mapping', [19, 17, 24, 19, 23, 17, 12, 12, 17, 29, 30])
+}
+
+export function downloadAcademicTemplate() {
+  triggerDownload(academicTemplateWorkbook(), 'hod-academic-mapping-template.xlsx')
 }
 
 export function exportResultsToExcel({ quiz, attempts }) {

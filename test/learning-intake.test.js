@@ -15,6 +15,7 @@ test('one-step PDF intake creates a program-wide book and queues reviewable mate
   await updateLearning(db => { db.programs.push({ id: 'program', name: 'Science', code: 'SCI', active: true }) })
   const evidence = 'A cell has a membrane and cytoplasm.'
   const pdf = new jsPDF()
+  pdf.setProperties({ title: 'Cell Biology' })
   pdf.text('Cell Biology', 20, 20)
   pdf.text('CHAPTER', 20, 30)
   pdf.text('1', 20, 40)
@@ -32,7 +33,7 @@ test('one-step PDF intake creates a program-wide book and queues reviewable mate
   const origin = `http://127.0.0.1:${server.address().port}`
   try {
     const login = await fetch(`${origin}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'faculty@example.test', password: 'test-password-123' }) }).then(row => row.json())
-    const upload = await fetch(`${origin}/api/learning/books/intake?${new URLSearchParams({ programId: 'program', title: 'Cell Biology', fileName: 'cells.pdf', rightsStatus: 'AUTHORIZED' })}`, { method: 'POST', headers: { Authorization: `Bearer ${login.token}`, 'Content-Type': 'application/octet-stream' }, body: bytes })
+    const upload = await fetch(`${origin}/api/learning/books/intake?${new URLSearchParams({ programId: 'program', fileName: 'cells.pdf', rightsStatus: 'AUTHORIZED' })}`, { method: 'POST', headers: { Authorization: `Bearer ${login.token}`, 'Content-Type': 'application/octet-stream' }, body: bytes })
     assert.equal(upload.status, 202)
     const { bookId } = await upload.json()
     let status
@@ -47,9 +48,17 @@ test('one-step PDF intake creates a program-wide book and queues reviewable mate
     assert.equal(status.progress, 100)
     assert.equal(status.chapters, 1)
     assert.equal(status.completedChunks, status.totalChunks)
+    await updateLearning(db => {
+      const completedJob = db.jobs.find(row => row.stage === 'GENERATE' && row.status === 'NEEDS_REVIEW')
+      db.jobs.push({ ...completedJob, id: 'old-failed-generation', status: 'FAILED', errorMessage: 'Old connection error' })
+    })
+    const retriedStatus = await fetch(`${origin}/api/learning/books/${bookId}/intake`, { headers: { Authorization: `Bearer ${login.token}` } }).then(row => row.json())
+    assert.equal(retriedStatus.status, 'READY_FOR_REVIEW')
+    assert.equal(retriedStatus.error, null)
     const listed = await fetch(`${origin}/api/learning/books`, { headers: { Authorization: `Bearer ${login.token}` } }).then(row => row.json())
     assert.ok(listed.items.find(row => row.id === bookId)?.intakeJobId)
     const db = await readLearning(), book = db.books.find(row => row.id === bookId), version = db.versions.find(row => row.id === book.draftVersionId)
+    assert.equal(book.title, 'Cell Biology')
     assert.equal(db.cohorts.find(row => row.id === db.subjects.find(item => item.id === book.subjectId).cohortId).programId, 'program')
     assert.equal(version.status, 'DRAFT')
     assert.equal(db.curricula.find(row => row.id === version.curriculumId).weeks.length, 2)
